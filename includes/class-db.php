@@ -6,7 +6,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class YM_DB {
 
 	private const DEFAULT_TOUR_NAME  = 'アピクラ電機 2027';
-	private const DB_SCHEMA_VERSION  = '0.6.0';
+	private const DB_SCHEMA_VERSION  = '0.6.1';
 	private const VERSION_OPTION_KEY = 'ym_db_schema_version';
 
 	public static function get_table_name(): string {
@@ -96,13 +96,28 @@ class YM_DB {
 	}
 
 	private static function backfill_event_dates_if_empty( array $venue ): void {
-		$matched = get_page_by_title( $venue['title'], OBJECT, 'ym_venue' );
+		$matched = self::find_venue_post_by_title( $venue['title'] );
 		if ( ! $matched ) {
 			return;
 		}
 		if ( empty( get_post_meta( $matched->ID, '_ym_event_dates', true ) ) ) {
 			update_post_meta( $matched->ID, '_ym_event_dates', $venue['event_dates'] );
 		}
+	}
+
+	private static function find_venue_post_by_title( string $title ): ?WP_Post {
+		$query = new WP_Query(
+			array(
+				'post_type'              => 'ym_venue',
+				'title'                  => $title,
+				'post_status'            => 'any',
+				'posts_per_page'         => 1,
+				'no_found_rows'          => true,
+				'update_post_term_cache' => false,
+			)
+		);
+
+		return ! empty( $query->posts ) ? $query->posts[0] : null;
 	}
 
 	private static function insert_venue_post( array $venue ): void {

@@ -19,7 +19,7 @@ require_once YM_PATH . 'includes/class-db.php';
 require_once YM_PATH . 'includes/class-api.php';
 
 register_activation_hook( __FILE__, array( 'YM_DB', 'activate' ) );
-add_action( 'plugins_loaded', array( 'YM_DB', 'maybe_upgrade' ) );
+add_action( 'init', array( 'YM_DB', 'maybe_upgrade' ), 20 );
 add_action( 'rest_api_init', array( 'YM_API', 'register_routes' ) );
 add_action( 'init', 'ym_register_post_types' );
 add_action( 'add_meta_boxes', 'ym_add_meta_boxes' );
