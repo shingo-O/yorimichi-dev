@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Yorimichi Map
  * Description: ずとまよ遠征民のための寄り道共有マップ＆遠征記ハブプラグイン
- * Version: 0.3.0
+ * Version: 0.6.0
  * Author: O
  * Requires PHP: 8.0
  */
@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'YM_VERSION', '0.3.0' );
+define( 'YM_VERSION', '0.6.0' );
 define( 'YM_PATH', plugin_dir_path( __FILE__ ) );
 define( 'YM_URL', plugin_dir_url( __FILE__ ) );
 
@@ -19,6 +19,7 @@ require_once YM_PATH . 'includes/class-db.php';
 require_once YM_PATH . 'includes/class-api.php';
 
 register_activation_hook( __FILE__, array( 'YM_DB', 'activate' ) );
+add_action( 'plugins_loaded', array( 'YM_DB', 'maybe_upgrade' ) );
 add_action( 'rest_api_init', array( 'YM_API', 'register_routes' ) );
 add_action( 'init', 'ym_register_post_types' );
 add_action( 'add_meta_boxes', 'ym_add_meta_boxes' );
@@ -66,25 +67,33 @@ function ym_register_post_types() {
 }
 
 function ym_add_meta_boxes() {
-	add_meta_box( 'ym_venue_meta', '会場詳細データ（地図表示用）', 'ym_render_venue_meta_box', 'ym_venue', 'normal', 'high' );
+	add_meta_box( 'ym_venue_meta', '会場詳細データ（地図・デフォルト表示判定用）', 'ym_render_venue_meta_box', 'ym_venue', 'normal', 'high' );
 	add_meta_box( 'ym_blog_meta', '遠征記リンク詳細（XのDM申請登録）', 'ym_render_blog_meta_box', 'ym_blog', 'normal', 'high' );
 }
 
 function ym_render_venue_meta_box( WP_Post $post ) {
 	wp_nonce_field( 'ym_save_meta', 'ym_meta_nonce' );
 
-	$tour       = get_post_meta( $post->ID, '_ym_tour', true ) ?: 'アピクラ電機 2027';
-	$prefecture = get_post_meta( $post->ID, '_ym_prefecture', true );
-	$dates      = get_post_meta( $post->ID, '_ym_dates', true );
-	$lat        = get_post_meta( $post->ID, '_ym_lat', true );
-	$lng        = get_post_meta( $post->ID, '_ym_lng', true );
+	$tour        = get_post_meta( $post->ID, '_ym_tour', true ) ?: 'アピクラ電機 2027';
+	$prefecture  = get_post_meta( $post->ID, '_ym_prefecture', true );
+	$dates       = get_post_meta( $post->ID, '_ym_dates', true );
+	$event_dates = get_post_meta( $post->ID, '_ym_event_dates', true );
+	$lat         = get_post_meta( $post->ID, '_ym_lat', true );
+	$lng         = get_post_meta( $post->ID, '_ym_lng', true );
 	?>
 	<table class="form-table">
 		<tr><th>ツアー名</th><td><input type="text" name="ym_tour" value="<?php echo esc_attr( $tour ); ?>" class="regular-text"></td></tr>
 		<tr><th>都道府県</th><td><input type="text" name="ym_prefecture" value="<?php echo esc_attr( $prefecture ); ?>" placeholder="例：広島県"></td></tr>
-		<tr><th>開催日程</th><td><input type="text" name="ym_dates" value="<?php echo esc_attr( $dates ); ?>" placeholder="例：2027/01/15"></td></tr>
-		<tr><th>緯度 (lat)</th><td><input type="text" name="ym_lat" value="<?php echo esc_attr( $lat ); ?>" placeholder="例：34.3892"></td></tr>
-		<tr><th>経度 (lng)</th><td><input type="text" name="ym_lng" value="<?php echo esc_attr( $lng ); ?>" placeholder="例：132.4534"></td></tr>
+		<tr><th>表示用日程</th><td><input type="text" name="ym_dates" value="<?php echo esc_attr( $dates ); ?>" class="regular-text" placeholder="例：2027/01/26-27, 03/04-05"></td></tr>
+		<tr>
+			<th>判定用開催日（YYYY-MM-DD）</th>
+			<td>
+				<input type="text" name="ym_event_dates" value="<?php echo esc_attr( $event_dates ); ?>" class="large-text" placeholder="例：2027-01-26,2027-01-27">
+				<p class="description">カンマ区切りで全開催日を入力すると、当日・前日の自動表示判定に使われます。</p>
+			</td>
+		</tr>
+		<tr><th>緯度 (lat)</th><td><input type="text" name="ym_lat" value="<?php echo esc_attr( $lat ); ?>" placeholder="例：34.3892200"></td></tr>
+		<tr><th>経度 (lng)</th><td><input type="text" name="ym_lng" value="<?php echo esc_attr( $lng ); ?>" placeholder="例：132.4534500"></td></tr>
 	</table>
 	<?php
 }
@@ -151,11 +160,12 @@ function ym_can_save_meta( int $post_id ): bool {
 
 function ym_save_venue_meta( int $post_id ) {
 	$fields = array(
-		'_ym_tour'       => 'ym_tour',
-		'_ym_prefecture' => 'ym_prefecture',
-		'_ym_dates'      => 'ym_dates',
-		'_ym_lat'        => 'ym_lat',
-		'_ym_lng'        => 'ym_lng',
+		'_ym_tour'        => 'ym_tour',
+		'_ym_prefecture'  => 'ym_prefecture',
+		'_ym_dates'       => 'ym_dates',
+		'_ym_event_dates' => 'ym_event_dates',
+		'_ym_lat'         => 'ym_lat',
+		'_ym_lng'         => 'ym_lng',
 	);
 
 	foreach ( $fields as $meta_key => $post_key ) {
@@ -187,6 +197,7 @@ function ym_register_settings() {
 	register_setting( 'ym_settings_group', 'ym_admin_x_id', 'sanitize_text_field' );
 	register_setting( 'ym_settings_group', 'ym_main_blog_url', 'esc_url_raw' );
 	register_setting( 'ym_settings_group', 'ym_hashtag', 'sanitize_text_field' );
+	register_setting( 'ym_settings_group', 'ym_mascot_image_url', 'esc_url_raw' );
 }
 
 function ym_render_settings_page() {
@@ -213,6 +224,13 @@ function ym_render_settings_page() {
 					<th>Xシェア用ハッシュタグ</th>
 					<td><input type="text" name="ym_hashtag" value="<?php echo esc_attr( get_option( 'ym_hashtag', '#アピクラ寄り道マップ #ずとまよ遠征' ) ); ?>" class="regular-text"></td>
 				</tr>
+				<tr>
+					<th>ワンポイント手描きイラストURL</th>
+					<td>
+						<input type="url" name="ym_mascot_image_url" value="<?php echo esc_url( get_option( 'ym_mascot_image_url', '' ) ); ?>" class="large-text" placeholder="https://.../wp-content/uploads/xxxx.png">
+						<p class="description">メディアにアップロードした手描きイラストのURLを貼ると、投稿完了画面・0件時・旅のしおりPDFに表示されます。</p>
+					</td>
+				</tr>
 			</table>
 			<?php submit_button(); ?>
 		</form>
@@ -221,12 +239,11 @@ function ym_render_settings_page() {
 }
 
 function ym_render_map_shortcode() {
-	$api_key      = get_option( 'ym_google_maps_api_key', '' );
-	$script_deps  = array();
+	$api_key     = get_option( 'ym_google_maps_api_key', '' );
+	$script_deps = array();
 
 	wp_enqueue_style( 'ym-map-css', YM_URL . 'assets/map.css', array(), YM_VERSION );
 
-	// APIキー設定時は Google Maps JS を先に読み込ませ、map.js 実行時に確実に google.maps を利用可能にする
 	if ( ! empty( $api_key ) ) {
 		wp_enqueue_script(
 			'google-maps-api',
@@ -244,13 +261,15 @@ function ym_render_map_shortcode() {
 		'ym-map-js',
 		'ymConfig',
 		array(
-			'restUrl'     => esc_url_raw( rest_url( 'yorimichi/v1/' ) ),
-			'nonce'       => wp_create_nonce( 'wp_rest' ),
-			'hasApiKey'   => ! empty( $api_key ),
-			'adminXId'    => get_option( 'ym_admin_x_id', '' ),
-			'mainBlogUrl' => get_option( 'ym_main_blog_url', home_url( '/' ) ),
-			'hashtag'     => get_option( 'ym_hashtag', '#アピクラ寄り道マップ #ずとまよ遠征' ),
-			'pageUrl'     => get_permalink(),
+			'restUrl'        => esc_url_raw( rest_url( 'yorimichi/v1/' ) ),
+			'nonce'          => wp_create_nonce( 'wp_rest' ),
+			'hasApiKey'      => ! empty( $api_key ),
+			'adminXId'       => get_option( 'ym_admin_x_id', '' ),
+			'mainBlogUrl'    => get_option( 'ym_main_blog_url', home_url( '/' ) ),
+			'hashtag'        => get_option( 'ym_hashtag', '#アピクラ寄り道マップ #ずとまよ遠征' ),
+			'mascotImageUrl' => esc_url( get_option( 'ym_mascot_image_url', '' ) ),
+			'pageUrl'        => get_permalink(),
+			'serverToday'    => wp_date( 'Y-m-d' ),
 		)
 	);
 
