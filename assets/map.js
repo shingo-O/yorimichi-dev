@@ -1326,7 +1326,7 @@ document.addEventListener('DOMContentLoaded', () => {
 			.replace(/'/g, '&#39;');
 	}
 
-	function renderAppShell(container) {
+function renderAppShell(container) {
 		const categoryFilterChipsHtml = Object.entries(CATEGORIES)
 			.map(([key, obj]) => `<button type="button" class="ym-filter-chip" data-filter-cat="${key}">${obj.icon} ${obj.shortLabel}</button>`)
 			.join('');
@@ -1348,7 +1348,10 @@ document.addEventListener('DOMContentLoaded', () => {
 				<div class="ym-scroll-body">
 					<!-- タイトル行：スクロールすると自然に上へ消えて画面から外れる -->
 					<header class="ym-brand-header">
-						<h1 class="ym-title">⚡ ${escapeHtml(ymConfig.siteTitle)}</h1>
+						<div class="ym-brand-title-group">
+							<h1 class="ym-title">⚡ ${escapeHtml(ymConfig.siteTitle)}</h1>
+							<p class="ym-unofficial-sub">※ファンによる非公式・個人運営の共有マップです</p>
+						</div>
 						<button type="button" id="ym-open-help" class="ym-help-btn">？ 使い方</button>
 					</header>
 
@@ -1360,15 +1363,19 @@ document.addEventListener('DOMContentLoaded', () => {
 									<option value="0">会場：全会場表示</option>
 								</select>
 							</div>
-							<div id="ym-cat-filter-row" class="ym-chip-scroll-row">
-								<span class="ym-row-tag">種類:</span>
-								<button type="button" class="ym-filter-chip active" data-filter-cat="all">すべて</button>
-								${categoryFilterChipsHtml}
+							<div class="ym-chip-row-wrap">
+								<div id="ym-cat-filter-row" class="ym-chip-scroll-row">
+									<span class="ym-row-tag">種類:</span>
+									<button type="button" class="ym-filter-chip active" data-filter-cat="all">すべて</button>
+									${categoryFilterChipsHtml}
+								</div>
 							</div>
-							<div id="ym-time-filter-row" class="ym-chip-scroll-row">
-								<span class="ym-row-tag">時間:</span>
-								<button type="button" class="ym-filter-chip active" data-filter-time="all">すべて</button>
-								${timeFilterChipsHtml}
+							<div class="ym-chip-row-wrap">
+								<div id="ym-time-filter-row" class="ym-chip-scroll-row">
+									<span class="ym-row-tag">時間:</span>
+									<button type="button" class="ym-filter-chip active" data-filter-time="all">すべて</button>
+									${timeFilterChipsHtml}
+								</div>
 							</div>
 						</div>
 
