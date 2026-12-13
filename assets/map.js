@@ -15,6 +15,8 @@ document.addEventListener('DOMContentLoaded', () => {
 		MAX_COMMENT_LENGTH: 140
 	};
 
+	const JAPANESE_WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
+
 	const CATEGORIES = {
 		ramen: { label: 'ラーメン・麺類', shortLabel: 'ラーメン', icon: '🍜' },
 		meibutsu: { label: '名物・ご当地', shortLabel: '名物・ご当地', icon: '🍱' },
@@ -200,16 +202,17 @@ document.addEventListener('DOMContentLoaded', () => {
 				return;
 			}
 
+			const dateLabel = formatVenueDateLabel(venue);
 			const marker = new google.maps.Marker({
 				position: { lat: venue.lat, lng: venue.lng },
 				map: state.googleMap,
-				title: `会場: ${venue.name}`,
+				title: `${venue.name}`,
 				label: '⚡'
 			});
 
 			marker.addListener('click', () => {
 				state.activeInfoWindow.setContent(
-					`<div style="color:#111;"><strong>⚡ ${escapeHtml(venue.name)}</strong><br><small>${escapeHtml(venue.dates)}</small></div>`
+					`<div style="color:#111;"><strong>⚡ ${escapeHtml(venue.name)}</strong><br><small>${escapeHtml(dateLabel)}</small></div>`
 				);
 				state.activeInfoWindow.open(state.googleMap, marker);
 			});
@@ -234,9 +237,6 @@ document.addEventListener('DOMContentLoaded', () => {
 		});
 	}
 
-	/**
-	 * リストの店舗タップ時 or ピンタップ時に地図を移動してピンを強調表示する
-	 */
 	function focusSpotOnMap(spotId) {
 		const spot = state.spots.find(s => s.id === spotId);
 		if (!spot) {
@@ -309,6 +309,98 @@ document.addEventListener('DOMContentLoaded', () => {
 		state.googleMap.setZoom(MAP_CONSTANTS.ZOOM_OVERVIEW);
 	}
 
+	// ==========================================================================
+	// 会場プルダウンのラベル生成（日付＋曜日自動計算・「会場：」なし）
+	// ==========================================================================
+
+	function parseIsoDateLocal(isoStr) {
+		const parts = String(isoStr || '').trim().split('-').map(Number);
+		if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) {
+			return null;
+		}
+		return new Date(parts[0], parts[1] - 1, parts[2]);
+	}
+
+	function extractIsoDatesFromVenue(venue) {
+		if (Array.isArray(venue.event_dates) && venue.event_dates.length > 0) {
+			return venue.event_dates.filter(Boolean);
+		}
+
+		// フォールバック：venue.dates（例: "2027/01/26-27, 03/04-05"）からYYYY-MM-DDを復元
+		const raw = String(venue.dates || '').trim();
+		if (!raw) {
+			return [];
+		}
+
+		const yearMatch = raw.match(/^(\d{4})[/-]/);
+		const baseYear = yearMatch ? parseInt(yearMatch[1], 10) : 2027;
+		const results = [];
+
+		raw.split(',').forEach(segment => {
+			const clean = segment.trim().replace(/^\d{4}[/-]/, '');
+			const rangeMatch = clean.match(/^(\d{1,2})[/-](\d{1,2})\s*[-〜~]\s*(?:(\d{1,2})[/-])?(\d{1,2})/);
+			if (rangeMatch) {
+				const m1 = parseInt(rangeMatch[1], 10);
+				const d1 = parseInt(rangeMatch[2], 10);
+				const m2 = rangeMatch[3] ? parseInt(rangeMatch[3], 10) : m1;
+				const d2 = parseInt(rangeMatch[4], 10);
+				results.push(`${baseYear}-${String(m1).padStart(2, '0')}-${String(d1).padStart(2, '0')}`);
+				results.push(`${baseYear}-${String(m2).padStart(2, '0')}-${String(d2).padStart(2, '0')}`);
+				return;
+			}
+			const singleMatch = clean.match(/^(\d{1,2})[/-](\d{1,2})/);
+			if (singleMatch) {
+				const m = parseInt(singleMatch[1], 10);
+				const d = parseInt(singleMatch[2], 10);
+				results.push(`${baseYear}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
+			}
+		});
+
+		return results;
+	}
+
+	function formatVenueDateLabel(venue) {
+		const isoList = extractIsoDatesFromVenue(venue);
+		if (isoList.length === 0) {
+			return String(venue.dates || '').trim();
+		}
+
+		const parsedDates = isoList
+			.map(iso => ({ iso, dateObj: parseIsoDateLocal(iso) }))
+			.filter(item => item.dateObj !== null);
+
+		if (parsedDates.length === 0) {
+			return String(venue.dates || '').trim();
+		}
+
+		const groups = [];
+		parsedDates.forEach(item => {
+			const prevGroup = groups[groups.length - 1];
+			if (prevGroup) {
+				const lastDate = prevGroup[prevGroup.length - 1].dateObj;
+				const diffDays = Math.round((item.dateObj - lastDate) / 86400000);
+				if (diffDays === 1) {
+					prevGroup.push(item);
+					return;
+				}
+			}
+			groups.push([item]);
+		});
+
+		return groups.map(group => {
+			const first = group[0].dateObj;
+			const firstStr = `${first.getMonth() + 1}/${first.getDate()}(${JAPANESE_WEEKDAYS[first.getDay()]})`;
+			if (group.length === 1) {
+				return firstStr;
+			}
+			const last = group[group.length - 1].dateObj;
+			const lastPart = first.getMonth() === last.getMonth()
+				? `${last.getDate()}(${JAPANESE_WEEKDAYS[last.getDay()]})`
+				: `${last.getMonth() + 1}/${last.getDate()}(${JAPANESE_WEEKDAYS[last.getDay()]})`;
+			return `${firstStr}-${lastPart}`;
+		}).join(', ');
+	}
+
 	function populateVenueDropdowns() {
 		const headerSelect = document.getElementById('ym-venue-select');
 		const modalSelect = document.getElementById('ym-form-venue');
@@ -318,13 +410,14 @@ document.addEventListener('DOMContentLoaded', () => {
 			countByVenue[spot.venue_id] = (countByVenue[spot.venue_id] || 0) + 1;
 		});
 
-		headerSelect.innerHTML = `<option value="0">会場：全会場表示 (${state.spots.length}件)</option>`;
+		headerSelect.innerHTML = `<option value="0">全会場表示 (${state.spots.length}件)</option>`;
 		modalSelect.innerHTML = '<option value="0">-- まず会場を選択してください --</option>';
 
 		state.venues.forEach(venue => {
 			const count = countByVenue[venue.id] || 0;
-			const datePrefix = venue.dates ? `${venue.dates} ` : '';
-			const headerLabel = `会場：${datePrefix}${venue.name} (${count}件)`;
+			const dateLabel = formatVenueDateLabel(venue);
+			const datePrefix = dateLabel ? `${dateLabel} ` : '';
+			const headerLabel = `${datePrefix}${venue.name} (${count}件)`;
 			const modalLabel = `${datePrefix}${venue.name}（${venue.prefecture}）`;
 
 			headerSelect.insertAdjacentHTML('beforeend', `<option value="${venue.id}">${escapeHtml(headerLabel)}</option>`);
@@ -1019,6 +1112,14 @@ document.addEventListener('DOMContentLoaded', () => {
 	// イベントバインド & フォーム送信
 	// ==========================================================================
 
+	function openHelpModal() {
+		document.getElementById('ym-help-modal').classList.add('open');
+	}
+
+	function closeHelpModal() {
+		document.getElementById('ym-help-modal').classList.remove('open');
+	}
+
 	function bindEventListeners() {
 		document.getElementById('ym-venue-select').addEventListener('change', event => {
 			state.selectedVenueId = parseInt(event.target.value, 10) || 0;
@@ -1054,13 +1155,10 @@ document.addEventListener('DOMContentLoaded', () => {
 			renderActiveTabPanel();
 		});
 
-		// 使い方ヘルプモーダル
-		document.getElementById('ym-open-help').addEventListener('click', () => {
-			document.getElementById('ym-help-modal').classList.add('open');
-		});
-		document.getElementById('ym-close-help-modal').addEventListener('click', () => {
-			document.getElementById('ym-help-modal').classList.remove('open');
-		});
+		// 使い方ヘルプモーダル（ヘッダーボタン＆会場横補助ボタン）
+		document.getElementById('ym-open-help').addEventListener('click', openHelpModal);
+		document.getElementById('ym-open-help-sub').addEventListener('click', openHelpModal);
+		document.getElementById('ym-close-help-modal').addEventListener('click', closeHelpModal);
 
 		document.querySelectorAll('.ym-tab-btn').forEach(btn => {
 			btn.addEventListener('click', () => {
@@ -1111,7 +1209,6 @@ document.addEventListener('DOMContentLoaded', () => {
 				return;
 			}
 
-			// カード本体をタップしたときは、上のマップをその店舗へ移動してピンを立てる
 			const card = event.target.closest('.ym-card-clickable');
 			if (card) {
 				const spotId = parseInt(card.dataset.spotId, 10);
@@ -1326,7 +1423,7 @@ document.addEventListener('DOMContentLoaded', () => {
 			.replace(/'/g, '&#39;');
 	}
 
-function renderAppShell(container) {
+	function renderAppShell(container) {
 		const categoryFilterChipsHtml = Object.entries(CATEGORIES)
 			.map(([key, obj]) => `<button type="button" class="ym-filter-chip" data-filter-cat="${key}">${obj.icon} ${obj.shortLabel}</button>`)
 			.join('');
@@ -1360,8 +1457,9 @@ function renderAppShell(container) {
 						<div class="ym-filter-area">
 							<div class="ym-venue-row">
 								<select id="ym-venue-select" class="ym-select">
-									<option value="0">会場：全会場表示</option>
+									<option value="0">全会場表示</option>
 								</select>
+								<button type="button" id="ym-open-help-sub" class="ym-mini-help-btn" aria-label="使い方を開く">？</button>
 							</div>
 							<div class="ym-chip-row-wrap">
 								<div id="ym-cat-filter-row" class="ym-chip-scroll-row">
