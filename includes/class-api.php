@@ -5,26 +5,31 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class YM_API {
 
-	const ALLOWED_CATEGORIES   = array( 'ramen', 'meibutsu', 'cafe', 'food', 'sightseeing', 'other' );
-	const ALLOWED_SPOT_TYPES   = array( 'yorimichi', 'past_best', 'local_rec' );
-	const ALLOWED_TIME_SLOTS   = array( 'before_live', 'after_live', 'next_day', 'anytime' );
-	const ALLOWED_VISIT_STATUS = array( 'visited_now', 'visited_past' );
-	const MAX_COMMENT_LENGTH   = 140;
-	const RATE_LIMIT_SECONDS   = 60;
-
 	public static function register_routes() {
+		$ns = 'yorimichi/v1';
+
 		register_rest_route(
-			'yorimichi/v1',
+			$ns,
 			'/data',
 			array(
 				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'get_initial_data' ),
+				'callback'            => array( __CLASS__, 'get_data' ),
 				'permission_callback' => '__return_true',
 			)
 		);
 
 		register_rest_route(
-			'yorimichi/v1',
+			$ns,
+			'/questions',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'create_question' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			$ns,
 			'/spots',
 			array(
 				'methods'             => 'POST',
@@ -34,343 +39,550 @@ class YM_API {
 		);
 
 		register_rest_route(
-			'yorimichi/v1',
+			$ns,
 			'/spots/(?P<id>\d+)/like',
 			array(
 				'methods'             => 'POST',
-				'callback'            => array( __CLASS__, 'increment_spot_like' ),
+				'callback'            => array( __CLASS__, 'like_spot' ),
 				'permission_callback' => '__return_true',
 			)
 		);
 
 		register_rest_route(
-			'yorimichi/v1',
+			$ns,
+			'/spots/(?P<id>\d+)/crowd',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'report_crowd' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			$ns,
 			'/spots/(?P<id>\d+)/reports',
 			array(
 				'methods'             => 'POST',
-				'callback'            => array( __CLASS__, 'create_spot_report' ),
+				'callback'            => array( __CLASS__, 'create_report' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/shiori/(?P<code>[A-Za-z0-9]{4,20})',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( __CLASS__, 'get_shiori' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/shiori',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'save_shiori' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/shiori/auth',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'auth_owner' ),
 				'permission_callback' => '__return_true',
 			)
 		);
 	}
 
-	public static function get_initial_data() {
-		return rest_ensure_response(
-			array(
-				'venues' => self::fetch_venues(),
-				'spots'  => self::fetch_spots_with_reports(),
-				'blogs'  => self::fetch_blogs(),
-			)
-		);
+	private static function get_ip_hash() {
+		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '0.0.0.0';
+		return hash( 'sha256', $ip . wp_salt( 'auth' ) );
 	}
 
-	private static function fetch_venues(): array {
-		$posts  = get_posts(
-			array(
-				'post_type'   => 'ym_venue',
-				'numberposts' => -1,
-				'orderby'     => 'ID',
-				'order'       => 'ASC',
-			)
-		);
-		$venues = array();
+	private static function check_rate_limit( $action_key, $seconds = 10 ) {
+		$key = 'ym_rl_' . $action_key . '_' . substr( self::get_ip_hash(), 0, 16 );
+		if ( get_transient( $key ) ) {
+			return false;
+		}
+		set_transient( $key, 1, $seconds );
+		return true;
+	}
 
-		foreach ( $posts as $post ) {
-			$event_dates_raw = (string) get_post_meta( $post->ID, '_ym_event_dates', true );
-			$event_dates     = array_values( array_filter( array_map( 'trim', explode( ',', $event_dates_raw ) ) ) );
+	private static function contains_forbidden_url( $text ) {
+		return (bool) preg_match( '/(https?:\/\/|www\.)/i', $text );
+	}
 
-			$venues[] = array(
-				'id'          => (int) $post->ID,
-				'name'        => $post->post_title,
-				'tour'        => get_post_meta( $post->ID, '_ym_tour', true ) ?: 'アピクラ電機 2027',
-				'prefecture'  => get_post_meta( $post->ID, '_ym_prefecture', true ) ?: '',
-				'dates'       => get_post_meta( $post->ID, '_ym_dates', true ) ?: '',
-				'event_dates' => $event_dates,
-				'lat'         => (float) get_post_meta( $post->ID, '_ym_lat', true ),
-				'lng'         => (float) get_post_meta( $post->ID, '_ym_lng', true ),
-			);
+	private static function validate_x_post_url( $url ) {
+		$url = trim( $url );
+		if ( '' === $url ) {
+			return '';
+		}
+		if ( preg_match( '/^https:\/\/(x\.com|twitter\.com)\/[A-Za-z0-9_]{1,30}\/status\/\d+/i', $url ) ) {
+			return esc_url_raw( $url );
+		}
+		return false;
+	}
+
+	public static function get_data() {
+		return rest_ensure_response( YM_DB::get_public_payload() );
+	}
+
+	/**
+	 * おせっかい募集の新規投稿
+	 */
+	public static function create_question( WP_REST_Request $request ) {
+		if ( ! self::check_rate_limit( 'question', 10 ) ) {
+			return new WP_Error( 'rate_limit', '連続投稿は10秒ほど空けてお試しください。', array( 'status' => 429 ) );
 		}
 
-		return $venues;
-	}
-
-	private static function fetch_spots_with_reports(): array {
 		global $wpdb;
-		$spots_table   = YM_DB::get_spots_table_name();
-		$reports_table = YM_DB::get_reports_table_name();
-
-		$spot_rows   = $wpdb->get_results( "SELECT * FROM {$spots_table} ORDER BY created_at DESC LIMIT 500", ARRAY_A );
-		$report_rows = $wpdb->get_results( "SELECT * FROM {$reports_table} ORDER BY created_at ASC LIMIT 2000", ARRAY_A );
-
-		$reports_by_spot = array();
-		if ( is_array( $report_rows ) ) {
-			foreach ( $report_rows as $r ) {
-				$sid = (int) $r['spot_id'];
-				if ( ! isset( $reports_by_spot[ $sid ] ) ) {
-					$reports_by_spot[ $sid ] = array();
-				}
-				$reports_by_spot[ $sid ][] = array(
-					'id'           => (int) $r['id'],
-					'visit_status' => $r['visit_status'],
-					'comment'      => $r['comment'],
-					'nickname'     => $r['nickname'],
-					'created_at'   => $r['created_at'],
-				);
-			}
-		}
-
-		if ( ! is_array( $spot_rows ) ) {
-			return array();
-		}
-
-		$spots = array();
-		foreach ( $spot_rows as $row ) {
-			$sid     = (int) $row['id'];
-			$spots[] = array(
-				'id'              => $sid,
-				'venue_id'        => (int) $row['venue_id'],
-				'spot_type'       => $row['spot_type'],
-				'category'        => $row['category'],
-				'time_slot'       => $row['time_slot'] ?: 'anytime',
-				'place_name'      => $row['place_name'],
-				'address'         => $row['address'],
-				'google_place_id' => $row['google_place_id'],
-				'lat'             => (float) $row['lat'],
-				'lng'             => (float) $row['lng'],
-				'comment'         => $row['comment'],
-				'nickname'        => $row['nickname'],
-				'likes_count'     => (int) ( $row['likes_count'] ?? 0 ),
-				'created_at'      => $row['created_at'],
-				'reports'         => $reports_by_spot[ $sid ] ?? array(),
-			);
-		}
-
-		return $spots;
-	}
-
-	private static function fetch_blogs(): array {
-		$posts = get_posts(
-			array(
-				'post_type'   => 'ym_blog',
-				'numberposts' => -1,
-				'orderby'     => 'date',
-				'order'       => 'DESC',
-			)
-		);
-		$blogs = array();
-
-		foreach ( $posts as $post ) {
-			$url = get_post_meta( $post->ID, '_ym_blog_url', true );
-			if ( empty( $url ) ) {
-				continue;
-			}
-			$blogs[] = array(
-				'id'       => (int) $post->ID,
-				'title'    => $post->post_title,
-				'venue_id' => (int) get_post_meta( $post->ID, '_ym_venue_id', true ),
-				'url'      => $url,
-				'author'   => get_post_meta( $post->ID, '_ym_author', true ) ?: '遠征民',
-				'is_admin' => '1' === get_post_meta( $post->ID, '_ym_is_admin', true ),
-			);
-		}
-
-		return $blogs;
-	}
-
-	public static function create_spot( WP_REST_Request $request ) {
-		$params = $request->get_json_params();
-		if ( ! is_array( $params ) ) {
-			return new WP_Error( 'invalid_payload', 'リクエスト形式が不正です。', array( 'status' => 400 ) );
-		}
-
-		$ip_hash = self::get_hashed_client_ip();
-		if ( self::is_rate_limited( $ip_hash ) ) {
-			return new WP_Error( 'rate_limited', '連続投稿は制限されています。1分ほど待ってから再度お試しください。', array( 'status' => 429 ) );
-		}
-
-		$place_name = sanitize_text_field( $params['place_name'] ?? '' );
-		$comment    = sanitize_textarea_field( $params['comment'] ?? '' );
-		$lat        = isset( $params['lat'] ) ? (float) $params['lat'] : 0.0;
-		$lng        = isset( $params['lng'] ) ? (float) $params['lng'] : 0.0;
-
-		if ( empty( $place_name ) || empty( $comment ) || 0.0 === $lat || 0.0 === $lng ) {
-			return new WP_Error( 'missing_fields', '店名・場所・コメントは必須です。', array( 'status' => 400 ) );
-		}
-
-		if ( mb_strlen( $comment ) > self::MAX_COMMENT_LENGTH ) {
-			return new WP_Error( 'comment_too_long', 'コメントは140文字以内で入力してください。', array( 'status' => 400 ) );
-		}
-
-		if ( self::contains_url( $comment ) || self::contains_url( $place_name ) ) {
-			return new WP_Error( 'url_not_allowed', 'スパム対策のため、URLの書き込みは禁止されています。', array( 'status' => 400 ) );
-		}
-
-		$spot_type = in_array( $params['spot_type'] ?? '', self::ALLOWED_SPOT_TYPES, true ) ? $params['spot_type'] : 'yorimichi';
-		$category  = in_array( $params['category'] ?? '', self::ALLOWED_CATEGORIES, true ) ? $params['category'] : 'other';
-		$time_slot = in_array( $params['time_slot'] ?? '', self::ALLOWED_TIME_SLOTS, true ) ? $params['time_slot'] : 'anytime';
+		$params    = $request->get_json_params();
+		$venue_id  = absint( $params['venue_id'] ?? 0 );
+		$is_urgent = ! empty( $params['is_urgent'] ) ? 1 : 0;
+		$category  = sanitize_key( $params['category'] ?? 'food' );
+		$time_slot = sanitize_key( $params['time_slot'] ?? 'anytime' );
+		$title     = sanitize_text_field( $params['title'] ?? '' );
+		$body      = sanitize_textarea_field( $params['body'] ?? '' );
 		$nickname  = sanitize_text_field( $params['nickname'] ?? '' );
 
-		if ( empty( $nickname ) ) {
-			$nickname = ( 'local_rec' === $spot_type ) ? '地元のずとまろ' : '名無しの遠征民';
+		if ( '' === $title || '' === $body ) {
+			return new WP_Error( 'invalid_params', '募集タイトルと内容を入力してください。', array( 'status' => 400 ) );
+		}
+		if ( self::contains_forbidden_url( $title . ' ' . $body ) ) {
+			return new WP_Error( 'spam_url', 'スパム防止のため本文にURLは記載できません。', array( 'status' => 400 ) );
 		}
 
-		global $wpdb;
-		$table_name = YM_DB::get_spots_table_name();
-		$data       = array(
-			'venue_id'        => absint( $params['venue_id'] ?? 0 ),
-			'spot_type'       => $spot_type,
-			'category'        => $category,
-			'time_slot'       => $time_slot,
-			'place_name'      => mb_substr( $place_name, 0, 120 ),
-			'address'         => mb_substr( sanitize_text_field( $params['address'] ?? '' ), 0, 200 ),
-			'google_place_id' => mb_substr( sanitize_text_field( $params['google_place_id'] ?? '' ), 0, 120 ),
-			'lat'             => $lat,
-			'lng'             => $lng,
-			'comment'         => $comment,
-			'nickname'        => mb_substr( $nickname, 0, 40 ),
-			'likes_count'     => 0,
-			'ip_hash'         => $ip_hash,
-			'created_at'      => current_time( 'mysql' ),
-		);
+		$title    = mb_substr( $title, 0, 60 );
+		$body     = mb_substr( $body, 0, 140 );
+		$nickname = '' !== $nickname ? mb_substr( $nickname, 0, 30 ) : '名無しの遠征民';
+		$now      = current_time( 'mysql' );
 
-		$inserted = $wpdb->insert( $table_name, $data );
-		if ( false === $inserted ) {
-			return new WP_Error( 'db_error', 'データベースへの保存に失敗しました。', array( 'status' => 500 ) );
-		}
-
-		self::record_rate_limit( $ip_hash );
-
-		$created_spot = array(
-			'id'              => (int) $wpdb->insert_id,
-			'venue_id'        => $data['venue_id'],
-			'spot_type'       => $data['spot_type'],
-			'category'        => $data['category'],
-			'time_slot'       => $data['time_slot'],
-			'place_name'      => $data['place_name'],
-			'address'         => $data['address'],
-			'google_place_id' => $data['google_place_id'],
-			'lat'             => $data['lat'],
-			'lng'             => $data['lng'],
-			'comment'         => $data['comment'],
-			'nickname'        => $data['nickname'],
-			'likes_count'     => 0,
-			'created_at'      => $data['created_at'],
-			'reports'         => array(),
-		);
-
-		return rest_ensure_response(
+		$wpdb->insert(
+			$wpdb->prefix . 'ym_questions',
 			array(
-				'success' => true,
-				'spot'    => $created_spot,
+				'venue_id'   => $venue_id,
+				'is_urgent'  => $is_urgent,
+				'category'   => $category,
+				'time_slot'  => $time_slot,
+				'title'      => $title,
+				'body'       => $body,
+				'nickname'   => $nickname,
+				'ip_hash'    => self::get_ip_hash(),
+				'created_at' => $now,
 			)
 		);
-	}
 
-	public static function increment_spot_like( WP_REST_Request $request ) {
-		global $wpdb;
-		$spot_id     = absint( $request['id'] );
-		$spots_table = YM_DB::get_spots_table_name();
-
-		$exists = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$spots_table} WHERE id = %d", $spot_id ) );
-		if ( ! $exists ) {
-			return new WP_Error( 'not_found', '指定されたスポットが見つかりません。', array( 'status' => 404 ) );
-		}
-
-		$wpdb->query( $wpdb->prepare( "UPDATE {$spots_table} SET likes_count = likes_count + 1 WHERE id = %d", $spot_id ) );
-		$new_count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT likes_count FROM {$spots_table} WHERE id = %d", $spot_id ) );
+		$id = (int) $wpdb->insert_id;
+		YM_DB::clear_cache();
 
 		return rest_ensure_response(
 			array(
-				'success'     => true,
-				'likes_count' => $new_count,
-			)
-		);
-	}
-
-	public static function create_spot_report( WP_REST_Request $request ) {
-		$spot_id = absint( $request['id'] );
-		$params  = $request->get_json_params();
-
-		if ( ! is_array( $params ) ) {
-			return new WP_Error( 'invalid_payload', 'リクエスト形式が不正です。', array( 'status' => 400 ) );
-		}
-
-		$ip_hash = self::get_hashed_client_ip();
-		if ( self::is_rate_limited( $ip_hash ) ) {
-			return new WP_Error( 'rate_limited', '連続投稿は制限されています。1分ほど待ってから再度お試しください。', array( 'status' => 429 ) );
-		}
-
-		global $wpdb;
-		$spots_table   = YM_DB::get_spots_table_name();
-		$reports_table = YM_DB::get_reports_table_name();
-
-		$spot_exists = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$spots_table} WHERE id = %d", $spot_id ) );
-		if ( ! $spot_exists ) {
-			return new WP_Error( 'not_found', '指定されたスポットが見つかりません。', array( 'status' => 404 ) );
-		}
-
-		$comment = sanitize_textarea_field( $params['comment'] ?? '' );
-		if ( empty( $comment ) ) {
-			return new WP_Error( 'missing_fields', '1行感想を入力してください。', array( 'status' => 400 ) );
-		}
-		if ( mb_strlen( $comment ) > self::MAX_COMMENT_LENGTH ) {
-			return new WP_Error( 'comment_too_long', '感想は140文字以内で入力してください。', array( 'status' => 400 ) );
-		}
-		if ( self::contains_url( $comment ) ) {
-			return new WP_Error( 'url_not_allowed', 'スパム対策のため、URLの書き込みは禁止されています。', array( 'status' => 400 ) );
-		}
-
-		$visit_status = in_array( $params['visit_status'] ?? '', self::ALLOWED_VISIT_STATUS, true )
-			? $params['visit_status']
-			: 'visited_now';
-		$nickname     = sanitize_text_field( $params['nickname'] ?? '' );
-		if ( empty( $nickname ) ) {
-			$nickname = '名無しの遠征民';
-		}
-
-		$data     = array(
-			'spot_id'      => $spot_id,
-			'visit_status' => $visit_status,
-			'comment'      => $comment,
-			'nickname'     => mb_substr( $nickname, 0, 40 ),
-			'ip_hash'      => $ip_hash,
-			'created_at'   => current_time( 'mysql' ),
-		);
-		$inserted = $wpdb->insert( $reports_table, $data );
-		if ( false === $inserted ) {
-			return new WP_Error( 'db_error', '感想の保存に失敗しました。', array( 'status' => 500 ) );
-		}
-
-		self::record_rate_limit( $ip_hash );
-
-		return rest_ensure_response(
-			array(
-				'success' => true,
-				'report'  => array(
-					'id'           => (int) $wpdb->insert_id,
-					'visit_status' => $data['visit_status'],
-					'comment'      => $data['comment'],
-					'nickname'     => $data['nickname'],
-					'created_at'   => $data['created_at'],
+				'question' => array(
+					'id'         => $id,
+					'venue_id'   => $venue_id,
+					'is_urgent'  => $is_urgent,
+					'category'   => $category,
+					'time_slot'  => $time_slot,
+					'title'      => $title,
+					'body'       => $body,
+					'nickname'   => $nickname,
+					'created_at' => $now,
 				),
 			)
 		);
 	}
 
-	private static function get_hashed_client_ip(): string {
-		$raw_ip = sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0' ) );
-		return hash( 'sha256', $raw_ip . wp_salt() );
+	/**
+	 * 寄り道スポットの新規投稿（単独投稿＆おせっかい募集への店舗回答共通）
+	 */
+	public static function create_spot( WP_REST_Request $request ) {
+		if ( ! self::check_rate_limit( 'spot', 8 ) ) {
+			return new WP_Error( 'rate_limit', '連続投稿は8秒ほど空けてお試しください。', array( 'status' => 429 ) );
+		}
+
+		global $wpdb;
+		$params      = $request->get_json_params();
+		$venue_id    = absint( $params['venue_id'] ?? 0 );
+		$question_id = absint( $params['question_id'] ?? 0 );
+		$spot_type   = sanitize_key( $params['spot_type'] ?? 'yorimichi' );
+		$category    = sanitize_key( $params['category'] ?? 'other' );
+		$time_slot   = sanitize_key( $params['time_slot'] ?? 'anytime' );
+		$place_name  = sanitize_text_field( $params['place_name'] ?? '' );
+		$address     = sanitize_text_field( $params['address'] ?? '' );
+		$place_id    = sanitize_text_field( $params['google_place_id'] ?? '' );
+		$lat         = (float) ( $params['lat'] ?? 0 );
+		$lng         = (float) ( $params['lng'] ?? 0 );
+		$comment     = sanitize_textarea_field( $params['comment'] ?? '' );
+		$nickname    = sanitize_text_field( $params['nickname'] ?? '' );
+
+		$raw_tags = is_array( $params['tags'] ?? null ) ? $params['tags'] : array();
+		$allowed  = array( 'power', 'sit', 'fast', 'station' );
+		$tags     = array_values( array_intersect( $allowed, array_map( 'sanitize_key', $raw_tags ) ) );
+
+		if ( '' === $place_name || '' === $comment ) {
+			return new WP_Error( 'invalid_params', '店名と一言メモを入力してください。', array( 'status' => 400 ) );
+		}
+		if ( self::contains_forbidden_url( $place_name . ' ' . $comment ) ) {
+			return new WP_Error( 'spam_url', 'スパム防止のためコメント内にURLは記載できません。', array( 'status' => 400 ) );
+		}
+
+		$place_name = mb_substr( $place_name, 0, 80 );
+		$address    = mb_substr( $address, 0, 180 );
+		$comment    = mb_substr( $comment, 0, 140 );
+		$nickname   = '' !== $nickname ? mb_substr( $nickname, 0, 30 ) : '名無しの遠征民';
+		$now        = current_time( 'mysql' );
+
+		$wpdb->insert(
+			$wpdb->prefix . 'ym_spots',
+			array(
+				'venue_id'        => $venue_id,
+				'question_id'     => $question_id,
+				'spot_type'       => $spot_type,
+				'category'        => $category,
+				'time_slot'       => $time_slot,
+				'tags'            => implode( ',', $tags ),
+				'place_name'      => $place_name,
+				'address'         => $address,
+				'google_place_id' => $place_id,
+				'lat'             => $lat,
+				'lng'             => $lng,
+				'comment'         => $comment,
+				'nickname'        => $nickname,
+				'likes_count'     => 0,
+				'ip_hash'         => self::get_ip_hash(),
+				'created_at'      => $now,
+			)
+		);
+
+		$id = (int) $wpdb->insert_id;
+		YM_DB::clear_cache();
+
+		return rest_ensure_response(
+			array(
+				'spot' => array(
+					'id'                => $id,
+					'venue_id'          => $venue_id,
+					'question_id'       => $question_id,
+					'spot_type'         => $spot_type,
+					'category'          => $category,
+					'time_slot'         => $time_slot,
+					'tags'              => $tags,
+					'place_name'        => $place_name,
+					'address'           => $address,
+					'google_place_id'   => $place_id,
+					'lat'               => $lat,
+					'lng'               => $lng,
+					'comment'           => $comment,
+					'nickname'          => $nickname,
+					'likes_count'       => 0,
+					'crowd_today_count' => 0,
+					'crowd_stats'       => array( 'total_groups' => 0, 'slots' => array() ),
+					'reports'           => array(),
+					'created_at'        => $now,
+				),
+			)
+		);
 	}
 
-	private static function is_rate_limited( string $ip_hash ): bool {
-		return false !== get_transient( 'ym_rate_' . substr( $ip_hash, 0, 20 ) );
+	public static function like_spot( WP_REST_Request $request ) {
+		global $wpdb;
+		$spot_id = absint( $request['id'] );
+		$table   = $wpdb->prefix . 'ym_spots';
+
+		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET likes_count = likes_count + 1 WHERE id = %d", $spot_id ) );
+		$new_count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT likes_count FROM {$table} WHERE id = %d", $spot_id ) );
+		YM_DB::clear_cache();
+
+		return rest_ensure_response( array( 'likes_count' => $new_count ) );
 	}
 
-	private static function record_rate_limit( string $ip_hash ) {
-		set_transient( 'ym_rate_' . substr( $ip_hash, 0, 20 ), 1, self::RATE_LIMIT_SECONDS );
+	/**
+	 * 当日「混雑・休業かも」報告（当日のみ有効な注意喚起）
+	 */
+	public static function report_crowd( WP_REST_Request $request ) {
+		global $wpdb;
+		$spot_id = absint( $request['id'] );
+		$table   = $wpdb->prefix . 'ym_spots';
+		$today   = current_time( 'Y-m-d' );
+
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT crowd_reports, crowd_reported_date FROM {$table} WHERE id = %d", $spot_id ), ARRAY_A );
+		if ( ! $row ) {
+			return new WP_Error( 'not_found', 'スポットが見つかりません。', array( 'status' => 404 ) );
+		}
+
+		$next_count = ( $row['crowd_reported_date'] === $today ) ? ( (int) $row['crowd_reports'] + 1 ) : 1;
+		$wpdb->update(
+			$table,
+			array(
+				'crowd_reports'       => $next_count,
+				'crowd_reported_date' => $today,
+			),
+			array( 'id' => $spot_id )
+		);
+		YM_DB::clear_cache();
+
+		return rest_ensure_response( array( 'crowd_today_count' => $next_count ) );
 	}
 
-	private static function contains_url( string $text ): bool {
-		return (bool) preg_match( '/(https?:\/\/|www\.|[a-z0-9\-]+\.(com|jp|net|org|io|co|me)\b)/i', $text );
+	/**
+	 * 感想・余韻レポの追記（XポストURL連携対応）
+	 */
+	public static function create_report( WP_REST_Request $request ) {
+		if ( ! self::check_rate_limit( 'report', 8 ) ) {
+			return new WP_Error( 'rate_limit', '連続投稿は8秒ほど空けてお試しください。', array( 'status' => 429 ) );
+		}
+
+		global $wpdb;
+		$spot_id      = absint( $request['id'] );
+		$params       = $request->get_json_params();
+		$visit_status = sanitize_key( $params['visit_status'] ?? 'visited_now' );
+		$comment      = sanitize_textarea_field( $params['comment'] ?? '' );
+		$nickname     = sanitize_text_field( $params['nickname'] ?? '' );
+		$raw_x_url    = trim( (string) ( $params['x_post_url'] ?? '' ) );
+
+		if ( '' === $comment ) {
+			return new WP_Error( 'invalid_params', '感想コメントを入力してください。', array( 'status' => 400 ) );
+		}
+		if ( self::contains_forbidden_url( $comment ) ) {
+			return new WP_Error( 'spam_url', 'スパム防止のためコメント欄にURLは書けません（XポストURL欄をご利用ください）。', array( 'status' => 400 ) );
+		}
+
+		$x_post_url = self::validate_x_post_url( $raw_x_url );
+		if ( false === $x_post_url ) {
+			return new WP_Error( 'invalid_x_url', 'XポストURLは https://x.com/ユーザー名/status/数字 の形式で入力してください。', array( 'status' => 400 ) );
+		}
+
+		$comment  = mb_substr( $comment, 0, 140 );
+		$nickname = '' !== $nickname ? mb_substr( $nickname, 0, 30 ) : '名無しの遠征民';
+		$now      = current_time( 'mysql' );
+
+		$wpdb->insert(
+			$wpdb->prefix . 'ym_spot_reports',
+			array(
+				'spot_id'      => $spot_id,
+				'visit_status' => $visit_status,
+				'comment'      => $comment,
+				'x_post_url'   => $x_post_url,
+				'nickname'     => $nickname,
+				'ip_hash'      => self::get_ip_hash(),
+				'created_at'   => $now,
+			)
+		);
+
+		$id = (int) $wpdb->insert_id;
+		YM_DB::clear_cache();
+
+		return rest_ensure_response(
+			array(
+				'report' => array(
+					'id'           => $id,
+					'visit_status' => $visit_status,
+					'comment'      => $comment,
+					'x_post_url'   => $x_post_url,
+					'nickname'     => $nickname,
+					'created_at'   => $now,
+				),
+			)
+		);
+	}
+
+	/**
+	 * 個別しおりページデータ取得（?shiori=xxxxx）
+	 */
+	public static function get_shiori( WP_REST_Request $request ) {
+		$code = sanitize_text_field( $request['code'] );
+		$plan = YM_DB::get_plan_by_code( $code );
+		if ( ! $plan ) {
+			return new WP_Error( 'not_found', '指定された旅のしおりが見つかりません。', array( 'status' => 404 ) );
+		}
+		return rest_ensure_response( array( 'plan' => $plan ) );
+	}
+
+	/**
+	 * ユーザー名（一意）＋合言葉（4〜16文字）で認証＆過去プラン一覧取得
+	 */
+	public static function auth_owner( WP_REST_Request $request ) {
+		global $wpdb;
+		$params   = $request->get_json_params();
+		$username = trim( sanitize_text_field( $params['username'] ?? '' ) );
+		$password = trim( (string) ( $params['password'] ?? '' ) );
+
+		if ( '' === $username || '' === $password ) {
+			return new WP_Error( 'invalid_auth', 'ユーザー名と合言葉を入力してください。', array( 'status' => 400 ) );
+		}
+
+		$owner = $wpdb->get_row(
+			$wpdb->prepare( "SELECT * FROM {$wpdb->prefix}ym_shiori_owners WHERE username = %s", $username ),
+			ARRAY_A
+		);
+
+		if ( ! $owner || ! wp_check_password( $password, $owner['password_hash'] ) ) {
+			return new WP_Error( 'auth_failed', 'ユーザー名または合言葉が一致しません。', array( 'status' => 401 ) );
+		}
+
+		$plans = YM_DB::get_plans_by_owner_id( (int) $owner['id'] );
+
+		return rest_ensure_response(
+			array(
+				'username' => $owner['username'],
+				'plans'    => $plans,
+			)
+		);
+	}
+
+	/**
+	 * 旅のしおり新規作成・更新（ユニークユーザー名＋4〜16文字合言葉）
+	 */
+	public static function save_shiori( WP_REST_Request $request ) {
+		global $wpdb;
+		$p          = $wpdb->prefix;
+		$params     = $request->get_json_params();
+		$share_code = trim( sanitize_text_field( $params['share_code'] ?? '' ) );
+		$username   = trim( sanitize_text_field( $params['username'] ?? '' ) );
+		$password   = trim( (string) ( $params['password'] ?? '' ) );
+		$title      = trim( sanitize_text_field( $params['title'] ?? '' ) );
+		$venue_id   = absint( $params['venue_id'] ?? 0 );
+		$start_date = sanitize_text_field( $params['start_date'] ?? '' );
+		$days_count = max( 1, min( 7, absint( $params['days_count'] ?? 1 ) ) );
+		$is_public  = ! empty( $params['is_public'] ) ? 1 : 0;
+		$note       = sanitize_textarea_field( $params['note'] ?? '' );
+		$items      = is_array( $params['items'] ?? null ) ? $params['items'] : array();
+
+		if ( '' === $username || mb_strlen( $username ) > 30 ) {
+			return new WP_Error( 'invalid_username', 'ユーザー名は1〜30文字で入力してください。', array( 'status' => 400 ) );
+		}
+		if ( mb_strlen( $password ) < 4 || mb_strlen( $password ) > 16 ) {
+			return new WP_Error( 'invalid_password', '合言葉は4〜16文字で設定してください。', array( 'status' => 400 ) );
+		}
+		if ( '' === $title ) {
+			return new WP_Error( 'invalid_title', 'しおりのタイトルを入力してください。', array( 'status' => 400 ) );
+		}
+		if ( empty( $items ) ) {
+			return new WP_Error( 'empty_items', 'しおりに1件以上のお店を入れてください。', array( 'status' => 400 ) );
+		}
+		if ( self::contains_forbidden_url( $title . ' ' . $note ) ) {
+			return new WP_Error( 'spam_url', 'スパム防止のためタイトルやメモにURLは記載できません。', array( 'status' => 400 ) );
+		}
+
+		$now   = current_time( 'mysql' );
+		$owner = $wpdb->get_row(
+			$wpdb->prepare( "SELECT * FROM {$p}ym_shiori_owners WHERE username = %s", $username ),
+			ARRAY_A
+		);
+
+		// 新規しおり作成時 vs 既存しおり更新時
+		if ( '' === $share_code ) {
+			if ( $owner ) {
+				// すでに存在するユーザー名の場合、合言葉が一致すればそのユーザーの2つ目以降のプランとして作成。不一致なら重複エラー
+				if ( ! wp_check_password( $password, $owner['password_hash'] ) ) {
+					return new WP_Error(
+						'username_taken',
+						'そのユーザー名はすでに使われています。別のユーザー名にするか、ご自身の正しい合言葉を入力してください。',
+						array( 'status' => 409 )
+					);
+				}
+				$owner_id = (int) $owner['id'];
+			} else {
+				$wpdb->insert(
+					"{$p}ym_shiori_owners",
+					array(
+						'username'      => $username,
+						'password_hash' => wp_hash_password( $password ),
+						'created_at'    => $now,
+						'updated_at'    => $now,
+					)
+				);
+				$owner_id = (int) $wpdb->insert_id;
+			}
+
+			$share_code = strtolower( wp_generate_password( 8, false, false ) );
+			$wpdb->insert(
+				"{$p}ym_shiori_plans",
+				array(
+					'share_code'     => $share_code,
+					'owner_id'       => $owner_id,
+					'owner_username' => $username,
+					'venue_id'       => $venue_id,
+					'title'          => mb_substr( $title, 0, 80 ),
+					'start_date'     => $start_date,
+					'days_count'     => $days_count,
+					'is_public'      => $is_public,
+					'note'           => mb_substr( $note, 0, 140 ),
+					'created_at'     => $now,
+					'updated_at'     => $now,
+				)
+			);
+			$plan_id = (int) $wpdb->insert_id;
+		} else {
+			$existing = $wpdb->get_row(
+				$wpdb->prepare( "SELECT * FROM {$p}ym_shiori_plans WHERE share_code = %s", $share_code ),
+				ARRAY_A
+			);
+			if ( ! $existing ) {
+				return new WP_Error( 'not_found', '編集対象のしおりが見つかりません。', array( 'status' => 404 ) );
+			}
+			$plan_owner = $wpdb->get_row(
+				$wpdb->prepare( "SELECT * FROM {$p}ym_shiori_owners WHERE id = %d", (int) $existing['owner_id'] ),
+				ARRAY_A
+			);
+			if ( ! $plan_owner || $plan_owner['username'] !== $username || ! wp_check_password( $password, $plan_owner['password_hash'] ) ) {
+				return new WP_Error( 'auth_failed', 'ユーザー名または合言葉が一致しないため編集できません。', array( 'status' => 401 ) );
+			}
+
+			$plan_id = (int) $existing['id'];
+			$wpdb->update(
+				"{$p}ym_shiori_plans",
+				array(
+					'venue_id'   => $venue_id,
+					'title'      => mb_substr( $title, 0, 80 ),
+					'start_date' => $start_date,
+					'days_count' => $days_count,
+					'is_public'  => $is_public,
+					'note'       => mb_substr( $note, 0, 140 ),
+					'updated_at' => $now,
+				),
+				array( 'id' => $plan_id )
+			);
+			$wpdb->delete( "{$p}ym_shiori_items", array( 'plan_id' => $plan_id ) );
+		}
+
+		foreach ( $items as $idx => $item ) {
+			$spot_id = absint( $item['spot_id'] ?? 0 );
+			if ( ! $spot_id ) {
+				continue;
+			}
+			$day_num     = max( 1, min( 7, absint( $item['day_number'] ?? 1 ) ) );
+			$target_date = sanitize_text_field( $item['target_date'] ?? '' );
+			$time_slot   = sanitize_key( $item['time_slot'] ?? 'anytime' );
+			$custom_time = sanitize_text_field( $item['custom_time'] ?? '' );
+			$memo        = sanitize_text_field( $item['memo'] ?? '' );
+
+			$wpdb->insert(
+				"{$p}ym_shiori_items",
+				array(
+					'plan_id'     => $plan_id,
+					'spot_id'     => $spot_id,
+					'day_number'  => $day_num,
+					'target_date' => $target_date,
+					'time_slot'   => $time_slot,
+					'custom_time' => mb_substr( $custom_time, 0, 10 ),
+					'memo'        => mb_substr( $memo, 0, 100 ),
+					'sort_order'  => $idx + 1,
+				)
+			);
+		}
+
+		YM_DB::clear_cache();
+
+		return rest_ensure_response(
+			array(
+				'plan' => YM_DB::get_plan_by_code( $share_code ),
+			)
+		);
 	}
 }

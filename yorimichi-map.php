@@ -1,232 +1,188 @@
 <?php
 /**
- * Plugin Name: Yorimichi Map
- * Description: ずとまよ遠征民のための寄り道共有マップ＆遠征記ハブプラグイン
- * Version: 0.7.1
- * Author: O
- * Requires PHP: 8.0
+ * Plugin Name: ずとまよ アピクラ寄り道マップ
+ * Description: 遠征民のおせっかい募集掲示板・寄り道マップ・旅のしおり共有ツール（非公式ファンサイト用）
+ * Version: 2.0.0
+ * Author: 寄り道遠征隊
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'YM_VERSION', '0.7.1' );
-define( 'YM_PATH', plugin_dir_path( __FILE__ ) );
-define( 'YM_URL', plugin_dir_url( __FILE__ ) );
+define( 'YM_VERSION', '2.0.0' );
+define( 'YM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
+define( 'YM_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 
-require_once YM_PATH . 'includes/class-db.php';
-require_once YM_PATH . 'includes/class-api.php';
+require_once YM_PLUGIN_DIR . 'includes/class-db.php';
+require_once YM_PLUGIN_DIR . 'includes/class-api.php';
 
 register_activation_hook( __FILE__, array( 'YM_DB', 'activate' ) );
+
 add_action( 'init', array( 'YM_DB', 'maybe_upgrade' ), 20 );
+add_action( 'init', 'ym_register_blog_post_type' );
 add_action( 'rest_api_init', array( 'YM_API', 'register_routes' ) );
-add_action( 'init', 'ym_register_post_types' );
-add_action( 'add_meta_boxes', 'ym_add_meta_boxes' );
-add_action( 'save_post', 'ym_handle_save_post_meta' );
-add_action( 'admin_menu', 'ym_add_settings_menu' );
+add_action( 'admin_menu', 'ym_register_admin_menus' );
 add_action( 'admin_init', 'ym_register_settings' );
-add_shortcode( 'yorimichi_map', 'ym_render_map_shortcode' );
-add_filter( 'template_include', 'ym_override_fullscreen_template', 99 );
+add_action( 'wp_enqueue_scripts', 'ym_enqueue_assets' );
+add_filter( 'template_include', 'ym_override_page_template', 99 );
 
 /**
- * 管理画面で「会場マスター」と「遠征記リンク集」を記事感覚で管理できるように登録する
+ * 遠征記リンク集用カスタム投稿タイプ
  */
-function ym_register_post_types() {
-	register_post_type(
-		'ym_venue',
-		array(
-			'labels'    => array(
-				'name'          => '寄り道マップ：会場',
-				'singular_name' => '会場',
-				'add_new_item'  => '新規会場を追加',
-				'edit_item'     => '会場情報を編集',
-			),
-			'public'    => false,
-			'show_ui'   => true,
-			'menu_icon' => 'dashicons-location-alt',
-			'supports'  => array( 'title' ),
-		)
-	);
-
+function ym_register_blog_post_type() {
 	register_post_type(
 		'ym_blog',
 		array(
-			'labels'    => array(
-				'name'          => '寄り道マップ：遠征記',
+			'labels'       => array(
+				'name'          => '遠征記リンク集',
 				'singular_name' => '遠征記リンク',
-				'add_new_item'  => '新規遠征記リンクを追加',
-				'edit_item'     => '遠征記リンクを編集',
+				'add_new_item'  => '新しい遠征記リンクを追加',
 			),
-			'public'    => false,
-			'show_ui'   => true,
-			'menu_icon' => 'dashicons-book-alt',
-			'supports'  => array( 'title' ),
+			'public'       => false,
+			'show_ui'      => true,
+			'menu_icon'    => 'dashicons-location-alt',
+			'supports'     => array( 'title' ),
+			'show_in_rest' => false,
 		)
 	);
 }
 
-function ym_add_meta_boxes() {
-	add_meta_box( 'ym_venue_meta', '会場詳細データ（地図・デフォルト表示判定用）', 'ym_render_venue_meta_box', 'ym_venue', 'normal', 'high' );
-	add_meta_box( 'ym_blog_meta', '遠征記リンク詳細（XのDM申請登録）', 'ym_render_blog_meta_box', 'ym_blog', 'normal', 'high' );
-}
-
-function ym_render_venue_meta_box( $post ) {
-	wp_nonce_field( 'ym_save_meta', 'ym_meta_nonce' );
-
-	$tour        = get_post_meta( $post->ID, '_ym_tour', true ) ?: 'アピクラ電機 2027';
-	$prefecture  = get_post_meta( $post->ID, '_ym_prefecture', true );
-	$dates       = get_post_meta( $post->ID, '_ym_dates', true );
-	$event_dates = get_post_meta( $post->ID, '_ym_event_dates', true );
-	$lat         = get_post_meta( $post->ID, '_ym_lat', true );
-	$lng         = get_post_meta( $post->ID, '_ym_lng', true );
-	?>
-	<table class="form-table">
-		<tr><th>ツアー名</th><td><input type="text" name="ym_tour" value="<?php echo esc_attr( $tour ); ?>" class="regular-text"></td></tr>
-		<tr><th>都道府県</th><td><input type="text" name="ym_prefecture" value="<?php echo esc_attr( $prefecture ); ?>" placeholder="例：広島県"></td></tr>
-		<tr><th>表示用日程</th><td><input type="text" name="ym_dates" value="<?php echo esc_attr( $dates ); ?>" class="regular-text" placeholder="例：2027/01/26-27, 03/04-05"></td></tr>
-		<tr>
-			<th>判定用開催日（YYYY-MM-DD）</th>
-			<td>
-				<input type="text" name="ym_event_dates" value="<?php echo esc_attr( $event_dates ); ?>" class="large-text" placeholder="例：2027-01-26,2027-01-27">
-				<p class="description">カンマ区切りで全開催日を入力すると、当日・前日の自動表示判定に使われます。</p>
-			</td>
-		</tr>
-		<tr><th>緯度 (lat)</th><td><input type="text" name="ym_lat" value="<?php echo esc_attr( $lat ); ?>" placeholder="例：34.3892200"></td></tr>
-		<tr><th>経度 (lng)</th><td><input type="text" name="ym_lng" value="<?php echo esc_attr( $lng ); ?>" placeholder="例：132.4534500"></td></tr>
-	</table>
-	<?php
-}
+/**
+ * 遠征記リンク用メタボックス
+ */
+add_action( 'add_meta_boxes', function () {
+	add_meta_box( 'ym_blog_meta', '遠征記リンク詳細', 'ym_render_blog_meta_box', 'ym_blog', 'normal', 'high' );
+} );
 
 function ym_render_blog_meta_box( $post ) {
-	wp_nonce_field( 'ym_save_meta', 'ym_meta_nonce' );
-
-	$selected_venue_id = (int) get_post_meta( $post->ID, '_ym_venue_id', true );
-	$blog_url          = get_post_meta( $post->ID, '_ym_blog_url', true );
-	$author            = get_post_meta( $post->ID, '_ym_author', true );
-	$is_admin          = get_post_meta( $post->ID, '_ym_is_admin', true );
-	$venues            = get_posts(
-		array(
-			'post_type'   => 'ym_venue',
-			'numberposts' => -1,
-			'orderby'     => 'ID',
-			'order'       => 'ASC',
-		)
-	);
+	wp_nonce_field( 'ym_save_blog_meta', 'ym_blog_meta_nonce' );
+	$url      = get_post_meta( $post->ID, '_ym_blog_url', true );
+	$author   = get_post_meta( $post->ID, '_ym_blog_author', true );
+	$venue_id = (int) get_post_meta( $post->ID, '_ym_blog_venue_id', true );
+	$is_admin = (int) get_post_meta( $post->ID, '_ym_blog_is_admin', true );
+	$venues   = YM_DB::get_venues();
 	?>
 	<table class="form-table">
 		<tr>
-			<th>対象会場</th>
+			<th><label for="ym_blog_url">記事URL（必須）</label></th>
+			<td><input type="url" id="ym_blog_url" name="ym_blog_url" value="<?php echo esc_attr( $url ); ?>" class="regular-text" required></td>
+		</tr>
+		<tr>
+			<th><label for="ym_blog_author">著者名・Xアカウント</label></th>
+			<td><input type="text" id="ym_blog_author" name="ym_blog_author" value="<?php echo esc_attr( $author ); ?>" class="regular-text"></td>
+		</tr>
+		<tr>
+			<th><label for="ym_blog_venue_id">対象会場</label></th>
 			<td>
-				<select name="ym_venue_id">
-					<option value="0">-- 全会場共通 / 未指定 --</option>
-					<?php foreach ( $venues as $venue ) : ?>
-						<option value="<?php echo esc_attr( $venue->ID ); ?>" <?php selected( $selected_venue_id, $venue->ID ); ?>>
-							<?php echo esc_html( $venue->post_title ); ?>
+				<select id="ym_blog_venue_id" name="ym_blog_venue_id">
+					<option value="0">全会場共通・ツアー全体</option>
+					<?php foreach ( $venues as $v ) : ?>
+						<option value="<?php echo esc_attr( $v['id'] ); ?>" <?php selected( $venue_id, (int) $v['id'] ); ?>>
+							<?php echo esc_html( $v['name'] ); ?>
 						</option>
 					<?php endforeach; ?>
 				</select>
 			</td>
 		</tr>
-		<tr><th>記事URL</th><td><input type="url" name="ym_blog_url" value="<?php echo esc_url( $blog_url ); ?>" class="large-text" placeholder="https://..."></td></tr>
-		<tr><th>著者名 / XのID</th><td><input type="text" name="ym_author" value="<?php echo esc_attr( $author ); ?>" class="regular-text" placeholder="例：@xxxx / 寄り道遠征隊"></td></tr>
-		<tr><th>管理人記事バッジ</th><td><label><input type="checkbox" name="ym_is_admin" value="1" <?php checked( $is_admin, '1' ); ?>> 「👑 管理人の遠征記」バッジを付ける</label></td></tr>
+		<tr>
+			<th>管理人記事バッジ</th>
+			<td><label><input type="checkbox" name="ym_blog_is_admin" value="1" <?php checked( $is_admin, 1 ); ?>> 「管理人の遠征記」バッジを表示する</label></td>
+		</tr>
 	</table>
 	<?php
 }
 
-function ym_handle_save_post_meta( $post_id ) {
-	if ( ! ym_can_save_meta( $post_id ) ) {
+add_action( 'save_post_ym_blog', function ( $post_id ) {
+	if ( ! isset( $_POST['ym_blog_meta_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['ym_blog_meta_nonce'] ) ), 'ym_save_blog_meta' ) ) {
 		return;
 	}
-
-	$post_type = get_post_type( $post_id );
-	if ( 'ym_venue' === $post_type ) {
-		ym_save_venue_meta( $post_id );
-	} elseif ( 'ym_blog' === $post_type ) {
-		ym_save_blog_meta( $post_id );
-	}
-}
-
-function ym_can_save_meta( $post_id ) {
 	if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
-		return false;
-	}
-	if ( ! isset( $_POST['ym_meta_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['ym_meta_nonce'] ) ), 'ym_save_meta' ) ) {
-		return false;
-	}
-	return current_user_can( 'edit_post', $post_id );
-}
-
-function ym_save_venue_meta( $post_id ) {
-	$fields = array(
-		'_ym_tour'        => 'ym_tour',
-		'_ym_prefecture'  => 'ym_prefecture',
-		'_ym_dates'       => 'ym_dates',
-		'_ym_event_dates' => 'ym_event_dates',
-		'_ym_lat'         => 'ym_lat',
-		'_ym_lng'         => 'ym_lng',
-	);
-
-	foreach ( $fields as $meta_key => $post_key ) {
-		if ( isset( $_POST[ $post_key ] ) ) {
-			update_post_meta( $post_id, $meta_key, sanitize_text_field( wp_unslash( $_POST[ $post_key ] ) ) );
-		}
-	}
-}
-
-function ym_save_blog_meta( $post_id ) {
-	if ( isset( $_POST['ym_venue_id'] ) ) {
-		update_post_meta( $post_id, '_ym_venue_id', absint( $_POST['ym_venue_id'] ) );
+		return;
 	}
 	if ( isset( $_POST['ym_blog_url'] ) ) {
 		update_post_meta( $post_id, '_ym_blog_url', esc_url_raw( wp_unslash( $_POST['ym_blog_url'] ) ) );
 	}
-	if ( isset( $_POST['ym_author'] ) ) {
-		update_post_meta( $post_id, '_ym_author', sanitize_text_field( wp_unslash( $_POST['ym_author'] ) ) );
+	if ( isset( $_POST['ym_blog_author'] ) ) {
+		update_post_meta( $post_id, '_ym_blog_author', sanitize_text_field( wp_unslash( $_POST['ym_blog_author'] ) ) );
 	}
-	update_post_meta( $post_id, '_ym_is_admin', isset( $_POST['ym_is_admin'] ) ? '1' : '0' );
-}
+	if ( isset( $_POST['ym_blog_venue_id'] ) ) {
+		update_post_meta( $post_id, '_ym_blog_venue_id', absint( $_POST['ym_blog_venue_id'] ) );
+	}
+	update_post_meta( $post_id, '_ym_blog_is_admin', isset( $_POST['ym_blog_is_admin'] ) ? 1 : 0 );
+	YM_DB::clear_cache();
+} );
 
-function ym_add_settings_menu() {
-	add_options_page( '寄り道マップ設定', '寄り道マップ設定', 'manage_options', 'ym-settings', 'ym_render_settings_page' );
+/**
+ * 管理画面メニュー（設定 ＋ 運営サポート用合言葉リセット・データ管理）
+ */
+function ym_register_admin_menus() {
+	add_options_page(
+		'寄り道マップ設定',
+		'寄り道マップ設定',
+		'manage_options',
+		'ym-settings',
+		'ym_render_settings_page'
+	);
+
+	add_submenu_page(
+		'edit.php?post_type=ym_blog',
+		'運営管理（合言葉リセット・投稿管理）',
+		'運営管理・合言葉リセット',
+		'manage_options',
+		'ym-moderation',
+		'ym_render_moderation_page'
+	);
 }
 
 function ym_register_settings() {
-	register_setting( 'ym_settings_group', 'ym_site_title', 'sanitize_text_field' );
-	register_setting( 'ym_settings_group', 'ym_google_maps_api_key', 'sanitize_text_field' );
-	register_setting( 'ym_settings_group', 'ym_admin_x_id', 'sanitize_text_field' );
-	register_setting( 'ym_settings_group', 'ym_main_blog_url', 'esc_url_raw' );
-	register_setting( 'ym_settings_group', 'ym_hashtag', 'sanitize_text_field' );
+	register_setting( 'ym_settings_group', 'ym_site_title', array( 'sanitize_callback' => 'sanitize_text_field' ) );
+	register_setting( 'ym_settings_group', 'ym_hashtag', array( 'sanitize_callback' => 'sanitize_text_field' ) );
+	register_setting( 'ym_settings_group', 'ym_google_maps_api_key', array( 'sanitize_callback' => 'sanitize_text_field' ) );
+	register_setting( 'ym_settings_group', 'ym_admin_x_id', array( 'sanitize_callback' => 'sanitize_text_field' ) );
+	register_setting( 'ym_settings_group', 'ym_main_blog_url', array( 'sanitize_callback' => 'esc_url_raw' ) );
+	register_setting( 'ym_settings_group', 'ym_target_page_slug', array( 'sanitize_callback' => 'sanitize_title' ) );
 }
 
 function ym_render_settings_page() {
 	?>
 	<div class="wrap">
-		<h1>ずとまよ アピクラ寄り道マップ 設定</h1>
-		<p>固定ページにショートコード <code>[yorimichi_map]</code> を貼り付けるとマップが表示されます。</p>
+		<h1>寄り道マップ設定</h1>
 		<form method="post" action="options.php">
 			<?php settings_fields( 'ym_settings_group' ); ?>
 			<table class="form-table">
 				<tr>
-					<th>サイトタイトル</th>
+					<th>マップタイトル</th>
 					<td><input type="text" name="ym_site_title" value="<?php echo esc_attr( get_option( 'ym_site_title', 'ずとまよ アピクラ寄り道マップ' ) ); ?>" class="regular-text"></td>
 				</tr>
 				<tr>
-					<th>Google Maps API キー</th>
-					<td><input type="text" name="ym_google_maps_api_key" value="<?php echo esc_attr( get_option( 'ym_google_maps_api_key' ) ); ?>" class="regular-text"></td>
-				</tr>
-				<tr>
-					<th>管理人 X (Twitter) ID</th>
-					<td><input type="text" name="ym_admin_x_id" value="<?php echo esc_attr( get_option( 'ym_admin_x_id' ) ); ?>" placeholder="@なしで入力（遠征記DM申請ボタン用）"></td>
-				</tr>
-				<tr>
-					<th>本館ブログ導線URL</th>
-					<td><input type="url" name="ym_main_blog_url" value="<?php echo esc_url( get_option( 'ym_main_blog_url', home_url( '/' ) ) ); ?>" class="regular-text"></td>
-				</tr>
-				<tr>
 					<th>Xシェア用ハッシュタグ</th>
-					<td><input type="text" name="ym_hashtag" value="<?php echo esc_attr( get_option( 'ym_hashtag', '#アピクラ寄り道マップ #ずとまよ遠征' ) ); ?>" class="regular-text"></td>
+					<td><input type="text" name="ym_hashtag" value="<?php echo esc_attr( get_option( 'ym_hashtag', '#アピクラ寄り道マップ' ) ); ?>" class="regular-text"></td>
+				</tr>
+				<tr>
+					<th>表示する固定ページのスラッグ</th>
+					<td>
+						<input type="text" name="ym_target_page_slug" value="<?php echo esc_attr( get_option( 'ym_target_page_slug', 'zutomayo-map' ) ); ?>" class="regular-text">
+						<p class="description">このスラッグの固定ページを開くと、本館のサイドバー等を隠した専用フルスクリーンUIになります。</p>
+					</td>
+				</tr>
+				<tr>
+					<th>管理人のX（旧Twitter）ID</th>
+					<td>
+						@<input type="text" name="ym_admin_x_id" value="<?php echo esc_attr( ltrim( get_option( 'ym_admin_x_id', '' ), '@' ) ); ?>" class="regular-text">
+						<p class="description">遠征記リンク申請や、合言葉を忘れたユーザーからのDM連絡先として表示されます。</p>
+					</td>
+				</tr>
+				<tr>
+					<th>本館ブログ（遠征記）URL</th>
+					<td><input type="url" name="ym_main_blog_url" value="<?php echo esc_attr( get_option( 'ym_main_blog_url', '' ) ); ?>" class="regular-text"></td>
+				</tr>
+				<tr>
+					<th>Google Maps API キー（最後に設定）</th>
+					<td>
+						<input type="text" name="ym_google_maps_api_key" value="<?php echo esc_attr( get_option( 'ym_google_maps_api_key', '' ) ); ?>" class="regular-text">
+						<p class="description">空欄のままでも全機能のテストが可能です。公開直前にキーを入力すると地図と店名検索が有効になります。</p>
+					</td>
 				</tr>
 			</table>
 			<?php submit_button(); ?>
@@ -235,57 +191,217 @@ function ym_render_settings_page() {
 	<?php
 }
 
-function ym_render_map_shortcode() {
-	$api_key     = get_option( 'ym_google_maps_api_key', '' );
-	$script_deps = array();
-
-	wp_enqueue_style( 'ym-map-css', YM_URL . 'assets/map.css', array(), YM_VERSION );
-
-	if ( ! empty( $api_key ) ) {
-		wp_enqueue_script(
-			'google-maps-api',
-			'https://maps.googleapis.com/maps/api/js?key=' . rawurlencode( $api_key ) . '&libraries=places&language=ja&region=JP',
-			array(),
-			null,
-			true
-		);
-		$script_deps[] = 'google-maps-api';
+/**
+ * 運営管理ページ（X経由で連絡が来たユーザーの合言葉リセット・スパム削除）
+ */
+function ym_render_moderation_page() {
+	if ( ! current_user_can( 'manage_options' ) ) {
+		return;
 	}
 
-	wp_enqueue_script( 'ym-map-js', YM_URL . 'assets/map.js', $script_deps, YM_VERSION, true );
+	$notice = '';
+	if ( isset( $_POST['ym_mod_action'], $_POST['_wpnonce'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ), 'ym_mod_nonce' ) ) {
+		$action = sanitize_text_field( wp_unslash( $_POST['ym_mod_action'] ) );
 
-	wp_localize_script(
-		'ym-map-js',
-		'ymConfig',
-		array(
-			'siteTitle'   => get_option( 'ym_site_title', 'ずとまよ アピクラ寄り道マップ' ),
-			'restUrl'     => esc_url_raw( rest_url( 'yorimichi/v1/' ) ),
-			'nonce'       => wp_create_nonce( 'wp_rest' ),
-			'hasApiKey'   => ! empty( $api_key ),
-			'adminXId'    => get_option( 'ym_admin_x_id', '' ),
-			'mainBlogUrl' => get_option( 'ym_main_blog_url', home_url( '/' ) ),
-			'hashtag'     => get_option( 'ym_hashtag', '#アピクラ寄り道マップ #ずとまよ遠征' ),
-			'pageUrl'     => get_permalink(),
-			'serverToday' => wp_date( 'Y-m-d' ),
-		)
-	);
+		if ( 'reset_password' === $action && isset( $_POST['owner_id'], $_POST['new_password'] ) ) {
+			$owner_id = absint( $_POST['owner_id'] );
+			$new_pass = trim( sanitize_text_field( wp_unslash( $_POST['new_password'] ) ) );
+			if ( mb_strlen( $new_pass ) >= 4 && mb_strlen( $new_pass ) <= 16 ) {
+				YM_DB::reset_owner_password( $owner_id, $new_pass );
+				$notice = '合言葉を再設定しました。XのDMでユーザーにお伝えください。';
+			} else {
+				$notice = 'エラー：合言葉は4〜16文字で指定してください。';
+			}
+		} elseif ( 'delete_spot' === $action && isset( $_POST['spot_id'] ) ) {
+			YM_DB::delete_spot( absint( $_POST['spot_id'] ) );
+			$notice = 'スポットを削除しました。';
+		} elseif ( 'delete_question' === $action && isset( $_POST['question_id'] ) ) {
+			YM_DB::delete_question( absint( $_POST['question_id'] ) );
+			$notice = 'おせっかい募集を削除しました。';
+		} elseif ( 'delete_plan' === $action && isset( $_POST['plan_id'] ) ) {
+			YM_DB::delete_plan( absint( $_POST['plan_id'] ) );
+			$notice = 'しおりプランを削除しました。';
+		}
+	}
 
-	return '<div id="ym-app" class="ym-container">読み込み中...</div>';
+	$owners    = YM_DB::get_all_owners();
+	$spots     = YM_DB::get_spots_raw( 50 );
+	$questions = YM_DB::get_questions_raw( 50 );
+	$plans     = YM_DB::get_plans_raw( 50 );
+	?>
+	<div class="wrap">
+		<h1>寄り道マップ 運営管理・合言葉リセット</h1>
+		<?php if ( $notice ) : ?>
+			<div class="notice notice-success is-dismissible"><p><?php echo esc_html( $notice ); ?></p></div>
+		<?php endif; ?>
+
+		<h2>1. しおりユーザーの合言葉リセット（XのDM対応用）</h2>
+		<p>ユーザーから「合言葉を忘れた」と連絡があった場合、ここから仮の合言葉（4〜16文字）を再設定できます。</p>
+		<table class="widefat striped" style="max-width:800px; margin-bottom:24px;">
+			<thead>
+				<tr>
+					<th>ID</th>
+					<th>ユーザー名（一意）</th>
+					<th>作成日時</th>
+					<th>新しい合言葉（4〜16文字）を設定</th>
+				</tr>
+			</thead>
+			<tbody>
+				<?php if ( empty( $owners ) ) : ?>
+					<tr><td colspan="4">まだしおりユーザーは登録されていません。</td></tr>
+				<?php else : ?>
+					<?php foreach ( $owners as $owner ) : ?>
+						<tr>
+							<td><?php echo esc_html( $owner['id'] ); ?></td>
+							<td><strong><?php echo esc_html( $owner['username'] ); ?></strong></td>
+							<td><?php echo esc_html( $owner['created_at'] ); ?></td>
+							<td>
+								<form method="post" style="display:flex; gap:6px;">
+									<?php wp_nonce_field( 'ym_mod_nonce' ); ?>
+									<input type="hidden" name="ym_mod_action" value="reset_password">
+									<input type="hidden" name="owner_id" value="<?php echo esc_attr( $owner['id'] ); ?>">
+									<input type="text" name="new_password" minlength="4" maxlength="16" placeholder="新しい合言葉" required style="width:160px;">
+									<button type="submit" class="button button-primary">再設定</button>
+								</form>
+							</td>
+						</tr>
+					<?php endforeach; ?>
+				<?php endif; ?>
+			</tbody>
+		</table>
+
+		<h2>2. 最新のおせっかい募集（直近50件）</h2>
+		<table class="widefat striped" style="margin-bottom:24px;">
+			<thead><tr><th>ID</th><th>種別</th><th>内容</th><th>投稿者</th><th>操作</th></tr></thead>
+			<tbody>
+				<?php foreach ( $questions as $q ) : ?>
+					<tr>
+						<td><?php echo esc_html( $q['id'] ); ?></td>
+						<td><?php echo (int) $q['is_urgent'] ? '🚨 当日急募' : '🙋 事前募集'; ?></td>
+						<td><strong><?php echo esc_html( $q['title'] ); ?></strong><br><small><?php echo esc_html( $q['body'] ); ?></small></td>
+						<td><?php echo esc_html( $q['nickname'] ); ?></td>
+						<td>
+							<form method="post" onsubmit="return confirm('削除しますか？');">
+								<?php wp_nonce_field( 'ym_mod_nonce' ); ?>
+								<input type="hidden" name="ym_mod_action" value="delete_question">
+								<input type="hidden" name="question_id" value="<?php echo esc_attr( $q['id'] ); ?>">
+								<button type="submit" class="button">削除</button>
+							</form>
+						</td>
+					</tr>
+				<?php endforeach; ?>
+			</tbody>
+		</table>
+
+		<h2>3. 最新の寄り道スポット（直近50件）</h2>
+		<table class="widefat striped" style="margin-bottom:24px;">
+			<thead><tr><th>ID</th><th>店名</th><th>メモ</th><th>投稿者</th><th>操作</th></tr></thead>
+			<tbody>
+				<?php foreach ( $spots as $s ) : ?>
+					<tr>
+						<td><?php echo esc_html( $s['id'] ); ?></td>
+						<td><strong><?php echo esc_html( $s['place_name'] ); ?></strong></td>
+						<td><?php echo esc_html( $s['comment'] ); ?></td>
+						<td><?php echo esc_html( $s['nickname'] ); ?></td>
+						<td>
+							<form method="post" onsubmit="return confirm('削除しますか？');">
+								<?php wp_nonce_field( 'ym_mod_nonce' ); ?>
+								<input type="hidden" name="ym_mod_action" value="delete_spot">
+								<input type="hidden" name="spot_id" value="<?php echo esc_attr( $s['id'] ); ?>">
+								<button type="submit" class="button">削除</button>
+							</form>
+						</td>
+					</tr>
+				<?php endforeach; ?>
+			</tbody>
+		</table>
+
+		<h2>4. 最新の旅のしおり（直近50件）</h2>
+		<table class="widefat striped">
+			<thead><tr><th>ID</th><th>コード</th><th>しおりタイトル</th><th>作成者</th><th>公開設定</th><th>操作</th></tr></thead>
+			<tbody>
+				<?php foreach ( $plans as $p ) : ?>
+					<tr>
+						<td><?php echo esc_html( $p['id'] ); ?></td>
+						<td><code><?php echo esc_html( $p['share_code'] ); ?></code></td>
+						<td><strong><?php echo esc_html( $p['title'] ); ?></strong></td>
+						<td><?php echo esc_html( $p['owner_username'] ); ?></td>
+						<td><?php echo (int) $p['is_public'] ? '🌐 公開' : '🔒 限定公開'; ?></td>
+						<td>
+							<form method="post" onsubmit="return confirm('削除しますか？');">
+								<?php wp_nonce_field( 'ym_mod_nonce' ); ?>
+								<input type="hidden" name="ym_mod_action" value="delete_plan">
+								<input type="hidden" name="plan_id" value="<?php echo esc_attr( $p['id'] ); ?>">
+								<button type="submit" class="button">削除</button>
+							</form>
+						</td>
+					</tr>
+				<?php endforeach; ?>
+			</tbody>
+		</table>
+	</div>
+	<?php
 }
 
 /**
- * 本館ブログのヘッダーやサイドバーによるデザイン干渉を防ぐため、マップ設置ページのみ専用テンプレートに切り替える
+ * 対象固定ページ判定
  */
-function ym_override_fullscreen_template( $template ) {
-	if ( ! is_page() ) {
-		return $template;
+function ym_is_map_page() {
+	$slug = get_option( 'ym_target_page_slug', 'zutomayo-map' );
+	return is_page( $slug );
+}
+
+/**
+ * アセット読み込み
+ */
+function ym_enqueue_assets() {
+	if ( ! ym_is_map_page() ) {
+		return;
 	}
 
-	global $post;
-	if ( ! $post || ! has_shortcode( $post->post_content, 'yorimichi_map' ) ) {
-		return $template;
+	wp_enqueue_style( 'ym-map-style', YM_PLUGIN_URL . 'assets/map.css', array(), YM_VERSION );
+
+	$api_key     = trim( get_option( 'ym_google_maps_api_key', '' ) );
+	$has_api_key = ! empty( $api_key );
+	$deps        = array();
+
+	if ( $has_api_key ) {
+		$gmaps_url = 'https://maps.googleapis.com/maps/api/js?key=' . rawurlencode( $api_key ) . '&libraries=places&language=ja&region=JP';
+		wp_enqueue_script( 'ym-google-maps', $gmaps_url, array(), null, true );
+		$deps[] = 'ym-google-maps';
 	}
 
-	$custom_template = YM_PATH . 'templates/map-page.php';
-	return file_exists( $custom_template ) ? $custom_template : $template;
+	wp_enqueue_script( 'ym-map-script', YM_PLUGIN_URL . 'assets/map.js', $deps, YM_VERSION, true );
+
+	$slug     = get_option( 'ym_target_page_slug', 'zutomayo-map' );
+	$page_url = home_url( '/' . trim( $slug, '/' ) . '/' );
+
+	wp_localize_script(
+		'ym-map-script',
+		'ymConfig',
+		array(
+			'restUrl'     => esc_url_raw( rest_url( 'yorimichi/v1/' ) ),
+			'nonce'       => wp_create_nonce( 'wp_rest' ),
+			'siteTitle'   => get_option( 'ym_site_title', 'ずとまよ アピクラ寄り道マップ' ),
+			'hashtag'     => get_option( 'ym_hashtag', '#アピクラ寄り道マップ' ),
+			'adminXId'    => ltrim( get_option( 'ym_admin_x_id', '' ), '@' ),
+			'mainBlogUrl' => get_option( 'ym_main_blog_url', '' ),
+			'pageUrl'     => $page_url,
+			'hasApiKey'   => $has_api_key,
+			'serverToday' => current_time( 'Y-m-d' ),
+		)
+	);
+}
+
+/**
+ * 専用フルスクリーンテンプレート適用
+ */
+function ym_override_page_template( $template ) {
+	if ( ym_is_map_page() ) {
+		$custom = YM_PLUGIN_DIR . 'templates/map-page.php';
+		if ( file_exists( $custom ) ) {
+			return $custom;
+		}
+	}
+	return $template;
 }
