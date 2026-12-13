@@ -310,7 +310,7 @@ document.addEventListener('DOMContentLoaded', () => {
 	}
 
 	// ==========================================================================
-	// 会場プルダウンのラベル生成（日付＋曜日自動計算・「会場：」なし）
+	// 会場プルダウンのラベル生成（日付＋曜日を「・」区切りで並べる）
 	// ==========================================================================
 
 	function parseIsoDateLocal(isoStr) {
@@ -326,7 +326,6 @@ document.addEventListener('DOMContentLoaded', () => {
 			return venue.event_dates.filter(Boolean);
 		}
 
-		// フォールバック：venue.dates（例: "2027/01/26-27, 03/04-05"）からYYYY-MM-DDを復元
 		const raw = String(venue.dates || '').trim();
 		if (!raw) {
 			return [];
@@ -338,7 +337,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 		raw.split(',').forEach(segment => {
 			const clean = segment.trim().replace(/^\d{4}[/-]/, '');
-			const rangeMatch = clean.match(/^(\d{1,2})[/-](\d{1,2})\s*[-〜~]\s*(?:(\d{1,2})[/-])?(\d{1,2})/);
+			const rangeMatch = clean.match(/^(\d{1,2})[/-](\d{1,2})\s*[-〜~・]\s*(?:(\d{1,2})[/-])?(\d{1,2})/);
 			if (rangeMatch) {
 				const m1 = parseInt(rangeMatch[1], 10);
 				const d1 = parseInt(rangeMatch[2], 10);
@@ -366,39 +365,22 @@ document.addEventListener('DOMContentLoaded', () => {
 		}
 
 		const parsedDates = isoList
-			.map(iso => ({ iso, dateObj: parseIsoDateLocal(iso) }))
-			.filter(item => item.dateObj !== null);
+			.map(iso => parseIsoDateLocal(iso))
+			.filter(dateObj => dateObj !== null);
 
 		if (parsedDates.length === 0) {
 			return String(venue.dates || '').trim();
 		}
 
-		const groups = [];
-		parsedDates.forEach(item => {
-			const prevGroup = groups[groups.length - 1];
-			if (prevGroup) {
-				const lastDate = prevGroup[prevGroup.length - 1].dateObj;
-				const diffDays = Math.round((item.dateObj - lastDate) / 86400000);
-				if (diffDays === 1) {
-					prevGroup.push(item);
-					return;
-				}
-			}
-			groups.push([item]);
-		});
-
-		return groups.map(group => {
-			const first = group[0].dateObj;
-			const firstStr = `${first.getMonth() + 1}/${first.getDate()}(${JAPANESE_WEEKDAYS[first.getDay()]})`;
-			if (group.length === 1) {
-				return firstStr;
-			}
-			const last = group[group.length - 1].dateObj;
-			const lastPart = first.getMonth() === last.getMonth()
-				? `${last.getDate()}(${JAPANESE_WEEKDAYS[last.getDay()]})`
-				: `${last.getMonth() + 1}/${last.getDate()}(${JAPANESE_WEEKDAYS[last.getDay()]})`;
-			return `${firstStr}-${lastPart}`;
-		}).join(', ');
+		return parsedDates.map((dateObj, idx) => {
+			const month = dateObj.getMonth() + 1;
+			const day = dateObj.getDate();
+			const weekday = JAPANESE_WEEKDAYS[dateObj.getDay()];
+			const isSameMonthAsPrev = idx > 0 && (parsedDates[idx - 1].getMonth() + 1) === month;
+			return isSameMonthAsPrev
+				? `${day}(${weekday})`
+				: `${month}/${day}(${weekday})`;
+		}).join('・');
 	}
 
 	function populateVenueDropdowns() {
@@ -1155,9 +1137,8 @@ document.addEventListener('DOMContentLoaded', () => {
 			renderActiveTabPanel();
 		});
 
-		// 使い方ヘルプモーダル（ヘッダーボタン＆会場横補助ボタン）
+		// 使い方ヘルプモーダル
 		document.getElementById('ym-open-help').addEventListener('click', openHelpModal);
-		document.getElementById('ym-open-help-sub').addEventListener('click', openHelpModal);
 		document.getElementById('ym-close-help-modal').addEventListener('click', closeHelpModal);
 
 		document.querySelectorAll('.ym-tab-btn').forEach(btn => {
@@ -1459,7 +1440,6 @@ document.addEventListener('DOMContentLoaded', () => {
 								<select id="ym-venue-select" class="ym-select">
 									<option value="0">全会場表示</option>
 								</select>
-								<button type="button" id="ym-open-help-sub" class="ym-mini-help-btn" aria-label="使い方を開く">？</button>
 							</div>
 							<div class="ym-chip-row-wrap">
 								<div id="ym-cat-filter-row" class="ym-chip-scroll-row">
