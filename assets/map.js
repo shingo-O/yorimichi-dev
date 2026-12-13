@@ -1028,28 +1028,30 @@ document.addEventListener('DOMContentLoaded', () => {
 			renderActiveTabPanel();
 		});
 
-		// 横スクロールチップ（カテゴリー＆時間帯）
-		document.getElementById('ym-chip-filter-bar').addEventListener('click', event => {
+		// カテゴリーチップ行
+		document.getElementById('ym-cat-filter-row').addEventListener('click', event => {
 			const catBtn = event.target.closest('[data-filter-cat]');
-			if (catBtn) {
-				state.filterCategory = catBtn.dataset.filterCat;
-				document.querySelectorAll('[data-filter-cat]').forEach(b => b.classList.remove('active'));
-				catBtn.classList.add('active');
-				refreshMapMarkers();
-				renderActiveTabPanel();
+			if (!catBtn) {
 				return;
 			}
+			state.filterCategory = catBtn.dataset.filterCat;
+			document.querySelectorAll('[data-filter-cat]').forEach(b => b.classList.remove('active'));
+			catBtn.classList.add('active');
+			refreshMapMarkers();
+			renderActiveTabPanel();
+		});
 
+		// 時間帯チップ行
+		document.getElementById('ym-time-filter-row').addEventListener('click', event => {
 			const timeBtn = event.target.closest('[data-filter-time]');
-			if (timeBtn) {
-				const clickedTime = timeBtn.dataset.filterTime;
-				state.filterTimeSlot = state.filterTimeSlot === clickedTime ? 'all' : clickedTime;
-				document.querySelectorAll('[data-filter-time]').forEach(b => {
-					b.classList.toggle('active', b.dataset.filterTime === state.filterTimeSlot);
-				});
-				refreshMapMarkers();
-				renderActiveTabPanel();
+			if (!timeBtn) {
+				return;
 			}
+			state.filterTimeSlot = timeBtn.dataset.filterTime;
+			document.querySelectorAll('[data-filter-time]').forEach(b => b.classList.remove('active'));
+			timeBtn.classList.add('active');
+			refreshMapMarkers();
+			renderActiveTabPanel();
 		});
 
 		// 使い方ヘルプモーダル
@@ -1330,7 +1332,6 @@ document.addEventListener('DOMContentLoaded', () => {
 			.join('');
 
 		const timeFilterChipsHtml = Object.entries(TIME_SLOTS)
-			.filter(([key]) => key !== 'anytime')
 			.map(([key, obj]) => `<button type="button" class="ym-filter-chip" data-filter-time="${key}">${obj.shortLabel}</button>`)
 			.join('');
 
@@ -1344,34 +1345,39 @@ document.addEventListener('DOMContentLoaded', () => {
 
 		container.innerHTML = `
 			<div class="ym-app-shell">
-				<!-- 上部固定エリア：スクロールしてもマップが絶対に消えない -->
-				<div class="ym-fixed-top-area">
+				<div class="ym-scroll-body">
+					<!-- タイトル行：スクロールすると自然に上へ消えて画面から外れる -->
 					<header class="ym-brand-header">
 						<h1 class="ym-title">⚡ ${escapeHtml(ymConfig.siteTitle)}</h1>
 						<button type="button" id="ym-open-help" class="ym-help-btn">？ 使い方</button>
 					</header>
 
-					<div class="ym-filter-area">
-						<div class="ym-venue-row">
-							<select id="ym-venue-select" class="ym-select">
-								<option value="0">会場：全会場表示</option>
-							</select>
+					<!-- タイトルが消えた後、画面最上部にピタッと固定される「絞り込み＋地図」 -->
+					<div class="ym-sticky-dock">
+						<div class="ym-filter-area">
+							<div class="ym-venue-row">
+								<select id="ym-venue-select" class="ym-select">
+									<option value="0">会場：全会場表示</option>
+								</select>
+							</div>
+							<div id="ym-cat-filter-row" class="ym-chip-scroll-row">
+								<span class="ym-row-tag">種類:</span>
+								<button type="button" class="ym-filter-chip active" data-filter-cat="all">すべて</button>
+								${categoryFilterChipsHtml}
+							</div>
+							<div id="ym-time-filter-row" class="ym-chip-scroll-row">
+								<span class="ym-row-tag">時間:</span>
+								<button type="button" class="ym-filter-chip active" data-filter-time="all">すべて</button>
+								${timeFilterChipsHtml}
+							</div>
 						</div>
-						<div id="ym-chip-filter-bar" class="ym-chip-scroll-row">
-							<button type="button" class="ym-filter-chip active" data-filter-cat="all">すべて</button>
-							${categoryFilterChipsHtml}
-							<span class="ym-chip-divider"></span>
-							${timeFilterChipsHtml}
+
+						<div class="ym-map-wrap">
+							<div id="ym-google-map"></div>
 						</div>
 					</div>
 
-					<div class="ym-map-wrap">
-						<div id="ym-google-map"></div>
-					</div>
-				</div>
-
-				<!-- 下部独立スクロールエリア：リストだけがスクロールする -->
-				<div class="ym-scroll-body">
+					<!-- 下部リスト領域（固定された地図の下をスクロール） -->
 					<div class="ym-tabs">
 						<button type="button" class="ym-tab-btn active" data-tab="spots">みんなの寄り道</button>
 						<button type="button" class="ym-tab-btn" data-tab="blogs">遠征記リンク集</button>
