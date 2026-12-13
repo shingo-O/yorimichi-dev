@@ -1,20 +1,13 @@
-:root {
-	--ym-bg: #ffffff;
-	--ym-surface: #ffffff;
-	--ym-surface-alt: #f7f8fa;
-	--ym-border: #e2e8f0;
-	--ym-border-strong: #cbd5e1;
-	--ym-text: #222222;
-	--ym-muted: #64748b;
-	--ym-ink: #1a1a1a;
-}
+/* ==========================================================================
+   ずとまよ アピクラ寄り道マップ - クリーン＆オープンUI スタイル
+   ========================================================================== */
 
 body.ym-fullscreen-body {
-	margin: 0;
-	padding: 0;
-	background: var(--ym-surface-alt);
-	color: var(--ym-text);
-	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+	margin: 0 !important;
+	padding: 0 !important;
+	background-color: #f8fafc !important;
+	color: #1e293b !important;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif !important;
 	-webkit-font-smoothing: antialiased;
 }
 
@@ -23,99 +16,118 @@ body.ym-fullscreen-body {
 }
 
 .ym-app-shell {
-	display: flex;
-	flex-direction: column;
-	min-height: 100vh;
-	max-width: 960px;
+	max-width: 760px;
 	margin: 0 auto;
-	background: var(--ym-bg);
-	border-left: 1px solid var(--ym-border);
-	border-right: 1px solid var(--ym-border);
-	padding-bottom: 120px;
+	min-height: 100vh;
+	background: #ffffff;
+	box-shadow: 0 0 24px rgba(15, 23, 42, 0.06);
+	padding-bottom: 88px;
 }
 
-/* タイトルバー（スクロールで自然に上へ流れる） */
-.ym-brand-bar {
+/* ヘッダー＆非公式明記＆二枚看板コピー */
+.ym-header {
+	background: #ffffff;
+	padding: 14px 16px 12px;
+	border-bottom: 1px solid #e2e8f0;
+	position: sticky;
+	top: 0;
+	z-index: 30;
+}
+
+.ym-header-top {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: 6px;
-	padding: 10px 14px 8px;
-	background: var(--ym-bg);
-	border-bottom: 1px solid var(--ym-border);
+	gap: 8px;
 }
 
 .ym-title {
-	font-size: 15px;
-	font-weight: 800;
 	margin: 0;
-	letter-spacing: 0.03em;
-	color: var(--ym-ink);
+	font-size: 18px;
+	font-weight: 800;
+	color: #0f172a;
+	letter-spacing: -0.02em;
 }
 
-.ym-header-tools {
+.ym-unofficial-note {
+	margin: 4px 0 6px;
+	font-size: 11px;
+	color: #64748b;
+	line-height: 1.4;
+}
+
+.ym-tagline {
+	margin: 0 0 10px;
+	font-size: 12px;
+	color: #334155;
+	background: #f1f5f9;
+	padding: 6px 10px;
+	border-radius: 6px;
+	line-height: 1.45;
+}
+
+.ym-header-actions {
 	display: flex;
 	align-items: center;
-	gap: 5px;
-	flex-wrap: wrap;
-	justify-content: flex-end;
+	gap: 6px;
+	flex-shrink: 0;
 }
 
-.ym-tool-btn {
+.ym-blog-link,
+.ym-shiori-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
 	font-size: 11px;
 	font-weight: 600;
-	color: var(--ym-text);
-	background: var(--ym-surface-alt);
+	padding: 5px 9px;
+	border-radius: 6px;
 	text-decoration: none;
-	border: 1px solid var(--ym-border-strong);
-	padding: 4px 8px;
-	border-radius: 999px;
-	white-space: nowrap;
 	cursor: pointer;
+	border: 1px solid #cbd5e1;
+	background: #ffffff;
+	color: #334155;
+	transition: background 0.15s;
 }
 
-.ym-tool-btn:hover {
-	background: #e2e8f0;
+.ym-blog-link:hover,
+.ym-shiori-btn:hover {
+	background: #f8fafc;
 }
 
-/* スクロール時に最上部へ固定される絞り込みバー */
-.ym-sticky-filter-bar {
-	position: sticky;
-	top: 0;
-	z-index: 25;
-	background: rgba(255, 255, 255, 0.98);
-	border-bottom: 1px solid var(--ym-border);
-	padding: 8px 12px;
-}
-
+/* 絞り込みバー：会場（1.35fr） ＞ カテゴリー ＞ 時間帯 */
 .ym-controls {
 	display: grid;
-	grid-template-columns: 1fr 1fr 1.3fr;
+	grid-template-columns: 1.35fr 1fr 0.9fr;
 	gap: 6px;
 }
 
-.ym-select {
+.ym-select,
+.ym-input,
+.ym-textarea {
 	width: 100%;
-	background: var(--ym-surface-alt);
-	color: var(--ym-text);
-	border: 1px solid var(--ym-border-strong);
-	border-radius: 6px;
-	padding: 6px 8px;
-	font-size: 12px;
+	padding: 8px 10px;
+	font-size: 13px;
+	color: #0f172a;
+	background: #f8fafc;
+	border: 1px solid #cbd5e1;
+	border-radius: 8px;
+	outline: none;
 }
 
-/* 絞り込みバー直下に固定表示される地図エリア */
-.ym-sticky-map-wrap {
-	position: sticky;
-	top: 47px;
-	z-index: 20;
+.ym-select:focus,
+.ym-input:focus,
+.ym-textarea:focus {
+	border-color: #0284c7;
+	background: #ffffff;
+}
+
+/* 地図エリア */
+.ym-map-wrap {
 	width: 100%;
-	height: 35vh;
-	min-height: 220px;
-	max-height: 320px;
-	background: var(--ym-surface-alt);
-	border-bottom: 1px solid var(--ym-border-strong);
-	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+	height: 300px;
+	background: #e2e8f0;
+	position: relative;
 }
 
 #ym-google-map {
@@ -124,641 +136,412 @@ body.ym-fullscreen-body {
 }
 
 .ym-map-placeholder {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	height: 100%;
-	padding: 18px;
+	padding: 28px 16px;
 	text-align: center;
-	color: var(--ym-muted);
-	font-size: 12px;
+	font-size: 13px;
+	color: #475569;
 	line-height: 1.6;
-}
-
-/* 吹き出し内の経路案内ボタン（誤タップ防止＆視認性重視） */
-.ym-info-window {
-	color: #1a1a1a;
-	max-width: 240px;
-	padding-top: 2px;
-}
-
-.ym-info-route-btn {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 5px;
-	width: 100%;
-	min-height: 40px;
-	margin-top: 10px;
-	padding: 8px 10px;
-	background: #1a1a1a;
-	color: #ffffff !important;
-	text-decoration: none;
-	border-radius: 6px;
-	font-size: 12px;
-	font-weight: 700;
 }
 
 /* タブ切り替え */
 .ym-tabs {
 	display: grid;
 	grid-template-columns: 1fr 1fr;
-	background: var(--ym-bg);
-	border-bottom: 1px solid var(--ym-border);
+	background: #f8fafc;
+	border-bottom: 1px solid #e2e8f0;
 }
 
 .ym-tab-btn {
-	background: transparent;
-	border: none;
-	color: var(--ym-muted);
 	padding: 11px 8px;
 	font-size: 13px;
 	font-weight: 700;
-	cursor: pointer;
+	color: #64748b;
+	background: transparent;
+	border: none;
 	border-bottom: 2px solid transparent;
+	cursor: pointer;
 }
 
 .ym-tab-btn.active {
-	color: var(--ym-ink);
-	border-bottom-color: var(--ym-ink);
-	background: var(--ym-surface-alt);
+	color: #0284c7;
+	background: #ffffff;
+	border-bottom-color: #0284c7;
 }
 
-/* リストエリア（可変スクロール領域） */
+/* パネル＆カード一覧 */
 .ym-panel {
 	padding: 12px 14px;
-	background: var(--ym-bg);
 }
 
-.ym-live-time-banner {
-	font-size: 11px;
-	color: var(--ym-text);
-	background: var(--ym-surface-alt);
-	border: 1px solid var(--ym-border-strong);
-	border-radius: 6px;
-	padding: 6px 10px;
-	margin-bottom: 10px;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
-}
-
-.ym-reset-time-btn {
-	background: #ffffff;
-	border: 1px solid var(--ym-border-strong);
-	border-radius: 4px;
-	padding: 2px 7px;
-	font-size: 11px;
-	font-weight: 700;
-	cursor: pointer;
-	white-space: nowrap;
+.ym-guide-banner {
+	background: #f0f9ff;
+	border: 1px solid #bae6fd;
+	color: #0369a1;
+	font-size: 12px;
+	padding: 8px 12px;
+	border-radius: 8px;
+	margin-bottom: 12px;
+	line-height: 1.5;
 }
 
 .ym-card {
-	background: var(--ym-surface);
-	border: 1px solid var(--ym-border);
-	border-radius: 8px;
-	padding: 13px 14px;
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	border-radius: 10px;
+	padding: 12px 14px;
 	margin-bottom: 10px;
+	box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
 	transition: border-color 0.15s;
 }
 
-.ym-card.is-picked {
-	border: 1.5px solid var(--ym-ink);
-	background: #fcfcfd;
+.ym-card-clickable {
+	cursor: pointer;
 }
 
-.ym-card-top-row {
-	display: flex;
-	align-items: flex-start;
-	justify-content: space-between;
-	gap: 8px;
-	margin-bottom: 6px;
+.ym-card-clickable:hover {
+	border-color: #38bdf8;
 }
 
 .ym-card-badges {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 4px;
+	gap: 5px;
+	margin-bottom: 6px;
 }
 
 .ym-badge {
+	display: inline-block;
 	font-size: 11px;
 	font-weight: 600;
-	padding: 2px 7px;
-	border-radius: 4px;
-	background: var(--ym-surface-alt);
-	color: var(--ym-text);
-	border: 1px solid var(--ym-border);
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: #f1f5f9;
+	color: #475569;
 }
 
-.ym-badge-local {
-	background: var(--ym-ink);
-	color: #ffffff;
-	border-color: var(--ym-ink);
+.ym-badge-yorimichi {
+	background: #e0f2fe;
+	color: #0369a1;
 }
 
 .ym-badge-past {
-	background: #f1f5f9;
-	color: #334155;
-	border-color: #94a3b8;
+	background: #fef3c7;
+	color: #b45309;
 }
 
-.ym-pick-btn {
-	font-size: 11px;
-	font-weight: 700;
-	padding: 4px 8px;
-	border-radius: 6px;
-	border: 1px solid var(--ym-border-strong);
-	background: #ffffff;
-	color: var(--ym-text);
-	cursor: pointer;
-	white-space: nowrap;
+.ym-badge-local {
+	background: #dcfce7;
+	color: #15803d;
 }
 
-.ym-pick-btn.active {
-	background: var(--ym-ink);
-	color: #ffffff;
-	border-color: var(--ym-ink);
-}
-
-.ym-place-header-row {
-	display: flex;
-	align-items: baseline;
-	flex-wrap: wrap;
-	gap: 6px;
-	margin-bottom: 4px;
+.ym-badge-report-count {
+	background: #f3e8ff;
+	color: #7e22ce;
 }
 
 .ym-place-name {
+	margin: 0 0 6px;
 	font-size: 15px;
 	font-weight: 700;
-	margin: 0;
-	color: var(--ym-ink);
-}
-
-.ym-rating-pill {
-	font-size: 12px;
-	font-weight: 700;
-	color: #1a1a1a;
-	background: #f1f5f9;
-	border: 1px solid #cbd5e1;
-	padding: 1px 6px;
-	border-radius: 4px;
-}
-
-.ym-meta-chips {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-	margin: 5px 0;
-}
-
-.ym-meta-chip {
-	font-size: 11px;
-	color: #334155;
-	background: var(--ym-surface-alt);
-	border: 1px solid var(--ym-border);
-	padding: 3px 7px;
-	border-radius: 4px;
-}
-
-.ym-blog-title-link {
-	color: var(--ym-ink);
-	text-decoration: underline;
-	text-underline-offset: 3px;
+	color: #0f172a;
 }
 
 .ym-comment {
+	margin: 0 0 10px;
 	font-size: 13px;
-	line-height: 1.6;
 	color: #334155;
-	margin: 6px 0;
+	line-height: 1.55;
 }
 
 .ym-card-footer {
 	display: flex;
 	align-items: center;
-	justify-content: flex-end;
+	justify-content: space-between;
 	flex-wrap: wrap;
-	gap: 6px;
-	margin-top: 9px;
+	gap: 8px;
+	font-size: 12px;
+	color: #64748b;
+	border-top: 1px solid #f1f5f9;
 	padding-top: 8px;
-	border-top: 1px dashed var(--ym-border);
 }
 
-.ym-card-link-btn {
+.ym-card-actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.ym-like-btn {
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
-	background: var(--ym-surface-alt);
-	color: var(--ym-ink);
-	border: 1px solid var(--ym-border-strong);
-	padding: 5px 9px;
-	border-radius: 6px;
-	text-decoration: none;
-	font-size: 11px;
-	font-weight: 700;
-	cursor: pointer;
-}
-
-.ym-card-link-btn-primary {
-	background: var(--ym-ink);
-	color: #ffffff;
-	border-color: var(--ym-ink);
-}
-
-.ym-mascot-wrap {
-	text-align: center;
-	margin: 8px auto 10px;
-}
-
-.ym-mascot-img {
-	max-width: 100px;
-	max-height: 100px;
-	width: auto;
-	height: auto;
-	object-fit: contain;
-	display: inline-block;
-}
-
-/* 単一フローティング投稿ボタン（右下配置） */
-.ym-fab-post-btn {
-	position: fixed;
-	right: 16px;
-	bottom: 18px;
-	z-index: 35;
-	background: var(--ym-ink);
-	color: #ffffff;
-	border: 1.5px solid #ffffff;
+	padding: 4px 10px;
+	font-size: 12px;
+	font-weight: 600;
+	color: #334155;
+	background: #f8fafc;
+	border: 1px solid #cbd5e1;
 	border-radius: 999px;
-	padding: 13px 20px;
-	font-size: 14px;
-	font-weight: 800;
-	box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
 	cursor: pointer;
+	transition: all 0.15s;
+}
+
+.ym-like-btn.liked {
+	background: #e0f2fe;
+	border-color: #0284c7;
+	color: #0369a1;
+}
+
+.ym-detail-open-btn,
+.ym-gmap-btn {
 	display: inline-flex;
 	align-items: center;
-	gap: 6px;
+	gap: 4px;
+	padding: 5px 10px;
+	font-size: 12px;
+	font-weight: 600;
+	border-radius: 6px;
+	text-decoration: none;
+	cursor: pointer;
 }
 
-.ym-fab-post-btn.shifted-up {
-	bottom: 78px;
+.ym-detail-open-btn {
+	background: #0284c7;
+	color: #ffffff;
+	border: none;
 }
 
-/* マイリスト選択アクションバー */
-.ym-picked-bar {
+.ym-gmap-btn {
+	background: #f1f5f9;
+	color: #0f172a;
+	border: 1px solid #cbd5e1;
+}
+
+.ym-blog-title-link {
+	color: #0284c7;
+	text-decoration: none;
+}
+
+.ym-blog-title-link:hover {
+	text-decoration: underline;
+}
+
+/* フッター注記 */
+.ym-footer-note {
+	padding: 16px;
+	text-align: center;
+	font-size: 11px;
+	color: #64748b;
+	line-height: 1.5;
+}
+
+/* 下部固定アクションバー（2つの入り口ボタン） */
+.ym-bottom-bar {
 	position: fixed;
-	bottom: 12px;
+	bottom: 0;
 	left: 0;
 	right: 0;
-	z-index: 34;
-	padding: 0 12px;
-	display: none;
+	background: rgba(255, 255, 255, 0.96);
+	backdrop-filter: blur(6px);
+	border-top: 1px solid #e2e8f0;
+	padding: 10px 12px;
+	z-index: 40;
 }
 
-.ym-picked-bar.visible {
-	display: block;
-}
-
-.ym-picked-inner {
-	max-width: 936px;
+.ym-bottom-inner {
+	max-width: 760px;
 	margin: 0 auto;
-	background: var(--ym-ink);
-	color: #ffffff;
-	border-radius: 10px;
-	padding: 9px 12px;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	flex-wrap: wrap;
-	gap: 6px;
-	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
-	font-size: 12px;
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 8px;
 }
 
-.ym-picked-actions {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 5px;
-}
-
-.ym-picked-action-btn {
-	background: #ffffff;
-	color: var(--ym-ink);
-	text-decoration: none;
+.ym-action-btn {
+	padding: 11px 8px;
+	font-size: 13px;
+	font-weight: 700;
 	border: none;
-	font-weight: 800;
-	padding: 6px 9px;
-	border-radius: 6px;
-	font-size: 11px;
-	white-space: nowrap;
+	border-radius: 10px;
 	cursor: pointer;
+	text-align: center;
+	box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
 }
 
-.ym-picked-clear-btn {
-	background: transparent;
-	color: #cbd5e1;
-	border: 1px solid #475569;
-	padding: 5px 8px;
-	border-radius: 6px;
-	font-size: 11px;
-	cursor: pointer;
+.ym-btn-yorimichi {
+	background: #0284c7;
+	color: #ffffff;
 }
 
-/* モーダル */
+.ym-btn-local {
+	background: #16a34a;
+	color: #ffffff;
+}
+
+/* モーダル共通 */
 .ym-modal-backdrop {
+	display: none;
 	position: fixed;
 	inset: 0;
-	z-index: 50;
 	background: rgba(15, 23, 42, 0.55);
-	display: none;
+	z-index: 100;
 	align-items: flex-end;
 	justify-content: center;
+	padding: 0;
+}
+
+@media (min-width: 600px) {
+	.ym-modal-backdrop {
+		align-items: center;
+		padding: 16px;
+	}
 }
 
 .ym-modal-backdrop.open {
 	display: flex;
 }
 
-@media (min-width: 640px) {
-	.ym-modal-backdrop.open {
-		align-items: center;
-	}
-}
-
 .ym-modal {
+	background: #ffffff;
 	width: 100%;
 	max-width: 540px;
-	max-height: 92vh;
+	max-height: 90vh;
 	overflow-y: auto;
-	background: var(--ym-bg);
-	border: 1px solid var(--ym-border-strong);
-	border-radius: 12px 12px 0 0;
-	padding: 18px;
-	box-shadow: 0 10px 25px rgba(0, 0, 0, 0.14);
+	border-radius: 16px 16px 0 0;
+	padding: 18px 16px 24px;
+	box-shadow: 0 -4px 24px rgba(15, 23, 42, 0.15);
 }
 
-@media (min-width: 640px) {
+@media (min-width: 600px) {
 	.ym-modal {
-		border-radius: 12px;
+		border-radius: 14px;
 	}
 }
 
 .ym-modal-header {
 	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	margin-bottom: 6px;
-}
-
-.ym-modal-title {
-	font-size: 16px;
-	font-weight: 800;
-	margin: 0;
-	color: var(--ym-ink);
-}
-
-.ym-close-btn {
-	background: var(--ym-surface-alt);
-	border: 1px solid var(--ym-border);
-	color: var(--ym-text);
-	width: 30px;
-	height: 30px;
-	border-radius: 50%;
-	cursor: pointer;
-	font-size: 16px;
-}
-
-/* モーダル内ミニマップ ＆ もしかして候補ボタン */
-.ym-mini-map-box {
-	width: 100%;
-	height: 155px;
-	background: var(--ym-surface-alt);
-	border: 1px solid var(--ym-border-strong);
-	border-radius: 6px;
-	margin-top: 6px;
-	overflow: hidden;
-}
-
-#ym-modal-mini-map {
-	width: 100%;
-	height: 100%;
-}
-
-.ym-candidates-box {
-	background: var(--ym-surface-alt);
-	border: 1px solid var(--ym-border);
-	border-radius: 6px;
-	padding: 8px;
-	margin-top: 7px;
-}
-
-.ym-candidates-grid {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 5px;
-	margin-top: 6px;
-}
-
-.ym-candidate-chip {
-	background: #ffffff;
-	color: var(--ym-ink);
-	border: 1px solid var(--ym-border-strong);
-	border-radius: 6px;
-	padding: 5px 8px;
-	font-size: 11px;
-	font-weight: 600;
-	cursor: pointer;
-	text-align: left;
-}
-
-.ym-candidate-chip:hover,
-.ym-candidate-chip.selected {
-	background: var(--ym-ink);
-	color: #ffffff;
-	border-color: var(--ym-ink);
-}
-
-/* 複数登録キュー（カート） */
-.ym-queue-box {
-	background: var(--ym-surface-alt);
-	border: 1px solid var(--ym-border-strong);
-	border-radius: 8px;
-	padding: 10px;
-	margin-bottom: 12px;
-}
-
-.ym-queue-item {
-	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
-	background: #ffffff;
-	border: 1px solid var(--ym-border);
-	border-radius: 6px;
-	padding: 6px 9px;
-	margin-top: 6px;
-	font-size: 12px;
+	margin-bottom: 8px;
 }
 
-.ym-queue-remove {
-	background: transparent;
+.ym-modal-title {
+	margin: 0;
+	font-size: 16px;
+	font-weight: 800;
+	color: #0f172a;
+}
+
+.ym-close-btn {
+	background: #f1f5f9;
 	border: none;
-	color: var(--ym-muted);
+	width: 30px;
+	height: 30px;
+	border-radius: 999px;
+	font-size: 18px;
+	line-height: 1;
+	color: #475569;
 	cursor: pointer;
-	font-weight: 700;
 }
 
 .ym-form-group {
-	margin-bottom: 11px;
+	margin-bottom: 12px;
 }
 
 .ym-label {
 	display: block;
 	font-size: 12px;
 	font-weight: 700;
+	color: #334155;
 	margin-bottom: 4px;
-	color: var(--ym-text);
-}
-
-.ym-input,
-.ym-textarea {
-	width: 100%;
-	background: #ffffff;
-	color: var(--ym-text);
-	border: 1px solid var(--ym-border-strong);
-	border-radius: 6px;
-	padding: 8px 10px;
-	font-size: 14px;
-}
-
-.ym-input:focus,
-.ym-textarea:focus,
-.ym-select:focus {
-	outline: none;
-	border-color: var(--ym-ink);
-}
-
-.ym-modal-btn-row {
-	display: grid;
-	grid-template-columns: 1fr 1.2fr;
-	gap: 8px;
-	margin-top: 12px;
-}
-
-.ym-secondary-btn {
-	padding: 11px 8px;
-	border-radius: 8px;
-	background: #ffffff;
-	color: var(--ym-ink);
-	border: 1.5px solid var(--ym-ink);
-	font-size: 12px;
-	font-weight: 700;
-	cursor: pointer;
 }
 
 .ym-submit-btn {
 	width: 100%;
-	padding: 11px 10px;
-	border: none;
-	border-radius: 8px;
-	background: var(--ym-ink);
-	color: #ffffff;
-	font-size: 13px;
+	padding: 12px;
+	font-size: 14px;
 	font-weight: 700;
+	color: #ffffff;
+	background: #0284c7;
+	border: none;
+	border-radius: 10px;
 	cursor: pointer;
 }
 
 .ym-submit-btn:disabled {
-	opacity: 0.45;
+	opacity: 0.6;
 	cursor: not-allowed;
 }
 
 .ym-x-share-btn {
-	display: block;
-	width: 100%;
-	text-align: center;
-	padding: 13px;
-	border-radius: 8px;
-	background: var(--ym-ink);
-	color: #ffffff;
-	text-decoration: none;
+	display: inline-block;
+	margin-top: 10px;
+	padding: 11px 18px;
+	font-size: 13px;
 	font-weight: 700;
-	font-size: 14px;
-	margin-top: 12px;
+	color: #ffffff;
+	background: #0f172a;
+	border-radius: 999px;
+	text-decoration: none;
 }
 
-.ym-footer-note {
-	padding: 18px 14px;
+/* スポット詳細モーダル内の追記レポ一覧 */
+.ym-detail-box {
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+	border-radius: 10px;
+	padding: 12px;
+	margin-bottom: 14px;
+}
+
+.ym-reports-section-title {
+	font-size: 13px;
+	font-weight: 700;
+	color: #0f172a;
+	margin: 14px 0 8px;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.ym-report-item {
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	border-radius: 8px;
+	padding: 9px 11px;
+	margin-bottom: 8px;
+	font-size: 12px;
+}
+
+.ym-report-meta {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 4px;
+	color: #64748b;
 	font-size: 11px;
-	color: var(--ym-muted);
-	text-align: center;
-	line-height: 1.6;
-	border-top: 1px solid var(--ym-border);
-	margin-top: 16px;
 }
 
-.pac-container {
-	z-index: 9999 !important;
+.ym-report-form-box {
+	background: #f0f9ff;
+	border: 1px solid #bae6fd;
+	border-radius: 10px;
+	padding: 12px;
+	margin-top: 14px;
 }
 
-/* ==========================================================================
- * オフライン用「旅のしおりPDF」専用印刷レイアウト
- * ========================================================================== */
-.ym-print-header {
-	display: none;
-}
-
+/* 印刷用（旅のしおりPDF出力） */
 @media print {
-	body.ym-fullscreen-body {
-		background: #ffffff !important;
-	}
-
-	.ym-app-shell {
-		border: none !important;
-		padding-bottom: 0 !important;
-		max-width: 100% !important;
-	}
-
-	.ym-brand-bar,
-	.ym-sticky-filter-bar,
-	.ym-sticky-map-wrap,
+	.ym-bottom-bar,
+	.ym-map-wrap,
 	.ym-tabs,
-	.ym-fab-post-btn,
-	.ym-picked-bar,
-	.ym-modal-backdrop,
-	.ym-pick-btn,
-	.ym-card-footer,
-	.ym-live-time-banner {
+	.ym-controls,
+	.ym-header-actions,
+	.ym-modal-backdrop {
 		display: none !important;
 	}
-
-	.ym-print-header {
-		display: flex !important;
-		align-items: center;
-		justify-content: space-between;
-		border-bottom: 2px solid #1a1a1a;
-		padding: 10px 14px 12px;
-		margin-bottom: 8px;
-	}
-
-	.ym-print-meta {
-		font-size: 11px;
-		color: #475569;
-		margin-top: 4px;
-		font-family: monospace;
-	}
-
-	.ym-card {
-		break-inside: avoid;
-		border: 1px solid #94a3b8 !important;
-	}
-
-	body.ym-print-picked-only .ym-card:not(.is-picked) {
-		display: none !important;
+	.ym-app-shell {
+		box-shadow: none;
+		padding-bottom: 0;
 	}
 }
