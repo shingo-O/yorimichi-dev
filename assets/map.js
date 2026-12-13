@@ -2,19 +2,19 @@
 	'use strict';
 
 	const CATEGORIES = {
-		ramen: 'ラーメン・麺類',
-		meibutsu: '名物・ご当地',
-		cafe: '喫茶店・カフェ',
-		food: 'ご飯・居酒屋',
-		sightseeing: '観光・暇つぶし',
-		other: 'その他',
+		ramen: { label: 'ラーメン・麺類', shortLabel: 'ラーメン' },
+		meibutsu: { label: '名物・ご当地', shortLabel: '名物・ご当地' },
+		cafe: { label: '喫茶店・カフェ', shortLabel: 'カフェ' },
+		food: { label: 'ご飯・居酒屋', shortLabel: 'ご飯・居酒屋' },
+		sightseeing: { label: '観光・暇つぶし', shortLabel: '観光・暇つぶし' },
+		other: { label: 'その他', shortLabel: 'その他' },
 	};
 
 	const TIME_SLOTS = {
-		before_live: '開演前（昼〜夕方）',
-		right_before: '開場直前（サクッと）',
-		after_live: '終演後（夜）',
-		anytime: 'いつでもOK',
+		before_live: { label: '開演前（昼〜夕方）', shortLabel: '開演前' },
+		right_before: { label: '開場直前（サクッと）', shortLabel: '開場直前' },
+		after_live: { label: '終演後（夜）', shortLabel: '終演後' },
+		anytime: { label: 'いつでもOK', shortLabel: 'いつでも' },
 	};
 
 	const PARTY_SIZES = {
@@ -50,6 +50,19 @@
 		'遠征民の参考書に刻まれました！助っ人登録ありがとうございます',
 	];
 
+	const savedDraft = loadLocalJson('ym_draft_plan_v1', {
+		share_code: '',
+		guest_id: '',
+		is_guest: 1,
+		venue_id: 0,
+		title: '',
+		start_date: '',
+		days_count: 1,
+		is_public: 0,
+		note: '',
+		items: [],
+	});
+
 	const state = {
 		venues: [],
 		spots: [],
@@ -62,23 +75,12 @@
 		activeTab: 'questions',
 		onlyOpenNow: false,
 		previewPlan: null,
+		isEditingShiori: Boolean((savedDraft.items && savedDraft.items.length > 0) || savedDraft.share_code),
 		auth: loadLocalJson('ym_auth_v1', null),
 		localQuestionIds: loadLocalJson('ym_my_qids_v1', []),
-		draftPlan: loadLocalJson('ym_draft_plan_v1', {
-			share_code: '',
-			guest_id: '',
-			is_guest: 1,
-			venue_id: 0,
-			title: '',
-			start_date: '',
-			days_count: 1,
-			is_public: 0,
-			note: '',
-			items: [],
-		}),
+		draftPlan: savedDraft,
 		map: null,
 		markers: [],
-		infoWindow: null,
 	};
 
 	function loadLocalJson(key, fallback) {
@@ -177,13 +179,10 @@
 		return `約${distText}（徒歩約${mins}分）`;
 	}
 
-	/**
-	 * 曜日別営業時間・予定時刻照合（🚫 営業時間外 / ⏳ まもなく営業終了）
-	 */
 	function evaluateBusinessHours(spot, targetDateStr, targetTimeStr) {
 		if (!spot) return { status: 'unknown', label: '' };
 		const checkDate = targetDateStr ? new Date(targetDateStr + 'T00:00:00') : new Date();
-		const jsDay = checkDate.getDay(); // 0:日 .. 6:土
+		const jsDay = checkDate.getDay();
 		const dayKeys = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 		const jaDayNames = ['日曜日', '月曜日', '火曜日', '水曜日', '木曜日', '金曜日', '土曜日'];
 
@@ -216,7 +215,7 @@
 		while ((match = regex.exec(hoursText)) !== null) {
 			const startM = Number(match[1]) * 60 + Number(match[2]);
 			let endM = Number(match[3]) * 60 + Number(match[4]);
-			if (endM <= startM) endM += 24 * 60; // 深夜またぎ対応
+			if (endM <= startM) endM += 24 * 60;
 			ranges.push({ startM, endM, endLabel: `${match[3]}:${match[4]}` });
 		}
 
@@ -276,7 +275,6 @@
 			applyPayload(payload);
 			state.selectedVenueId = detectDefaultVenueId(state.venues);
 
-			// URLパラメータ ?shiori=xxxx がある場合は読み込み
 			const urlParams = new URLSearchParams(window.location.search);
 			const shioriCode = urlParams.get('shiori');
 			if (shioriCode) {
@@ -298,43 +296,57 @@
 			initGoogleMap();
 			refreshAllViews();
 		} catch (err) {
-			root.innerHTML = `<div style="padding:24px; color:#fca5a5;">データの読み込みに失敗しました: ${escapeHtml(err.message)}</div>`;
+			root.innerHTML = `<div style="padding:24px; color:#b91c1c;">データの読み込みに失敗しました: ${escapeHtml(err.message)}</div>`;
 		}
 	}
 
 	function renderShell() {
 		const root = document.getElementById('ym-app');
-		const catOpts = Object.entries(CATEGORIES)
-			.map(([k, v]) => `<option value="${k}">${escapeHtml(v)}</option>`)
+
+		const catChipsHtml = Object.entries(CATEGORIES)
+			.map(([k, obj]) => `<button type="button" class="ym-filter-chip" data-filter-cat="${k}">${escapeHtml(obj.shortLabel)}</button>`)
 			.join('');
-		const timeOpts = Object.entries(TIME_SLOTS)
-			.map(([k, v]) => `<option value="${k}">${escapeHtml(v)}</option>`)
+
+		const timeChipsHtml = Object.entries(TIME_SLOTS)
+			.map(([k, obj]) => `<button type="button" class="ym-filter-chip" data-filter-time="${k}">${escapeHtml(obj.shortLabel)}</button>`)
 			.join('');
 
 		root.innerHTML = `
-			<header class="ym-header">
-				<h1 class="ym-title">${escapeHtml(ymConfig.siteTitle)}</h1>
+			<header class="ym-brand-header">
+				<div class="ym-brand-title-group">
+					<h1 class="ym-title">${escapeHtml(ymConfig.siteTitle)}</h1>
+					<p class="ym-unofficial-sub">※ファンによる非公式・個人運営の共有マップです</p>
+				</div>
 				<div class="ym-header-actions">
-					<button type="button" id="ym-mypage-btn" class="ym-btn-sm">🔑 マイしおり・称号</button>
+					<button type="button" id="ym-mypage-btn" class="ym-btn-sm">マイしおり・称号</button>
 					<button type="button" id="ym-help-btn" class="ym-btn-sm ym-btn-help">？ 使い方</button>
 				</div>
 			</header>
 
-			<div class="ym-sticky-top">
-				<div class="ym-filter-grid">
-					<select id="ym-venue-select" class="ym-select"></select>
-					<select id="ym-cat-select" class="ym-select">
-						<option value="all">全カテゴリー</option>
-						${catOpts}
-					</select>
-					<select id="ym-time-select" class="ym-select">
-						<option value="all">全時間帯</option>
-						${timeOpts}
-					</select>
+			<div class="ym-sticky-dock">
+				<div class="ym-filter-area">
+					<div class="ym-venue-row">
+						<select id="ym-venue-select" class="ym-select"></select>
+					</div>
+					<div class="ym-chip-row-wrap">
+						<div id="ym-cat-filter-row" class="ym-chip-scroll-row">
+							<span class="ym-row-tag">種類:</span>
+							<button type="button" class="ym-filter-chip active" data-filter-cat="all">すべて</button>
+							${catChipsHtml}
+						</div>
+					</div>
+					<div class="ym-chip-row-wrap">
+						<div id="ym-time-filter-row" class="ym-chip-scroll-row">
+							<span class="ym-row-tag">時間:</span>
+							<button type="button" class="ym-filter-chip active" data-filter-time="all">すべて</button>
+							${timeChipsHtml}
+						</div>
+					</div>
 				</div>
+
 				<div class="ym-map-wrap">
 					<div id="ym-map-canvas"></div>
-					<button type="button" id="ym-gps-btn" class="ym-gps-float">📍 現在地周辺</button>
+					<button type="button" id="ym-gps-btn" class="ym-gps-float">現在地周辺</button>
 				</div>
 				<div id="ym-map-banner" class="ym-map-banner" style="display:none;"></div>
 			</div>
@@ -375,6 +387,15 @@
 		sel.innerHTML = html;
 	}
 
+	function syncChipActiveState() {
+		document.querySelectorAll('#ym-cat-filter-row .ym-filter-chip').forEach((btn) => {
+			btn.classList.toggle('active', btn.dataset.filterCat === state.selectedCategory);
+		});
+		document.querySelectorAll('#ym-time-filter-row .ym-filter-chip').forEach((btn) => {
+			btn.classList.toggle('active', btn.dataset.filterTime === state.selectedTimeSlot);
+		});
+	}
+
 	function bindShellEvents() {
 		document.getElementById('ym-venue-select').addEventListener('change', (e) => {
 			state.selectedVenueId = Number(e.target.value);
@@ -383,14 +404,20 @@
 			refreshAllViews();
 		});
 
-		document.getElementById('ym-cat-select').addEventListener('change', (e) => {
-			state.selectedCategory = e.target.value;
-			refreshAllViews();
+		document.querySelectorAll('#ym-cat-filter-row .ym-filter-chip').forEach((btn) => {
+			btn.addEventListener('click', () => {
+				state.selectedCategory = btn.dataset.filterCat;
+				syncChipActiveState();
+				refreshAllViews();
+			});
 		});
 
-		document.getElementById('ym-time-select').addEventListener('change', (e) => {
-			state.selectedTimeSlot = e.target.value;
-			refreshAllViews();
+		document.querySelectorAll('#ym-time-filter-row .ym-filter-chip').forEach((btn) => {
+			btn.addEventListener('click', () => {
+				state.selectedTimeSlot = btn.dataset.filterTime;
+				syncChipActiveState();
+				refreshAllViews();
+			});
 		});
 
 		document.querySelectorAll('.ym-tab').forEach((btn) => {
@@ -431,7 +458,6 @@
 			streetViewControl: false,
 			fullscreenControl: false,
 		});
-		state.infoWindow = new google.maps.InfoWindow();
 	}
 
 	function focusMapToSelectedVenue() {
@@ -459,7 +485,6 @@
 					state.map.setCenter({ lat, lng });
 					state.map.setZoom(15);
 				}
-				// 現在地から近い営業中スポットを案内
 				const nearby = state.spots
 					.map((s) => ({ spot: s, dist: calcDistanceMeters(lat, lng, s.lat, s.lng) }))
 					.filter((x) => x.dist !== null && x.dist <= 2000)
@@ -491,7 +516,6 @@
 		}
 		clearMarkers();
 
-		// 選択中の会場ピン
 		const venue = getVenueById(state.selectedVenueId);
 		if (venue && venue.lat && venue.lng) {
 			const vm = new google.maps.Marker({
@@ -562,6 +586,7 @@
 
 	function refreshAllViews() {
 		populateVenueSelect();
+		syncChipActiveState();
 		updateMapPins();
 		renderShioriBar();
 
@@ -584,11 +609,9 @@
 				return true;
 			})
 			.sort((a, b) => {
-				// 解決済みは後ろへ
 				if (Number(a.is_closed) !== Number(b.is_closed)) {
 					return Number(a.is_closed) - Number(b.is_closed);
 				}
-				// 開催当日の急募を最優先
 				const vA = getVenueById(a.venue_id);
 				const vB = getVenueById(b.venue_id);
 				const urgentTodayA = Number(a.is_urgent) === 1 && vA && (vA.event_dates || []).includes(today) ? 1 : 0;
@@ -596,7 +619,6 @@
 				if (urgentTodayA !== urgentTodayB) {
 					return urgentTodayB - urgentTodayA;
 				}
-				// 回答数が少ない順
 				const ansA = getAnswersForQuestion(a.id).length;
 				const ansB = getAnswersForQuestion(b.id).length;
 				if (ansA !== ansB) {
@@ -664,7 +686,7 @@
 						answersHtml += `
 							<div class="ym-answer-item">
 								<div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-									<strong style="font-size:13px; color:#7dd3fc; cursor:pointer;" data-open-spot="${sp.id}">${escapeHtml(sp.place_name)}</strong>
+									<strong style="font-size:13px; color:var(--ym-ink); text-decoration:underline; cursor:pointer;" data-open-spot="${sp.id}">${escapeHtml(sp.place_name)}</strong>
 									<span class="ym-badge ym-badge-crowd">${crowdGroups}組が予定中</span>
 								</div>
 								<div style="font-size:11px; color:var(--ym-muted); margin:2px 0;">
@@ -673,7 +695,7 @@
 								${ans.reports
 									.map(
 										(r) => `
-									<div style="font-size:12px; margin-top:4px; color:#e2e8f0;">
+									<div style="font-size:12px; margin-top:4px; color:var(--ym-text);">
 										「${escapeHtml(r.comment)}」
 										<span style="color:var(--ym-muted); font-size:11px;">- ${escapeHtml(r.nickname)}</span>
 									</div>`
@@ -684,7 +706,7 @@
 										${inDraft ? 'しおり追加済' : '＋ しおりへ追加'}
 									</button>
 									<button type="button" class="ym-mini-btn" data-open-spot="${sp.id}">コメント追記・詳細</button>
-									<button type="button" class="ym-mini-btn" data-like-spot="${sp.id}">👍 助かった (${sp.likes_count})</button>
+									<button type="button" class="ym-mini-btn" data-like-spot="${sp.id}">助かった (${sp.likes_count})</button>
 								</div>
 							</div>
 						`;
@@ -698,8 +720,8 @@
 							${Number(q.is_urgent) === 1 ? '<span class="ym-badge ym-badge-urgent">🚨 当日急募</span>' : ''}
 							${statusBadge}
 							${venue ? `<span class="ym-badge">${escapeHtml(venue.name)}</span>` : ''}
-							<span class="ym-badge">${escapeHtml(CATEGORIES[q.category] || q.category)}</span>
-							<span class="ym-badge">${escapeHtml(TIME_SLOTS[q.time_slot] || q.time_slot)}</span>
+							<span class="ym-badge">${escapeHtml(CATEGORIES[q.category]?.label || q.category)}</span>
+							<span class="ym-badge">${escapeHtml(TIME_SLOTS[q.time_slot]?.label || q.time_slot)}</span>
 							<span class="ym-badge">${escapeHtml(PARTY_SIZES[q.party_size] || q.party_size)}</span>
 							<span class="ym-badge">${escapeHtml(TRANSPORTS[q.transport] || q.transport)}</span>
 						</div>
@@ -769,7 +791,7 @@
 		let html = `
 			<div class="ym-toolbar">
 				<button type="button" id="ym-open-now-toggle" class="ym-chip-toggle ${state.onlyOpenNow ? 'is-on' : ''}">
-					${state.onlyOpenNow ? '✓ 今営業中のみ表示中' : '今営業中のみ絞り込む'}
+					${state.onlyOpenNow ? '今営業中のみ表示中' : '今営業中のみ絞り込む'}
 				</button>
 				<button type="button" id="ym-new-spot-btn" class="ym-btn-primary">＋ 寄り道スポットを登録</button>
 			</div>
@@ -789,12 +811,12 @@
 					<article class="ym-card">
 						<div class="ym-badges">
 							${venue ? `<span class="ym-badge">${escapeHtml(venue.name)}</span>` : ''}
-							<span class="ym-badge">${escapeHtml(CATEGORIES[s.category] || s.category)}</span>
-							<span class="ym-badge">${escapeHtml(TIME_SLOTS[s.time_slot] || s.time_slot)}</span>
+							<span class="ym-badge">${escapeHtml(CATEGORIES[s.category]?.label || s.category)}</span>
+							<span class="ym-badge">${escapeHtml(TIME_SLOTS[s.time_slot]?.label || s.time_slot)}</span>
 							<span class="ym-badge ym-badge-crowd">${crowdGroups}組が予定中</span>
 							${Number(s.crowd_today_count) > 0 ? `<span class="ym-badge ym-badge-urgent">本日混雑・休業報告 ${s.crowd_today_count}件</span>` : ''}
 						</div>
-						<h2 class="ym-card-title" style="cursor:pointer; color:#7dd3fc;" data-open-spot="${s.id}">
+						<h2 class="ym-card-title" style="cursor:pointer; text-decoration:underline;" data-open-spot="${s.id}">
 							${escapeHtml(s.place_name)}
 						</h2>
 						<div class="ym-meta">
@@ -814,7 +836,7 @@
 						</p>
 						${
 							repCount > 0
-								? `<div style="font-size:12px; color:#bae6fd; margin-bottom:8px;">他 ${repCount}件のコメント・現地レポあり</div>`
+								? `<div style="font-size:12px; color:var(--ym-ink); font-weight:700; margin-bottom:8px;">他 ${repCount}件のコメント・現地レポあり</div>`
 								: ''
 						}
 						<div class="ym-card-actions">
@@ -822,7 +844,7 @@
 								${inDraft ? 'しおり追加済' : '＋ しおりへ追加'}
 							</button>
 							<button type="button" class="ym-mini-btn" data-open-spot="${s.id}">詳細・コメント追記</button>
-							<button type="button" class="ym-mini-btn" data-like-spot="${s.id}">👍 助かった (${s.likes_count})</button>
+							<button type="button" class="ym-mini-btn" data-like-spot="${s.id}">助かった (${s.likes_count})</button>
 							<button type="button" class="ym-report-link" data-report-type="spot" data-report-id="${s.id}">通報</button>
 						</div>
 					</article>
@@ -847,15 +869,17 @@
 			return true;
 		});
 
+		const createBtnLabel = state.isEditingShiori ? '編集中のしおりを開く' : '＋ 新しく旅のしおりを作る';
+
 		let html = `
 			<div class="ym-toolbar">
 				<span style="font-size:12px; color:var(--ym-muted);">タップすると地図に全ルートピンが立ちます</span>
-				<button type="button" id="ym-open-editor-btn" class="ym-btn-primary">マイしおりを編集する</button>
+				<button type="button" id="ym-open-editor-btn" class="ym-btn-primary">${createBtnLabel}</button>
 			</div>
 		`;
 
 		if (filtered.length === 0) {
-			html += `<div class="ym-card"><p class="ym-card-body">この会場の公開しおりはまだありません。下のしおりバーからプランを作成できます。</p></div>`;
+			html += `<div class="ym-card"><p class="ym-card-body">この会場の公開しおりはまだありません。上のボタンから自分の遠征しおりを作成できます。</p></div>`;
 		} else {
 			for (const pl of filtered) {
 				const venue = getVenueById(pl.venue_id);
@@ -871,7 +895,7 @@
 						<div class="ym-meta">作成者: ${escapeHtml(pl.owner_username)} / 訪問開始日: ${escapeHtml(pl.start_date || '未設定')}</div>
 						<div class="ym-card-actions">
 							<button type="button" class="ym-mini-btn is-accent" data-preview-plan="${escapeHtml(pl.share_code)}">地図にルートを表示</button>
-							<button type="button" class="ym-mini-btn" data-like-plan="${escapeHtml(pl.share_code)}">👍 参考になった (${pl.likes_count})</button>
+							<button type="button" class="ym-mini-btn" data-like-plan="${escapeHtml(pl.share_code)}">参考になった (${pl.likes_count})</button>
 							<button type="button" class="ym-report-link" data-report-type="plan" data-report-id="${pl.id}">通報</button>
 						</div>
 					</article>
@@ -881,7 +905,11 @@
 
 		main.innerHTML = html;
 
-		document.getElementById('ym-open-editor-btn').addEventListener('click', () => openShioriDrawerModal());
+		document.getElementById('ym-open-editor-btn').addEventListener('click', () => {
+			state.isEditingShiori = true;
+			renderShioriBar();
+			openShioriDrawerModal();
+		});
 		main.querySelectorAll('[data-preview-plan]').forEach((btn) => {
 			btn.addEventListener('click', async () => {
 				try {
@@ -898,7 +926,7 @@
 			btn.addEventListener('click', async () => {
 				try {
 					const res = await apiRequest(`shiori/${encodeURIComponent(btn.dataset.likePlan)}/like`, { method: 'POST' });
-					btn.textContent = `👍 参考になった (${res.likes_count})`;
+					btn.textContent = `参考になった (${res.likes_count})`;
 				} catch (e) {
 					alert(e.message);
 				}
@@ -918,7 +946,7 @@
 			btn.addEventListener('click', async () => {
 				try {
 					const res = await apiRequest(`spots/${Number(btn.dataset.likeSpot)}/like`, { method: 'POST' });
-					btn.textContent = `👍 助かった (${res.likes_count})`;
+					btn.textContent = `助かった (${res.likes_count})`;
 				} catch (e) {
 					alert(e.message);
 				}
@@ -936,6 +964,8 @@
 	function addSpotToDraftPlan(spotId, customSlot = null) {
 		const spot = getSpotById(spotId);
 		if (!spot) return;
+		state.isEditingShiori = true;
+
 		if (!state.draftPlan.venue_id && spot.venue_id) {
 			state.draftPlan.venue_id = Number(spot.venue_id);
 			const v = getVenueById(spot.venue_id);
@@ -960,9 +990,23 @@
 		refreshAllViews();
 	}
 
+	/**
+	 * 編集中しおりバー（しおり作成・編集モード中のみ表示）
+	 */
 	function renderShioriBar() {
 		const bar = document.getElementById('ym-shiori-bar');
-		if (!bar) return;
+		const container = document.getElementById('ym-app');
+		if (!bar || !container) return;
+
+		if (!state.isEditingShiori) {
+			bar.style.display = 'none';
+			container.classList.remove('has-shiori-bar');
+			return;
+		}
+
+		bar.style.display = 'block';
+		container.classList.add('has-shiori-bar');
+
 		const items = state.draftPlan.items || [];
 		const spotCount = items.filter((i) => i.item_type === 'spot').length;
 		const memoCount = items.filter((i) => i.item_type === 'memo').length;
@@ -973,16 +1017,26 @@
 			<div class="ym-shiori-bar-inner">
 				<div>
 					<div class="ym-shiori-bar-info">
-						編集中しおり：${escapeHtml(state.draftPlan.title || '未保存のプラン')}（お店 ${spotCount}件${memoCount > 0 ? `・メモ ${memoCount}件` : ''}）
+						編集中しおり：${escapeHtml(state.draftPlan.title || '新規しおり')}（お店 ${spotCount}件${memoCount > 0 ? `・メモ ${memoCount}件` : ''}）
 					</div>
 					<div class="ym-shiori-bar-sub">
 						開演前 ${beforeCnt}件 / 終演後 ${afterCnt}件 ${state.draftPlan.guest_id ? `/ ID: ${escapeHtml(state.draftPlan.guest_id)}` : ''}
 					</div>
 				</div>
-				<button type="button" id="ym-open-shiori-drawer" class="ym-btn-primary">しおりを開く ▲</button>
+				<div class="ym-shiori-bar-actions">
+					<button type="button" id="ym-open-shiori-drawer" class="ym-btn-primary">しおりを開く</button>
+					<button type="button" id="ym-hide-shiori-bar" class="ym-shiori-bar-close" title="編集バーを閉じる">×</button>
+				</div>
 			</div>
 		`;
 		document.getElementById('ym-open-shiori-drawer').addEventListener('click', () => openShioriDrawerModal());
+		document.getElementById('ym-hide-shiori-bar').addEventListener('click', () => {
+			if (confirm('しおり編集バーを閉じますか？（「公開しおり一覧」または「＋ しおりへ追加」からいつでも再開できます）')) {
+				state.isEditingShiori = false;
+				renderShioriBar();
+				if (state.activeTab === 'plans') renderPlansTab();
+			}
+		});
 	}
 
 	function closeModal() {
@@ -997,7 +1051,7 @@
 				<div class="ym-modal-sheet">
 					<div class="ym-modal-head">
 						<h3 class="ym-modal-title">${escapeHtml(title)}</h3>
-						<button type="button" id="ym-modal-close" class="ym-close-btn">閉じる</button>
+						<button type="button" id="ym-modal-close" class="ym-close-btn">×</button>
 					</div>
 					<div id="ym-modal-body">${bodyHtml}</div>
 				</div>
@@ -1009,10 +1063,10 @@
 		});
 	}
 
-	/**
-	 * 旅のしおり編集・タイムラインモーダル
-	 */
 	function openShioriDrawerModal() {
+		state.isEditingShiori = true;
+		renderShioriBar();
+
 		const venueOpts = state.venues
 			.map(
 				(v) =>
@@ -1064,7 +1118,7 @@
 					</div>
 				</div>
 
-				<div id="ym-reg-box" style="display:${state.auth ? 'block' : 'none'}; background:var(--ym-bg); padding:10px; border-radius:8px; border:1px solid var(--ym-border);">
+				<div id="ym-reg-box" style="display:${state.auth ? 'block' : 'none'}; background:var(--ym-surface-alt); padding:10px; border-radius:6px; border:1px solid var(--ym-border-strong);">
 					<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;" class="ym-field">
 						<div>
 							<label class="ym-label">ユーザー名（一意）</label>
@@ -1092,6 +1146,7 @@
 							? `<button type="button" id="ym-copy-shiori-url" class="ym-mini-btn is-accent">共有URL・仮IDをコピー</button>`
 							: ''
 					}
+					<button type="button" id="ym-reset-draft-btn" class="ym-report-link">新規しおりにリセット</button>
 				</div>
 			</div>
 		`;
@@ -1127,7 +1182,7 @@
 					state.selectedVenueId = Number(state.draftPlan.venue_id);
 				}
 				state.activeTab = 'spots';
-				document.getElementById('ym-time-select').value = state.selectedTimeSlot;
+				syncChipActiveState();
 				document.querySelectorAll('.ym-tab').forEach((b) => {
 					b.classList.toggle('is-active', b.dataset.tab === 'spots');
 				});
@@ -1173,6 +1228,25 @@
 				alert(`コピーしました（スクショ保存もおすすめです）：\n${text}`);
 			});
 		}
+
+		document.getElementById('ym-reset-draft-btn').addEventListener('click', () => {
+			if (!confirm('現在の編集内容をクリアして新しいしおりにしますか？')) return;
+			state.draftPlan = {
+				share_code: '',
+				guest_id: '',
+				is_guest: 1,
+				venue_id: 0,
+				title: '',
+				start_date: '',
+				days_count: 1,
+				is_public: 0,
+				note: '',
+				items: [],
+			};
+			saveLocalJson('ym_draft_plan_v1', state.draftPlan);
+			closeModal();
+			refreshAllViews();
+		});
 	}
 
 	function renderShioriTimeline() {
@@ -1232,7 +1306,7 @@
 				html += `
 					<div class="ym-tl-item">
 						<div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-							<strong style="font-size:13px;">
+							<strong style="font-size:13px; color:var(--ym-ink);">
 								${idx + 1}. ${escapeHtml(isSpot ? (spot ? spot.place_name : '削除済みスポット') : it.custom_title)}
 							</strong>
 							<div class="ym-no-print" style="display:flex; gap:4px;">
@@ -1243,9 +1317,9 @@
 						</div>
 						<div style="display:flex; gap:6px; align-items:center; margin-top:6px; flex-wrap:wrap;" class="ym-no-print">
 							<input type="time" class="ym-input" style="width:110px; padding:4px 6px;" value="${escapeHtml(it.custom_time || '')}" data-item-time="${idx}">
-							<select class="ym-select" style="width:150px; height:30px;" data-item-slot="${idx}">
+							<select class="ym-select" style="width:155px; height:30px; font-size:12px;" data-item-slot="${idx}">
 								${Object.entries(TIME_SLOTS)
-									.map(([k, v]) => `<option value="${k}" ${it.time_slot === k ? 'selected' : ''}>${escapeHtml(v)}</option>`)
+									.map(([k, obj]) => `<option value="${k}" ${it.time_slot === k ? 'selected' : ''}>${escapeHtml(obj.label)}</option>`)
 									.join('')}
 							</select>
 							${crowdHtml}
@@ -1336,6 +1410,7 @@
 			if (res.payload) applyPayload(res.payload);
 			if (res.plan) {
 				state.draftPlan = res.plan;
+				state.isEditingShiori = true;
 				saveLocalJson('ym_draft_plan_v1', state.draftPlan);
 			}
 			if (!isGuest && username && password) {
@@ -1370,9 +1445,6 @@
 		window.open(url, '_blank', 'noopener');
 	}
 
-	/**
-	 * お助け募集の新規投稿モーダル（類似質問サジェスト付き）
-	 */
 	function openNewQuestionModal() {
 		const venueOpts = state.venues
 			.map(
@@ -1383,69 +1455,82 @@
 			)
 			.join('');
 
+		const catBtns = Object.entries(CATEGORIES)
+			.map(([k, obj], idx) => `<button type="button" class="ym-push-btn ${idx === 0 ? 'selected' : ''}" data-q-cat="${k}">${escapeHtml(obj.shortLabel)}</button>`)
+			.join('');
+
+		const timeBtns = Object.entries(TIME_SLOTS)
+			.map(([k, obj], idx) => `<button type="button" class="ym-push-btn ${idx === 0 ? 'selected' : ''}" data-q-time="${k}">${escapeHtml(obj.shortLabel)}</button>`)
+			.join('');
+
+		const partyBtns = Object.entries(PARTY_SIZES)
+			.map(([k, v], idx) => `<button type="button" class="ym-push-btn ${idx === 0 ? 'selected' : ''}" data-q-party="${k}">${escapeHtml(v)}</button>`)
+			.join('');
+
+		const transportBtns = Object.entries(TRANSPORTS)
+			.map(([k, v], idx) => `<button type="button" class="ym-push-btn ${idx === 0 ? 'selected' : ''}" data-q-transport="${k}">${escapeHtml(v)}</button>`)
+			.join('');
+
 		const body = `
 			<div id="ym-q-similar-box" class="ym-suggest-box" style="display:none;"></div>
 			<div class="ym-field">
-				<label class="ym-label">対象会場</label>
+				<label class="ym-label">1. 対象会場</label>
 				<select id="ym-q-venue" class="ym-select">${venueOpts}</select>
 			</div>
-			<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;" class="ym-field">
-				<div>
-					<label class="ym-label">ジャンル</label>
-					<select id="ym-q-cat" class="ym-select">
-						${Object.entries(CATEGORIES)
-							.map(([k, v]) => `<option value="${k}">${escapeHtml(v)}</option>`)
-							.join('')}
-					</select>
-				</div>
-				<div>
-					<label class="ym-label">希望時間帯</label>
-					<select id="ym-q-time" class="ym-select">
-						${Object.entries(TIME_SLOTS)
-							.map(([k, v]) => `<option value="${k}">${escapeHtml(v)}</option>`)
-							.join('')}
-					</select>
-				</div>
-			</div>
-			<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;" class="ym-field">
-				<div>
-					<label class="ym-label">同行人数</label>
-					<select id="ym-q-party" class="ym-select">
-						${Object.entries(PARTY_SIZES)
-							.map(([k, v]) => `<option value="${k}">${escapeHtml(v)}</option>`)
-							.join('')}
-					</select>
-				</div>
-				<div>
-					<label class="ym-label">移動手段</label>
-					<select id="ym-q-transport" class="ym-select">
-						${Object.entries(TRANSPORTS)
-							.map(([k, v]) => `<option value="${k}">${escapeHtml(v)}</option>`)
-							.join('')}
-					</select>
-				</div>
+			<div class="ym-field">
+				<label class="ym-label">2. ジャンル（タップで選択）</label>
+				<div class="ym-push-grid-3" id="ym-q-cat-group">${catBtns}</div>
 			</div>
 			<div class="ym-field">
-				<label style="font-size:12px; display:flex; align-items:center; gap:6px; color:#fca5a5; font-weight:700;">
+				<label class="ym-label">3. 希望時間帯（タップで選択）</label>
+				<div class="ym-push-grid-2" id="ym-q-time-group">${timeBtns}</div>
+			</div>
+			<div class="ym-field">
+				<label class="ym-label">4. 同行人数・移動手段</label>
+				<div class="ym-push-grid-3" id="ym-q-party-group" style="margin-bottom:6px;">${partyBtns}</div>
+				<div class="ym-push-grid-2" id="ym-q-transport-group">${transportBtns}</div>
+			</div>
+			<div class="ym-field">
+				<label style="font-size:12px; display:flex; align-items:center; gap:6px; color:#b91c1c; font-weight:700;">
 					<input type="checkbox" id="ym-q-urgent"> 🚨 当日急募（現地で今すぐ探している場合）
 				</label>
 			</div>
 			<div class="ym-field">
-				<label class="ym-label">募集タイトル（必須・60字以内）</label>
+				<label class="ym-label">5. 募集タイトル（必須・60字以内）</label>
 				<input type="text" id="ym-q-title" class="ym-input" maxlength="60" placeholder="例：終演後に1人で入れるあっさり系ラーメンありますか？">
 			</div>
 			<div class="ym-field">
-				<label class="ym-label">詳しい希望・条件（必須・140字以内）</label>
+				<label class="ym-label">6. 詳しい希望・条件（必須・140字以内）</label>
 				<textarea id="ym-q-body" class="ym-textarea" rows="3" maxlength="140" placeholder="例：21時過ぎに入店できて、駅まで徒歩で戻れるお店だと助かります！"></textarea>
 			</div>
 			<div class="ym-field">
-				<label class="ym-label">ニックネーム（任意）</label>
+				<label class="ym-label">7. ニックネーム（任意）</label>
 				<input type="text" id="ym-q-nick" class="ym-input" value="${escapeHtml(state.auth ? state.auth.username : '')}" placeholder="未入力時は「名無しの遠征民」">
 			</div>
 			<button type="button" id="ym-q-submit" class="ym-btn-primary" style="width:100%;">お助け募集を投稿する</button>
 		`;
 
 		openModal('お助け募集を出す', body);
+
+		let selCat = 'ramen';
+		let selTime = 'before_live';
+		let selParty = 'solo';
+		let selTransport = 'walk';
+
+		const bindPushGroup = (groupId, attr, setter) => {
+			document.querySelectorAll(`#${groupId} .ym-push-btn`).forEach((btn) => {
+				btn.addEventListener('click', () => {
+					document.querySelectorAll(`#${groupId} .ym-push-btn`).forEach((b) => b.classList.remove('selected'));
+					btn.classList.add('selected');
+					setter(btn.dataset[attr]);
+				});
+			});
+		};
+
+		bindPushGroup('ym-q-cat-group', 'qCat', (v) => (selCat = v));
+		bindPushGroup('ym-q-time-group', 'qTime', (v) => (selTime = v));
+		bindPushGroup('ym-q-party-group', 'qParty', (v) => (selParty = v));
+		bindPushGroup('ym-q-transport-group', 'qTransport', (v) => (selTransport = v));
 
 		const checkSimilar = () => {
 			const vid = Number(document.getElementById('ym-q-venue').value);
@@ -1478,10 +1563,10 @@
 					method: 'POST',
 					body: JSON.stringify({
 						venue_id: Number(document.getElementById('ym-q-venue').value),
-						category: document.getElementById('ym-q-cat').value,
-						time_slot: document.getElementById('ym-q-time').value,
-						party_size: document.getElementById('ym-q-party').value,
-						transport: document.getElementById('ym-q-transport').value,
+						category: selCat,
+						time_slot: selTime,
+						party_size: selParty,
+						transport: selTransport,
 						is_urgent: document.getElementById('ym-q-urgent').checked ? 1 : 0,
 						title: document.getElementById('ym-q-title').value,
 						body: document.getElementById('ym-q-body').value,
@@ -1521,20 +1606,37 @@
 		}
 	}
 
-	/**
-	 * スポット新規登録 ＆ 助っ人回答モーダル（既存店舗のキーワード検索流用・重複統合明記）
-	 */
 	function openSpotFormModal(questionId = 0) {
 		const isAnswer = questionId > 0;
 		const question = isAnswer ? state.questions.find((q) => Number(q.id) === questionId) : null;
 		const defaultVenueId = question ? Number(question.venue_id) : Number(state.selectedVenueId) || Number(state.venues[0]?.id || 0);
+		let selCat = question ? question.category : 'ramen';
+		let selTime = question ? question.time_slot : 'before_live';
 
 		const venueOpts = state.venues
 			.map((v) => `<option value="${v.id}" ${Number(v.id) === defaultVenueId ? 'selected' : ''}>${escapeHtml(v.name)}</option>`)
 			.join('');
 
+		const catBtns = Object.entries(CATEGORIES)
+			.map(
+				([k, obj]) =>
+					`<button type="button" class="ym-push-btn ${selCat === k ? 'selected' : ''}" data-s-cat="${k}">${escapeHtml(
+						obj.shortLabel
+					)}</button>`
+			)
+			.join('');
+
+		const timeBtns = Object.entries(TIME_SLOTS)
+			.map(
+				([k, obj]) =>
+					`<button type="button" class="ym-push-btn ${selTime === k ? 'selected' : ''}" data-s-time="${k}">${escapeHtml(
+						obj.shortLabel
+					)}</button>`
+			)
+			.join('');
+
 		const body = `
-			<div style="font-size:12px; color:#bae6fd; background:rgba(56,189,248,0.1); padding:8px 10px; border-radius:8px; margin-bottom:10px;">
+			<div class="ym-suggest-box">
 				※すでに登録されている同じお店を選んだ場合、新しいピンは増えず、既存店舗ページにあなたのコメントが自動で統合されます。
 			</div>
 
@@ -1547,43 +1649,27 @@
 			<input type="hidden" id="ym-selected-existing-id" value="0">
 
 			<div class="ym-field">
-				<label class="ym-label">最寄り会場</label>
+				<label class="ym-label">1. 最寄り会場</label>
 				<select id="ym-s-venue" class="ym-select">${venueOpts}</select>
 			</div>
-			<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;" class="ym-field">
-				<div>
-					<label class="ym-label">カテゴリー</label>
-					<select id="ym-s-cat" class="ym-select">
-						${Object.entries(CATEGORIES)
-							.map(
-								([k, v]) =>
-									`<option value="${k}" ${question && question.category === k ? 'selected' : ''}>${escapeHtml(v)}</option>`
-							)
-							.join('')}
-					</select>
-				</div>
-				<div>
-					<label class="ym-label">おすすめ時間帯</label>
-					<select id="ym-s-time" class="ym-select">
-						${Object.entries(TIME_SLOTS)
-							.map(
-								([k, v]) =>
-									`<option value="${k}" ${question && question.time_slot === k ? 'selected' : ''}>${escapeHtml(v)}</option>`
-							)
-							.join('')}
-					</select>
-				</div>
+			<div class="ym-field">
+				<label class="ym-label">2. カテゴリー（タップで選択）</label>
+				<div class="ym-push-grid-3" id="ym-s-cat-group">${catBtns}</div>
 			</div>
 			<div class="ym-field">
-				<label class="ym-label">お店の名前（必須）</label>
+				<label class="ym-label">3. おすすめ時間帯（タップで選択）</label>
+				<div class="ym-push-grid-2" id="ym-s-time-group">${timeBtns}</div>
+			</div>
+			<div class="ym-field">
+				<label class="ym-label">4. お店の名前（必須）</label>
 				<input type="text" id="ym-s-name" class="ym-input" placeholder="例：〇〇ラーメン 駅前店">
 			</div>
 			<div class="ym-field">
-				<label class="ym-label">営業時間メモ（任意）</label>
+				<label class="ym-label">5. 営業時間メモ（任意）</label>
 				<input type="text" id="ym-s-hours" class="ym-input" placeholder="例：11:30〜14:30 / 17:30〜22:00（水曜定休）">
 			</div>
 			<div class="ym-field">
-				<label class="ym-label">遠征民向け注意・特徴タグ（複数選択可）</label>
+				<label class="ym-label">6. 遠征民向け注意・特徴タグ（複数選択可）</label>
 				<div class="ym-tag-grid" id="ym-s-tags">
 					${Object.entries(TAG_LABELS)
 						.map(([k, v]) => `<span class="ym-tag-check" data-tag="${k}">${escapeHtml(v)}</span>`)
@@ -1591,11 +1677,11 @@
 				</div>
 			</div>
 			<div class="ym-field">
-				<label class="ym-label">おすすめ理由・一言メモ（必須・140字以内）</label>
+				<label class="ym-label">7. おすすめ理由・一言メモ（必須・140字以内）</label>
 				<textarea id="ym-s-comment" class="ym-textarea" rows="3" maxlength="140" placeholder="例：終演後でも22時半ラストオーダーで入れます！"></textarea>
 			</div>
 			<div class="ym-field">
-				<label class="ym-label">ニックネーム（任意）</label>
+				<label class="ym-label">8. ニックネーム（任意）</label>
 				<input type="text" id="ym-s-nick" class="ym-input" value="${escapeHtml(state.auth ? state.auth.username : '')}" placeholder="未入力時はランダム仮名が付きます">
 			</div>
 			<button type="button" id="ym-s-submit" class="ym-btn-primary" style="width:100%;">
@@ -1604,6 +1690,22 @@
 		`;
 
 		openModal(isAnswer ? '助っ人としてお店を教える' : '寄り道スポットを登録', body);
+
+		document.querySelectorAll('#ym-s-cat-group .ym-push-btn').forEach((btn) => {
+			btn.addEventListener('click', () => {
+				document.querySelectorAll('#ym-s-cat-group .ym-push-btn').forEach((b) => b.classList.remove('selected'));
+				btn.classList.add('selected');
+				selCat = btn.dataset.sCat;
+			});
+		});
+
+		document.querySelectorAll('#ym-s-time-group .ym-push-btn').forEach((btn) => {
+			btn.addEventListener('click', () => {
+				document.querySelectorAll('#ym-s-time-group .ym-push-btn').forEach((b) => b.classList.remove('selected'));
+				btn.classList.add('selected');
+				selTime = btn.dataset.sTime;
+			});
+		});
 
 		const selectedTags = new Set();
 		document.querySelectorAll('#ym-s-tags .ym-tag-check').forEach((el) => {
@@ -1650,7 +1752,10 @@
 					document.getElementById('ym-selected-existing-id').value = picked.id;
 					document.getElementById('ym-s-name').value = picked.place_name;
 					document.getElementById('ym-s-hours').value = picked.business_hours || '';
-					document.getElementById('ym-s-cat').value = picked.category;
+					selCat = picked.category;
+					document.querySelectorAll('#ym-s-cat-group .ym-push-btn').forEach((b) => {
+						b.classList.toggle('selected', b.dataset.sCat === selCat);
+					});
 				});
 			});
 		};
@@ -1659,7 +1764,6 @@
 		document.getElementById('ym-existing-search').addEventListener('input', renderCandidates);
 		document.getElementById('ym-s-venue').addEventListener('change', renderCandidates);
 
-		// Google Places Autocomplete（APIキー有効時）
 		if (ymConfig.hasApiKey && typeof google !== 'undefined' && google.maps?.places) {
 			const nameInput = document.getElementById('ym-s-name');
 			const ac = new google.maps.places.Autocomplete(nameInput, {
@@ -1687,7 +1791,6 @@
 				? RANDOM_HELPER_NAMES[Math.floor(Math.random() * RANDOM_HELPER_NAMES.length)]
 				: '名無しの遠征民';
 
-			// API未設定時のテスト用座標（会場周辺にわずかにずらして配置）
 			const lat = nameInput.dataset.lat
 				? Number(nameInput.dataset.lat)
 				: venue
@@ -1707,8 +1810,8 @@
 						venue_id: venueId,
 						question_id: questionId,
 						spot_type: isAnswer ? 'local_rec' : 'yorimichi',
-						category: document.getElementById('ym-s-cat').value,
-						time_slot: document.getElementById('ym-s-time').value,
+						category: selCat,
+						time_slot: selTime,
 						tags: Array.from(selectedTags),
 						place_name: nameInput.value,
 						address: nameInput.dataset.address || '',
@@ -1739,9 +1842,6 @@
 		});
 	}
 
-	/**
-	 * 統合店舗詳細＆複数コメント・現地レポ追記モーダル
-	 */
 	function openSpotDetailModal(spotId) {
 		const spot = getSpotById(spotId);
 		if (!spot) return;
@@ -1750,8 +1850,8 @@
 
 		const body = `
 			<div class="ym-badges">
-				<span class="ym-badge">${escapeHtml(CATEGORIES[spot.category] || spot.category)}</span>
-				<span class="ym-badge">${escapeHtml(TIME_SLOTS[spot.time_slot] || spot.time_slot)}</span>
+				<span class="ym-badge">${escapeHtml(CATEGORIES[spot.category]?.label || spot.category)}</span>
+				<span class="ym-badge">${escapeHtml(TIME_SLOTS[spot.time_slot]?.label || spot.time_slot)}</span>
 				${(spot.tags || []).map((t) => `<span class="ym-badge">${escapeHtml(TAG_LABELS[t] || t)}</span>`).join('')}
 			</div>
 			<div class="ym-meta">${escapeHtml(spot.business_hours || '営業時間未登録')}</div>
@@ -1795,7 +1895,7 @@
 
 		document.getElementById('ym-detail-add-shiori').addEventListener('click', () => {
 			addSpotToDraftPlan(spot.id);
-			alert('しおりに追加しました！');
+			alert('しおりに追加しました！画面下の「しおりを開く」から順番や時間を調整できます。');
 		});
 
 		document.getElementById('ym-detail-crowd-btn').addEventListener('click', async (e) => {
@@ -1831,12 +1931,9 @@
 		});
 	}
 
-	/**
-	 * マイしおり・限定記念称号モーダル（仮ID自動復元 ＋ アカウントログイン）
-	 */
 	async function openMyPageModal() {
 		const guestHint = state.draftPlan.guest_id
-			? `<div class="ym-suggest-box">このブラウザに仮しおり（<strong>${escapeHtml(state.draftPlan.guest_id)}</strong>）が記憶されています。</div>`
+			? `<div class="ym-suggest-box">このブラウザに仮しおり（<strong>${escapeHtml(state.draftPlan.guest_id)}</strong>）が記憶されています。<button type="button" id="ym-restore-local-guest" class="ym-mini-btn is-accent" style="margin-left:6px;">開く</button></div>`
 			: '';
 
 		const body = `
@@ -1850,7 +1947,7 @@
 			</div>
 
 			<div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--ym-border);">
-				<div style="font-size:13px; font-weight:800; margin-bottom:8px;">🔑 アカウントログイン（しおり一覧・限定記念称号）</div>
+				<div style="font-size:13px; font-weight:800; margin-bottom:8px;">アカウントログイン（しおり一覧・限定記念称号）</div>
 				<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;" class="ym-field">
 					<input type="text" id="ym-auth-user" class="ym-input" value="${escapeHtml(state.auth ? state.auth.username : '')}" placeholder="ユーザー名">
 					<input type="password" id="ym-auth-pass" class="ym-input" value="${escapeHtml(state.auth ? state.auth.password : '')}" placeholder="合言葉（4〜16文字）">
@@ -1863,12 +1960,22 @@
 
 		openModal('マイしおり・記念称号', body);
 
+		const restoreBtn = document.getElementById('ym-restore-local-guest');
+		if (restoreBtn) {
+			restoreBtn.addEventListener('click', () => {
+				state.isEditingShiori = true;
+				refreshAllViews();
+				openShioriDrawerModal();
+			});
+		}
+
 		document.getElementById('ym-load-code-btn').addEventListener('click', async () => {
 			const code = (document.getElementById('ym-load-code-inp').value || '').trim();
 			if (!code) return;
 			try {
 				const res = await apiRequest(`shiori/${encodeURIComponent(code)}`);
 				state.draftPlan = res.plan;
+				state.isEditingShiori = true;
 				saveLocalJson('ym_draft_plan_v1', state.draftPlan);
 				refreshAllViews();
 				openShioriDrawerModal();
@@ -1920,7 +2027,7 @@
 						<div class="ym-badges" style="margin-bottom:8px;">
 							${(data.legacy_badges || []).map((b) => `<span class="ym-badge ym-badge-official">${escapeHtml(b)}</span>`).join('')}
 						</div>
-						<div style="font-size:12px; color:#cbd5e1; margin-bottom:10px;">
+						<div style="font-size:12px; color:var(--ym-text); margin-bottom:10px;">
 							あなたの紹介店が採用されたしおり：<strong>${data.total_adopted_groups}組</strong> / 貢献店舗：${data.spots_contributed}件
 						</div>
 						<div style="font-size:12px; font-weight:700; margin-bottom:6px;">全22会場 ご当地記念バッジ（${unlockedSet.size} / ${state.venues.length}）</div>
@@ -1934,13 +2041,14 @@
 					btn.addEventListener('click', async () => {
 						const res = await apiRequest(`shiori/${encodeURIComponent(btn.dataset.editMyPlan)}`);
 						state.draftPlan = res.plan;
+						state.isEditingShiori = true;
 						saveLocalJson('ym_draft_plan_v1', state.draftPlan);
 						refreshAllViews();
 						openShioriDrawerModal();
 					});
 				});
 			} catch (e) {
-				area.innerHTML = `<div style="font-size:12px; color:#fca5a5;">${escapeHtml(e.message)}</div>`;
+				area.innerHTML = `<div style="font-size:12px; color:#b91c1c;">${escapeHtml(e.message)}</div>`;
 			}
 		};
 
@@ -1959,11 +2067,11 @@
 		const body = `
 			<div class="ym-card">
 				<h4 style="margin:0 0 6px; font-size:14px;">1. ライブ前（質問＆しおり作成）</h4>
-				<p class="ym-card-body">「お助け募集」で地元民におすすめを聞いたり、気になる店舗の「＋ しおりへ追加」から自分だけの遠征タイムラインを作成できます。各店舗の予定組数も確認できるため混雑回避に役立ちます。</p>
+				<p class="ym-card-body">「お助け募集」で地元民におすすめを聞いたり、気になる店舗の「＋ しおりへ追加」または「公開しおり一覧」の「＋ 新しく旅のしおりを作る」から自分だけの遠征タイムラインを作成できます。</p>
 			</div>
 			<div class="ym-card">
 				<h4 style="margin:0 0 6px; font-size:14px;">2. ライブ当日（現在地ナビ＆営業時間アラート）</h4>
-				<p class="ym-card-body">行ったお店が満席・臨時休業のときは「📍 現在地周辺」や「今営業中のみ」から代替店をすぐ探せます。しおり内では曜日別の営業時間・終了1時間前アラートが自動表示されます。</p>
+				<p class="ym-card-body">行ったお店が満席・臨時休業のときは「現在地周辺」や「今営業中のみ」から代替店をすぐ探せます。しおり内では曜日別の営業時間・終了1時間前アラートが自動表示されます。</p>
 			</div>
 			<div class="ym-card">
 				<h4 style="margin:0 0 6px; font-size:14px;">3. 地元勢・留守番組の参加（助っ人回答＆記念称号）</h4>
