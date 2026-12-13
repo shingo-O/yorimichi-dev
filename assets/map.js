@@ -79,7 +79,8 @@ document.addEventListener('DOMContentLoaded', () => {
 		miniMap: null,
 		miniMarkers: [],
 		miniSelectedMarker: null,
-		nearbyCache: {}
+		nearbyCache: {},
+		isMapExpanded: false
 	};
 
 	initApp();
@@ -87,7 +88,47 @@ document.addEventListener('DOMContentLoaded', () => {
 	function initApp() {
 		renderAppShell(rootElement);
 		bindEventListeners();
+		initScrollMapExpansion();
 		loadInitialData();
+	}
+
+	/**
+	 * 下へスクロールしてブランドヘッダーが隠れたら、マップを大きく広げる
+	 */
+	function initScrollMapExpansion() {
+		const brandHeader = document.getElementById('ym-brand-header');
+		const mapWrap = document.getElementById('ym-map-wrap');
+		const stickyControls = document.getElementById('ym-sticky-controls');
+		if (!brandHeader || !mapWrap || !stickyControls) {
+			return;
+		}
+
+		const updateStickyOffsetAndSize = () => {
+			const controlsHeight = stickyControls.offsetHeight || 52;
+			mapWrap.style.top = `${controlsHeight}px`;
+
+			const threshold = Math.max(40, brandHeader.offsetHeight - 10);
+			const shouldExpand = window.scrollY >= threshold;
+
+			if (shouldExpand !== state.isMapExpanded) {
+				state.isMapExpanded = shouldExpand;
+				mapWrap.classList.toggle('is-expanded', shouldExpand);
+
+				if (state.googleMap && typeof google !== 'undefined' && google.maps) {
+					setTimeout(() => {
+						const currentCenter = state.googleMap.getCenter();
+						google.maps.event.trigger(state.googleMap, 'resize');
+						if (currentCenter) {
+							state.googleMap.setCenter(currentCenter);
+						}
+					}, 260);
+				}
+			}
+		};
+
+		window.addEventListener('scroll', updateStickyOffsetAndSize, { passive: true });
+		window.addEventListener('resize', updateStickyOffsetAndSize, { passive: true });
+		updateStickyOffsetAndSize();
 	}
 
 	async function loadInitialData() {
@@ -359,9 +400,6 @@ document.addEventListener('DOMContentLoaded', () => {
 		`;
 	}
 
-	/**
-	 * 統合スポット詳細モーダル
-	 */
 	function openSpotDetailModal(spotId) {
 		const spot = state.spots.find(item => item.id === spotId);
 		if (!spot) {
@@ -600,7 +638,6 @@ document.addEventListener('DOMContentLoaded', () => {
 				fullscreenControl: false
 			});
 
-			// モーダル内の自由検索Autocompleteも初期化
 			if (google.maps.places) {
 				const searchInput = document.getElementById('ym-place-search');
 				const autocomplete = new google.maps.places.Autocomplete(searchInput, {
@@ -613,7 +650,7 @@ document.addEventListener('DOMContentLoaded', () => {
 					if (!place.geometry || !place.geometry.location) {
 						return;
 					}
-					applySelectedPlaceToForm({
+					selectPlaceCandidate({
 						place_name: place.name,
 						address: place.formatted_address || '',
 						google_place_id: place.place_id || '',
@@ -623,156 +660,11 @@ document.addEventListener('DOMContentLoaded', () => {
 				});
 			}
 		}
-	}
 
-	function updateMiniMapAndCandidates() {
-		const venueId = parseInt(document.getElementById('ym-form-venue').value, 10) || 0;
-		const category = document.getElementById('ym-form-category').value;
-		const venue = state.venues.find(v => v.id === venueId);
-		const candidatesWrap = document.getElementById('ym-candidates-wrap');
-		const candidatesGrid = document.getElementById('ym-candidates-grid');
-		const candidatesStatus = document.getElementById('ym-candidates-status');
-
-		initModalMiniMap();
-
-		if (!venue || !venue.lat || !venue.lng) {
-			candidatesWrap.style.display = 'none';
-			return;
-		}
-
-		const venueCenter = { lat: venue.lat, lng: venue.lng };
-		if (state.miniMap) {
-			state.miniMap.setCenter(venueCenter);
-			state.miniMap.setZoom(MAP_CONSTANTS.ZOOM_MINI_MAP);
-		}
-
-		clearMiniMapMarkers();
-
-		// ミニマップに会場ピンを配置
-		if (state.miniMap) {
-			const vMarker = new google.maps.Marker({
-				position: venueCenter,
-				map: state.miniMap,
-				title: venue.name,
-				label: '⚡'
-			});
-			state.miniMarkers.push(vMarker);
-		}
-
-		if (!category || category === 'other' || !state.miniMap || !google.maps.places) {
-			candidatesWrap.style.display = 'none';
-			return;
-		}
-
-		candidatesWrap.style.display = 'block';
-		const cacheKey = `${venueId}_${category}`;
-
-		if (state.nearbyCache[cacheKey]) {
-			renderNearbyCandidates(state.nearbyCache[cacheKey]);
-			return;
-		}
-
-		candidatesStatus.textContent = '💡 会場周辺の「もしかして？」を検索中...';
-		candidatesGrid.innerHTML = '';
-
-		const service = new google.maps.places.PlacesService(state.miniMap);
-		const keyword = CATEGORY_SEARCH_KEYWORDS[category] || '';
-
-		service.nearbySearch(
-			{
-				location: venueCenter,
-				radius: MAP_CONSTANTS.NEARBY_RADIUS_METERS,
-				keyword
-			},
-			(results, status) => {
-				if (status !== google.maps.places.PlacesServiceStatus.OK || !Array.isArray(results) || results.length === 0) {
-					candidatesStatus.textContent = '周辺候補が見つかりませんでした。下の検索欄から店名を入力してください。';
-					return;
-				}
-
-				const candidates = results.slice(0, MAP_CONSTANTS.MAX_CANDIDATES).map(item => ({
-					place_name: item.name,
-					address: item.vicinity || item.formatted_address || '',
-					google_place_id: item.place_id || '',
-					lat: item.geometry.location.lat(),
-					lng: item.geometry.location.lng()
-				}));
-
-				state.nearbyCache[cacheKey] = candidates;
-				renderNearbyCandidates(candidates);
-			}
-		);
-	}
-
-	function renderNearbyCandidates(candidates) {
-		const candidatesGrid = document.getElementById('ym-candidates-grid');
-		const candidatesStatus = document.getElementById('ym-candidates-status');
-
-		candidatesStatus.textContent = '💡 もしかしてこのお店？（タップで確定）';
-		candidatesGrid.innerHTML = '';
-
-		candidates.forEach((cand, index) => {
-			// ミニマップ上に候補ピンを立てる
-			if (state.miniMap) {
-				const marker = new google.maps.Marker({
-					position: { lat: cand.lat, lng: cand.lng },
-					map: state.miniMap,
-					title: cand.place_name
-				});
-				marker.addListener('click', () => applySelectedPlaceToForm(cand, index));
-				state.miniMarkers.push(marker);
-			}
-
-			// 候補チップボタンを作成
-			const btn = document.createElement('button');
-			btn.type = 'button';
-			btn.className = 'ym-candidate-chip';
-			btn.dataset.candIndex = String(index);
-			btn.textContent = cand.place_name;
-			btn.addEventListener('click', () => applySelectedPlaceToForm(cand, index));
-			candidatesGrid.appendChild(btn);
-		});
-	}
-
-	function applySelectedPlaceToForm(placeObj, selectedIndex = -1) {
-		state.selectedPlace = placeObj;
-
-		document.getElementById('ym-place-search').value = placeObj.place_name;
-		const infoBox = document.getElementById('ym-selected-place-info');
-		const gmapCheckUrl = buildGoogleMapsSearchUrl(placeObj);
-
-		infoBox.style.display = 'block';
-		infoBox.innerHTML = `
-			<div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-				<div>
-					<strong>✅ 選択済み: ${escapeHtml(placeObj.place_name)}</strong><br>
-					<span style="font-size:11px; color:#475569;">${escapeHtml(placeObj.address || '座標確定済み')}</span>
-				</div>
-				<a href="${gmapCheckUrl}" target="_blank" rel="noopener" class="ym-gmap-btn" style="flex-shrink:0;">地図で確認 ↗</a>
-			</div>
-		`;
-
-		// チップの選択状態ハイライト
-		document.querySelectorAll('.ym-candidate-chip').forEach(chip => {
-			chip.classList.toggle('selected', parseInt(chip.dataset.candIndex, 10) === selectedIndex);
-		});
-
-		// ミニマップで選択ピンを強調ズーム
-		if (state.miniMap) {
-			if (state.miniSelectedMarker) {
-				state.miniSelectedMarker.setMap(null);
-			}
-			state.miniSelectedMarker = new google.maps.Marker({
-				position: { lat: placeObj.lat, lng: placeObj.lng },
-				map: state.miniMap,
-				title: placeObj.place_name,
-				animation: google.maps.Animation.DROP
-			});
-			state.miniMap.panTo({ lat: placeObj.lat, lng: placeObj.lng });
-			state.miniMap.setZoom(16);
-		}
-
-		updateSubmitButtonState();
+		setTimeout(() => {
+			google.maps.event.trigger(state.miniMap, 'resize');
+			updateMiniMapAndCandidates();
+		}, 100);
 	}
 
 	function clearMiniMapMarkers() {
@@ -784,12 +676,160 @@ document.addEventListener('DOMContentLoaded', () => {
 		}
 	}
 
-	function updateSubmitButtonState() {
-		const submitButton = document.getElementById('ym-submit-btn');
+	function updateMiniMapAndCandidates() {
 		const venueId = parseInt(document.getElementById('ym-form-venue').value, 10) || 0;
-		const isPlaceReady = Boolean(state.selectedPlace && state.selectedPlace.lat && state.selectedPlace.lng);
-		submitButton.disabled = !(venueId > 0 && isPlaceReady);
+		const category = document.getElementById('ym-form-category').value;
+		const candidatesWrap = document.getElementById('ym-candidates-wrap');
+		const candidatesGrid = document.getElementById('ym-candidates-grid');
+
+		clearMiniMapMarkers();
+
+		const venue = state.venues.find(v => v.id === venueId);
+		if (!venue || !venue.lat || !venue.lng) {
+			candidatesWrap.style.display = 'none';
+			return;
+		}
+
+		if (state.miniMap) {
+			const venuePos = { lat: venue.lat, lng: venue.lng };
+			state.miniMap.setCenter(venuePos);
+			state.miniMap.setZoom(MAP_CONSTANTS.ZOOM_MINI_MAP);
+
+			const venueMarker = new google.maps.Marker({
+				position: venuePos,
+				map: state.miniMap,
+				label: '⚡',
+				title: venue.name
+			});
+			state.miniMarkers.push(venueMarker);
+		}
+
+		if (!category || category === 'other' || !state.miniMap || !google.maps.places) {
+			candidatesWrap.style.display = 'none';
+			return;
+		}
+
+		const cacheKey = `${venue.id}_${category}`;
+		if (state.nearbyCache[cacheKey]) {
+			renderNearbyCandidates(state.nearbyCache[cacheKey]);
+			return;
+		}
+
+		candidatesWrap.style.display = 'block';
+		candidatesGrid.innerHTML = '<span style="font-size:11px; color:#64748b;">🔍 周辺の候補を探しています...</span>';
+
+		const service = new google.maps.places.PlacesService(state.miniMap);
+		service.nearbySearch(
+			{
+				location: { lat: venue.lat, lng: venue.lng },
+				radius: MAP_CONSTANTS.NEARBY_RADIUS_METERS,
+				keyword: CATEGORY_SEARCH_KEYWORDS[category] || ''
+			},
+			(results, status) => {
+				if (status !== google.maps.places.PlacesServiceStatus.OK || !Array.isArray(results) || results.length === 0) {
+					candidatesGrid.innerHTML = '<span style="font-size:11px; color:#64748b;">周辺候補が見つかりませんでした。下の検索ボックスから店名を入力してください。</span>';
+					return;
+				}
+
+				const formatted = results.slice(0, MAP_CONSTANTS.MAX_CANDIDATES).map(item => ({
+					place_name: item.name,
+					address: item.vicinity || '',
+					google_place_id: item.place_id || '',
+					lat: item.geometry.location.lat(),
+					lng: item.geometry.location.lng()
+				}));
+
+				state.nearbyCache[cacheKey] = formatted;
+				renderNearbyCandidates(formatted);
+			}
+		);
 	}
+
+	function renderNearbyCandidates(candidates) {
+		const candidatesWrap = document.getElementById('ym-candidates-wrap');
+		const candidatesGrid = document.getElementById('ym-candidates-grid');
+
+		candidatesWrap.style.display = 'block';
+		candidatesGrid.innerHTML = '';
+
+		candidates.forEach(item => {
+			const chip = document.createElement('button');
+			chip.type = 'button';
+			chip.className = 'ym-candidate-chip';
+			chip.textContent = item.place_name;
+			chip.addEventListener('click', () => {
+				document.querySelectorAll('.ym-candidate-chip').forEach(c => c.classList.remove('selected'));
+				chip.classList.add('selected');
+				selectPlaceCandidate(item);
+			});
+			candidatesGrid.appendChild(chip);
+
+			if (state.miniMap) {
+				const marker = new google.maps.Marker({
+					position: { lat: item.lat, lng: item.lng },
+					map: state.miniMap,
+					title: item.place_name,
+					opacity: 0.85
+				});
+				marker.addListener('click', () => {
+					chip.click();
+				});
+				state.miniMarkers.push(marker);
+			}
+		});
+	}
+
+	function selectPlaceCandidate(placeObj) {
+		state.selectedPlace = placeObj;
+		document.getElementById('ym-place-search').value = placeObj.place_name;
+
+		const infoBox = document.getElementById('ym-selected-place-info');
+		infoBox.innerHTML = `
+			<div class="ym-selected-place-card">
+				<strong>📍 選択中: ${escapeHtml(placeObj.place_name)}</strong><br>
+				<small>${escapeHtml(placeObj.address || '座標取得済み')}</small>
+			</div>
+		`;
+
+		if (state.miniMap && placeObj.lat && placeObj.lng) {
+			const pos = { lat: placeObj.lat, lng: placeObj.lng };
+			state.miniMap.panTo(pos);
+			if (state.miniSelectedMarker) {
+				state.miniSelectedMarker.setMap(null);
+			}
+			state.miniSelectedMarker = new google.maps.Marker({
+				position: pos,
+				map: state.miniMap,
+				title: placeObj.place_name
+			});
+		}
+
+		autoSelectNearestVenueIfUnset(placeObj.lat, placeObj.lng);
+	}
+
+	function autoSelectNearestVenueIfUnset(lat, lng) {
+		const venueSelect = document.getElementById('ym-form-venue');
+		if (parseInt(venueSelect.value, 10) > 0 || state.venues.length === 0) {
+			return;
+		}
+		let minDist = Infinity;
+		let nearestId = state.venues[0].id;
+		state.venues.forEach(v => {
+			if (!v.lat || !v.lng) {
+				return;
+			}
+			const dist = Math.hypot(v.lat - lat, v.lng - lng);
+			if (dist < minDist) {
+				minDist = dist;
+				nearestId = v.id;
+			}
+		});
+		venueSelect.value = String(nearestId);
+	}
+
+	// ==========================================================================
+	// イベントバインド & フォーム送信
+	// ==========================================================================
 
 	function bindEventListeners() {
 		document.getElementById('ym-venue-select').addEventListener('change', event => {
@@ -809,83 +849,74 @@ document.addEventListener('DOMContentLoaded', () => {
 			renderActiveTabPanel();
 		});
 
-		document.querySelectorAll('.ym-tab-btn').forEach(tabButton => {
-			tabButton.addEventListener('click', () => switchTab(tabButton));
+		document.getElementById('ym-shiori-btn').addEventListener('click', () => {
+			window.print();
+		});
+
+		document.querySelectorAll('.ym-tab-btn').forEach(btn => {
+			btn.addEventListener('click', () => {
+				document.querySelectorAll('.ym-tab-btn').forEach(b => b.classList.remove('active'));
+				btn.classList.add('active');
+				state.activeTab = btn.dataset.tab;
+				renderActiveTabPanel();
+			});
 		});
 
 		document.getElementById('ym-panel-content').addEventListener('click', event => {
-			const likeBtn = event.target.closest('[data-like-spot-id]');
+			const likeBtn = event.target.closest('.ym-like-btn');
 			if (likeBtn) {
 				event.stopPropagation();
-				handleLikeSpot(parseInt(likeBtn.dataset.likeSpotId, 10));
+				const spotId = parseInt(likeBtn.dataset.likeSpotId, 10);
+				if (spotId) {
+					handleLikeSpot(spotId);
+				}
 				return;
 			}
 
-			const cardEl = event.target.closest('[data-spot-id]');
-			if (cardEl && !event.target.closest('a')) {
-				openSpotDetailModal(parseInt(cardEl.dataset.spotId, 10));
+			const card = event.target.closest('.ym-card-clickable');
+			if (card) {
+				const spotId = parseInt(card.dataset.spotId, 10);
+				if (spotId) {
+					openSpotDetailModal(spotId);
+				}
 			}
 		});
 
-		document.getElementById('ym-detail-modal').addEventListener('click', event => {
-			const likeBtn = event.target.closest('[data-like-spot-id]');
-			if (likeBtn) {
-				handleLikeSpot(parseInt(likeBtn.dataset.likeSpotId, 10));
-			}
-		});
-
-		document.getElementById('ym-close-detail-modal').addEventListener('click', closeSpotDetailModal);
 		document.getElementById('ym-open-yorimichi').addEventListener('click', () => openPostModal('yorimichi'));
 		document.getElementById('ym-open-local').addEventListener('click', () => openPostModal('local'));
 		document.getElementById('ym-close-modal').addEventListener('click', closePostModal);
-		document.getElementById('ym-print-shiori').addEventListener('click', () => window.print());
+		document.getElementById('ym-close-detail-modal').addEventListener('click', closeSpotDetailModal);
 
-		// モーダル内の会場変更・カテゴリー変更でミニマップと「もしかして」候補を更新
-		document.getElementById('ym-form-venue').addEventListener('change', () => {
-			state.selectedPlace = null;
-			document.getElementById('ym-selected-place-info').style.display = 'none';
-			updateSubmitButtonState();
-			updateMiniMapAndCandidates();
-		});
-
-		document.getElementById('ym-form-category').addEventListener('change', () => {
-			updateMiniMapAndCandidates();
-		});
-
-		// 自由入力で書き換えた場合は「確定済み座標」を一度リセットして不正文字登録を防ぐ
-		document.getElementById('ym-place-search').addEventListener('input', () => {
-			if (state.selectedPlace && document.getElementById('ym-place-search').value.trim() !== state.selectedPlace.place_name) {
-				state.selectedPlace = null;
-				document.getElementById('ym-selected-place-info').style.display = 'none';
-				updateSubmitButtonState();
+		document.getElementById('ym-detail-body').addEventListener('click', event => {
+			const likeBtn = event.target.closest('#ym-detail-like-btn');
+			if (likeBtn) {
+				const spotId = parseInt(likeBtn.dataset.likeSpotId, 10);
+				if (spotId) {
+					handleLikeSpot(spotId);
+				}
 			}
 		});
+
+		document.getElementById('ym-form-venue').addEventListener('change', updateMiniMapAndCandidates);
+		document.getElementById('ym-form-category').addEventListener('change', updateMiniMapAndCandidates);
 
 		document.getElementById('ym-form-comment').addEventListener('input', event => {
 			document.getElementById('ym-char-count').textContent =
 				`${event.target.value.length} / ${MAP_CONSTANTS.MAX_COMMENT_LENGTH}`;
 		});
 
-		document.getElementById('ym-spot-form').addEventListener('submit', handleSpotSubmit);
-	}
-
-	function switchTab(clickedButton) {
-		document.querySelectorAll('.ym-tab-btn').forEach(button => button.classList.remove('active'));
-		clickedButton.classList.add('active');
-		state.activeTab = clickedButton.dataset.tab;
-		renderActiveTabPanel();
+		document.getElementById('ym-spot-form').addEventListener('submit', handleCreateSpotSubmit);
 	}
 
 	function openPostModal(mode) {
 		state.modalMode = mode;
 		state.selectedPlace = null;
 
-		const formElement = document.getElementById('ym-spot-form');
-		formElement.reset();
-		formElement.style.display = 'block';
-
+		const formEl = document.getElementById('ym-spot-form');
+		formEl.reset();
+		formEl.style.display = 'block';
 		document.getElementById('ym-complete-box').style.display = 'none';
-		document.getElementById('ym-selected-place-info').style.display = 'none';
+		document.getElementById('ym-selected-place-info').innerHTML = '';
 		document.getElementById('ym-candidates-wrap').style.display = 'none';
 		document.getElementById('ym-char-count').textContent = `0 / ${MAP_CONSTANTS.MAX_COMMENT_LENGTH}`;
 
@@ -900,27 +931,63 @@ document.addEventListener('DOMContentLoaded', () => {
 		document.getElementById('ym-past-toggle-wrap').style.display = copy.showPastToggle ? 'block' : 'none';
 
 		document.getElementById('ym-post-modal').classList.add('open');
-		updateSubmitButtonState();
-		updateMiniMapAndCandidates();
+		initModalMiniMap();
 	}
 
 	function closePostModal() {
 		document.getElementById('ym-post-modal').classList.remove('open');
 	}
 
-	async function handleSpotSubmit(event) {
+	async function handleCreateSpotSubmit(event) {
 		event.preventDefault();
+		const submitBtn = document.getElementById('ym-submit-btn');
+		const venueId = parseInt(document.getElementById('ym-form-venue').value, 10) || 0;
+		const category = document.getElementById('ym-form-category').value;
 
-		if (!state.selectedPlace) {
-			alert('ミニマップの「もしかして？」候補、または検索候補リストから実在するお店を選択してください。');
+		if (!venueId) {
+			alert('① 最寄り会場を選択してください。');
+			return;
+		}
+		if (!category) {
+			alert('② カテゴリーを選択してください。');
 			return;
 		}
 
-		const submitButton = document.getElementById('ym-submit-btn');
-		const payload = buildSpotPayloadFromForm();
+		const venue = state.venues.find(v => v.id === venueId);
+		const typedName = document.getElementById('ym-place-search').value.trim();
 
-		submitButton.disabled = true;
-		submitButton.textContent = '登録中...';
+		const placeData = state.selectedPlace || {
+			place_name: typedName,
+			address: '',
+			google_place_id: '',
+			lat: venue ? venue.lat : MAP_CONSTANTS.DEFAULT_CENTER.lat,
+			lng: venue ? venue.lng : MAP_CONSTANTS.DEFAULT_CENTER.lng
+		};
+
+		if (!placeData.place_name) {
+			alert('③ お店・スポットを候補から選ぶか店名を入力してください。');
+			return;
+		}
+
+		let spotType = 'yorimichi';
+		if (state.modalMode === 'local') {
+			spotType = 'local_rec';
+		} else if (document.getElementById('ym-is-past').checked) {
+			spotType = 'past_best';
+		}
+
+		const payload = {
+			...placeData,
+			venue_id: venueId,
+			spot_type: spotType,
+			category,
+			time_slot: document.getElementById('ym-form-time').value,
+			comment: document.getElementById('ym-form-comment').value.trim(),
+			nickname: document.getElementById('ym-form-nickname').value.trim()
+		};
+
+		submitBtn.disabled = true;
+		submitBtn.textContent = '登録中...';
 
 		try {
 			const response = await fetch(`${ymConfig.restUrl}spots`, {
@@ -942,64 +1009,34 @@ document.addEventListener('DOMContentLoaded', () => {
 			populateVenueDropdowns();
 			refreshMapMarkers();
 			renderActiveTabPanel();
-			showPostCompleteView(result.spot);
+
+			const typeMeta = SPOT_TYPE_META[spotType] || SPOT_TYPE_META.yorimichi;
+			const tweetLines = [
+				`${typeMeta.sharePrefix}『${result.spot.place_name}』`,
+				`「${result.spot.comment}」`,
+				`${ymConfig.siteTitle}に登録しました！🗺️`,
+				ymConfig.pageUrl,
+				ymConfig.hashtag
+			];
+			document.getElementById('ym-x-share-link').href =
+				`https://twitter.com/intent/tweet?text=${encodeURIComponent(tweetLines.join('\n'))}`;
+
+			document.getElementById('ym-spot-form').style.display = 'none';
+			document.getElementById('ym-complete-box').style.display = 'block';
 		} catch (error) {
 			alert('通信エラーが発生しました。');
 		} finally {
-			submitButton.textContent = 'マップにピンを立てる';
-			updateSubmitButtonState();
+			submitBtn.disabled = false;
+			submitBtn.textContent = 'マップにピンを立てる';
 		}
-	}
-
-	function buildSpotPayloadFromForm() {
-		const venueId = parseInt(document.getElementById('ym-form-venue').value, 10) || 0;
-		const isPastChecked = document.getElementById('ym-is-past').checked;
-
-		return {
-			...state.selectedPlace,
-			venue_id: venueId,
-			spot_type: determineSpotType(state.modalMode, isPastChecked),
-			category: document.getElementById('ym-form-category').value,
-			time_slot: document.getElementById('ym-form-time').value,
-			comment: document.getElementById('ym-form-comment').value.trim(),
-			nickname: document.getElementById('ym-form-nickname').value.trim()
-		};
-	}
-
-	function determineSpotType(modalMode, isPastChecked) {
-		if (modalMode === 'local') {
-			return 'local_rec';
-		}
-		return isPastChecked ? 'past_best' : 'yorimichi';
-	}
-
-	function showPostCompleteView(createdSpot) {
-		document.getElementById('ym-x-share-link').href = buildXShareIntentUrl(createdSpot);
-		document.getElementById('ym-spot-form').style.display = 'none';
-		document.getElementById('ym-complete-box').style.display = 'block';
-	}
-
-	function buildXShareIntentUrl(spot) {
-		const typeMeta = SPOT_TYPE_META[spot.spot_type] || SPOT_TYPE_META.yorimichi;
-		const tweetLines = [
-			`${typeMeta.sharePrefix}『${spot.place_name}』`,
-			`「${spot.comment}」`,
-			`${ymConfig.siteTitle}に登録しました！🗺️`,
-			ymConfig.pageUrl,
-			ymConfig.hashtag
-		];
-
-		return `https://twitter.com/intent/tweet?text=${encodeURIComponent(tweetLines.join('\n'))}`;
 	}
 
 	function buildGoogleMapsSearchUrl(spot) {
-		const searchQuery = encodeURIComponent(`${spot.place_name} ${spot.address || ''}`.trim());
-		let url = `https://www.google.com/maps/search/?api=1&query=${searchQuery}`;
-
+		const query = encodeURIComponent(`${spot.place_name} ${spot.address || ''}`.trim());
+		let url = `https://www.google.com/maps/search/?api=1&query=${query}`;
 		if (spot.google_place_id) {
 			url += `&query_place_id=${encodeURIComponent(spot.google_place_id)}`;
 		}
-
 		return url;
 	}
 
@@ -1023,19 +1060,26 @@ document.addEventListener('DOMContentLoaded', () => {
 
 		container.innerHTML = `
 			<div class="ym-app-shell">
-				<header class="ym-header">
+				<!-- スクロールすると自然に上へ消えるブランドヘッダー -->
+				<div id="ym-brand-header" class="ym-brand-header">
 					<h1 class="ym-title">⚡ ${escapeHtml(ymConfig.siteTitle)}</h1>
-					<p class="ym-unofficial-note">※『ずっと真夜中でいいのに。』ファンによる非公式・個人運営の共有マップです</p>
+					<p class="ym-unofficial-note">
+						※『ずっと真夜中でいいのに。』を応援するファンによる非公式・個人運営サイトです。公式とは一切関係ありません。
+					</p>
 					<div class="ym-header-actions">
-						<button type="button" id="ym-print-shiori" class="ym-shiori-btn">🖨️ しおり出力</button>
-						<a href="${escapeHtml(ymConfig.mainBlogUrl)}" class="ym-blog-link" target="_blank" rel="noopener">📖 管理人の遠征記</a>
+						<a href="${escapeHtml(ymConfig.mainBlogUrl)}" class="ym-blog-link" target="_blank" rel="noopener">📖 管理人の遠征記へ</a>
+						<button type="button" id="ym-shiori-btn" class="ym-shiori-btn">🖨️ しおりPDF保存</button>
 					</div>
-					<p class="ym-tagline">ライブ前の「旅のしおり」から、終演後の「余韻の寄り道」まで。地元ずとまろのおせっかいと、遠征民の体験でつくる共有マップ</p>
+					<p class="ym-tagline">
+						ログイン不要・誰でも10秒で追加OK！「駅前のカフェで充電できた」「開演前でも待ちなし」など1行メモも大歓迎です。
+					</p>
+				</div>
 
-					<!-- 絞り込みバー：左から「会場 (1.35fr) ＞ カテゴリー ＞ 時間帯」 -->
+				<!-- 下へスクロールした時、ここだけが画面最上部に固定される -->
+				<div id="ym-sticky-controls" class="ym-sticky-controls">
 					<div class="ym-controls">
 						<select id="ym-venue-select" class="ym-select">
-							<option value="0">全会場表示 (0件)</option>
+							<option value="0">全会場表示</option>
 						</select>
 						<select id="ym-cat-filter" class="ym-select">
 							<option value="all">全カテゴリー</option>
@@ -1046,15 +1090,16 @@ document.addEventListener('DOMContentLoaded', () => {
 							${timeSlotOptionsHtml}
 						</select>
 					</div>
-				</header>
+				</div>
 
-				<div class="ym-map-wrap">
+				<!-- 下へスクロールすると大きく広がって固定されるメイン地図 -->
+				<div id="ym-map-wrap" class="ym-map-wrap">
 					<div id="ym-google-map"></div>
 				</div>
 
 				<div class="ym-tabs">
-					<button type="button" class="ym-tab-btn active" data-tab="spots">📍 寄り道スポット</button>
-					<button type="button" class="ym-tab-btn" data-tab="blogs">📖 みんなの遠征記</button>
+					<button type="button" class="ym-tab-btn active" data-tab="spots">📍 みんなの寄り道</button>
+					<button type="button" class="ym-tab-btn" data-tab="blogs">📖 遠征記リンク集</button>
 				</div>
 
 				<main id="ym-panel-content" class="ym-panel"></main>
@@ -1071,87 +1116,88 @@ document.addEventListener('DOMContentLoaded', () => {
 				</div>
 			</div>
 
-			<!-- 新規スポット登録モーダル（Step1 会場 → Step2 カテゴリー → Step3 ミニマップ＆候補選択） -->
+			<!-- 新規スポット投稿モーダル -->
 			<div id="ym-post-modal" class="ym-modal-backdrop">
 				<div class="ym-modal">
 					<div class="ym-modal-header">
 						<h2 id="ym-modal-title" class="ym-modal-title"></h2>
 						<button type="button" id="ym-close-modal" class="ym-close-btn">×</button>
 					</div>
-					<p id="ym-modal-desc" style="font-size:12px; color:#64748b; margin:0 0 12px;"></p>
+					<p id="ym-modal-desc" style="font-size:12px; color:#475569; margin:0 0 12px;"></p>
 
 					<form id="ym-spot-form">
-						<div id="ym-past-toggle-wrap" class="ym-form-group" style="background:#f8fafc; border:1px solid #e2e8f0; padding:8px 10px; border-radius:8px;">
-							<label style="font-size:12.5px; display:flex; align-items:center; gap:6px; cursor:pointer;">
+						<div id="ym-past-toggle-wrap" class="ym-form-group" style="background:#f8fafc; padding:8px 10px; border-radius:8px; border:1px solid #e2e8f0;">
+							<label style="font-size:12.5px; display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:600;">
 								<input type="checkbox" id="ym-is-past">
 								<span>✨ 前行ったときによかった名店（過去遠征の実績）として登録</span>
 							</label>
 						</div>
 
 						<div class="ym-form-group">
-							<label class="ym-label">Step 1. 最寄り会場を選択（必須）</label>
+							<label class="ym-label">① 最寄り会場を選択（必須）</label>
 							<select id="ym-form-venue" class="ym-select" required></select>
 						</div>
 
-						<div class="ym-form-group" style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-							<div>
-								<label class="ym-label">Step 2. カテゴリー</label>
-								<select id="ym-form-category" class="ym-select">
-									<option value="">-- カテゴリーを選択 --</option>
-									${categoryOptionsHtml}
-								</select>
-							</div>
-							<div>
-								<label class="ym-label">おすすめ時間帯</label>
-								<select id="ym-form-time" class="ym-select">${timeSlotOptionsHtml}</select>
-							</div>
+						<div class="ym-form-group">
+							<label class="ym-label">② カテゴリーを選択（必須・周辺候補が自動表示されます）</label>
+							<select id="ym-form-category" class="ym-select" required>
+								<option value="">-- カテゴリーを選択してください --</option>
+								${categoryOptionsHtml}
+							</select>
 						</div>
 
 						<div class="ym-form-group">
-							<label class="ym-label">Step 3. ミニマップ・候補または検索からお店を確定（必須）</label>
+							<label class="ym-label">③ お店・スポットを選択または検索（必須）</label>
 							<div class="ym-mini-map-box">
 								<div id="ym-modal-mini-map"></div>
 							</div>
 
 							<div id="ym-candidates-wrap" class="ym-candidates-box" style="display:none;">
-								<div id="ym-candidates-status" style="font-size:11.5px; font-weight:700; color:#0369a1;"></div>
+								<div style="font-size:11.5px; font-weight:700; color:#0369a1;">💡 もしかしてこのお店？（タップで確定）</div>
 								<div id="ym-candidates-grid" class="ym-candidates-grid"></div>
 							</div>
 
 							<div style="margin-top:8px;">
-								<input type="text" id="ym-place-search" class="ym-input" placeholder="候補にない場合は店名を入力してリストから選択" required>
+								<input type="text" id="ym-place-search" class="ym-input" placeholder="候補にない場合は店名を入力して検索（例：広島 ラーメン 〇〇）" required>
 							</div>
-							<div id="ym-selected-place-info" class="ym-selected-place-card" style="display:none;"></div>
+							<div id="ym-selected-place-info"></div>
 						</div>
 
 						<div class="ym-form-group">
-							<label class="ym-label">Step 4. 一言コメント・現地メモ（必須・${MAP_CONSTANTS.MAX_COMMENT_LENGTH}文字以内）</label>
+							<label class="ym-label">④ おすすめ時間帯</label>
+							<select id="ym-form-time" class="ym-select">
+								${timeSlotOptionsHtml}
+							</select>
+						</div>
+
+						<div class="ym-form-group">
+							<label class="ym-label">⑤ 一言メモ（必須・${MAP_CONSTANTS.MAX_COMMENT_LENGTH}文字以内）</label>
 							<textarea id="ym-form-comment" class="ym-textarea" rows="3" maxlength="${MAP_CONSTANTS.MAX_COMMENT_LENGTH}" required></textarea>
 							<div id="ym-char-count" style="font-size:11px; text-align:right; color:#64748b;">0 / ${MAP_CONSTANTS.MAX_COMMENT_LENGTH}</div>
 						</div>
 
 						<div class="ym-form-group">
-							<label class="ym-label">Step 5. ニックネーム（任意）</label>
-							<input type="text" id="ym-form-nickname" class="ym-input" maxlength="40" placeholder="未入力時は自動設定されます">
+							<label class="ym-label">⑥ ニックネーム（任意）</label>
+							<input type="text" id="ym-form-nickname" class="ym-input" maxlength="40" placeholder="未入力時は「名無しの遠征民」になります">
 						</div>
 
-						<button type="submit" id="ym-submit-btn" class="ym-submit-btn" disabled>お店を選択するとピンを立てられます</button>
+						<button type="submit" id="ym-submit-btn" class="ym-submit-btn">マップにピンを立てる</button>
 					</form>
 
 					<div id="ym-complete-box" style="display:none; text-align:center; padding:12px 0;">
 						<div style="font-size:32px; margin-bottom:6px;">🎉</div>
-						<h3 style="margin:0 0 8px; font-size:16px;">マップに登録しました！</h3>
-						<p style="font-size:13px; color:#64748b;">Xにポストして遠征仲間にシェアしよう！</p>
+						<h3 style="margin:0 0 6px; font-size:16px;">マップに登録しました！</h3>
+						<p style="font-size:12.5px; color:#475569;">Xにポストして遠征仲間にシェアしよう！</p>
 						<a id="ym-x-share-link" href="#" target="_blank" rel="noopener" class="ym-x-share-btn">𝕏 でポストしてみんなに教える</a>
 					</div>
 				</div>
 			</div>
 
-			<!-- 統合スポット詳細＆感想追記モーダル -->
+			<!-- スポット詳細＆感想追記モーダル -->
 			<div id="ym-detail-modal" class="ym-modal-backdrop">
 				<div class="ym-modal">
 					<div class="ym-modal-header">
-						<h2 class="ym-modal-title">📍 スポット詳細・みんなの感想</h2>
+						<h2 class="ym-modal-title">📍 スポット詳細・現地レポ</h2>
 						<button type="button" id="ym-close-detail-modal" class="ym-close-btn">×</button>
 					</div>
 					<div id="ym-detail-body"></div>
