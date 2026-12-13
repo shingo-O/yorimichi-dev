@@ -2,7 +2,7 @@
 /**
  * Plugin Name: ずとまよ アピクラ寄り道マップ
  * Description: 遠征民のおせっかい募集掲示板・寄り道マップ・旅のしおり共有ツール（非公式ファンサイト用）
- * Version: 2.0.0
+ * Version: 2.0.1
  * Author: 寄り道遠征隊
  */
 
@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'YM_VERSION', '2.0.0' );
+define( 'YM_VERSION', '2.0.1' );
 define( 'YM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'YM_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 
@@ -26,6 +26,14 @@ add_action( 'admin_menu', 'ym_register_admin_menus' );
 add_action( 'admin_init', 'ym_register_settings' );
 add_action( 'wp_enqueue_scripts', 'ym_enqueue_assets' );
 add_filter( 'template_include', 'ym_override_page_template', 99 );
+add_shortcode( 'yorimichi_map', 'ym_render_map_shortcode' );
+
+/**
+ * ショートコード本体（万が一通常テンプレートで呼ばれた場合も描画）
+ */
+function ym_render_map_shortcode() {
+	return '<div id="ym-app" class="ym-container"><div style="padding:40px; text-align:center; color:#64748b;">マップを読み込み中...</div></div>';
+}
 
 /**
  * 遠征記リンク集用カスタム投稿タイプ
@@ -160,10 +168,10 @@ function ym_render_settings_page() {
 					<td><input type="text" name="ym_hashtag" value="<?php echo esc_attr( get_option( 'ym_hashtag', '#アピクラ寄り道マップ' ) ); ?>" class="regular-text"></td>
 				</tr>
 				<tr>
-					<th>表示する固定ページのスラッグ</th>
+					<th>表示する固定ページのスラッグ（任意）</th>
 					<td>
 						<input type="text" name="ym_target_page_slug" value="<?php echo esc_attr( get_option( 'ym_target_page_slug', 'zutomayo-map' ) ); ?>" class="regular-text">
-						<p class="description">このスラッグの固定ページを開くと、本館のサイドバー等を隠した専用フルスクリーンUIになります。</p>
+						<p class="description">固定ページ本文に <code>[yorimichi_map]</code> が貼られていれば、スラッグに関係なく自動で専用フルスクリーン画面になります。</p>
 					</td>
 				</tr>
 				<tr>
@@ -344,11 +352,15 @@ function ym_render_moderation_page() {
 }
 
 /**
- * 対象固定ページ判定
+ * 対象固定ページ判定（[yorimichi_map] ショートコード設置ページ、または設定スラッグ）
  */
 function ym_is_map_page() {
+	global $post;
+	if ( is_singular() && $post instanceof WP_Post && has_shortcode( $post->post_content, 'yorimichi_map' ) ) {
+		return true;
+	}
 	$slug = get_option( 'ym_target_page_slug', 'zutomayo-map' );
-	return is_page( $slug );
+	return ! empty( $slug ) && is_page( $slug );
 }
 
 /**
@@ -374,7 +386,7 @@ function ym_enqueue_assets() {
 	wp_enqueue_script( 'ym-map-script', YM_PLUGIN_URL . 'assets/map.js', $deps, YM_VERSION, true );
 
 	$slug     = get_option( 'ym_target_page_slug', 'zutomayo-map' );
-	$page_url = home_url( '/' . trim( $slug, '/' ) . '/' );
+	$page_url = is_singular() ? get_permalink() : home_url( '/' . trim( $slug, '/' ) . '/' );
 
 	wp_localize_script(
 		'ym-map-script',
