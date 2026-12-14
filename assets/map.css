@@ -237,13 +237,13 @@ body.ym-fullscreen-body {
 .ym-map-wrap {
 	position: relative;
 	width: 100%;
-	height: 215px;
+	height: 205px;
 	background: var(--ym-surface-alt);
 }
 
 @media (min-width: 600px) {
 	.ym-map-wrap {
-		height: 255px;
+		height: 245px;
 	}
 }
 
@@ -296,7 +296,7 @@ body.ym-fullscreen-body {
 /* メインタブ（地図のすぐ下にくっつき、スクロールしても画面上部に残る） */
 .ym-tabs {
 	position: sticky;
-	top: 322px;
+	top: 308px;
 	z-index: 39;
 	display: grid;
 	grid-template-columns: repeat(3, 1fr);
@@ -309,7 +309,7 @@ body.ym-fullscreen-body {
 
 @media (min-width: 600px) {
 	.ym-tabs {
-		top: 362px;
+		top: 348px;
 	}
 }
 
