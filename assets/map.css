@@ -1005,41 +1005,43 @@ body.ym-fullscreen-body {
 	}
 }
 /* ==========================================================================
-   スクロール復旧 ＆ 地図の揺れ防止（安全版）
+   スクロール完全復旧 ＆ 地図の伸縮揺れ防止
    ========================================================================== */
 
 html,
+body,
 body.ym-fullscreen-body {
-	height: 100% !important;
-	overflow: hidden !important;
-	overscroll-behavior: none !important;
+	height: auto !important;
+	min-height: 100% !important;
+	overflow-x: clip !important;
+	overflow-y: auto !important;
+	overscroll-behavior-y: none !important;
 }
 
+.ym-container,
+.ym-app-shell,
 .ym-scroll-body {
-	height: 100dvh !important;
-	overflow-y: auto !important;
-	-webkit-overflow-scrolling: touch !important;
-	overscroll-behavior: none !important;
+	height: auto !important;
+	max-height: none !important;
+	overflow: visible !important;
 }
 
 .ym-sticky-dock {
 	position: sticky !important;
 	top: 0 !important;
 	z-index: 30 !important;
-	transform: translateZ(0);
-	will-change: transform;
 }
 
 .ym-map-wrap {
-	height: 220px !important;
-	min-height: 220px !important;
-	max-height: 220px !important;
+	height: 230px !important;
+	min-height: 230px !important;
+	max-height: 230px !important;
 }
 
 @media (min-width: 600px) {
 	.ym-map-wrap {
-		height: 260px !important;
-		min-height: 260px !important;
-		max-height: 260px !important;
+		height: 270px !important;
+		min-height: 270px !important;
+		max-height: 270px !important;
 	}
 }
