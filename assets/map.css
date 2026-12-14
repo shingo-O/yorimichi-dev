@@ -1005,38 +1005,23 @@ body.ym-fullscreen-body {
 	}
 }
 /* ==========================================================================
-   スクロール時の「地図＆リストのバインバイン」完全解消パッチ
+   スクロール復旧 ＆ 地図の揺れ防止（安全版）
    ========================================================================== */
 
-/* 1. 内側ボックスの無理やりスクロールを解除し、ページ全体の自然なスクロールに戻す */
 html,
 body.ym-fullscreen-body {
-	height: auto !important;
-	min-height: 100% !important;
-	overflow-x: clip !important;
-	overflow-y: auto !important;
-	overscroll-behavior-y: none !important;
-}
-
-.ym-container {
-	height: auto !important;
-	min-height: 100dvh !important;
-}
-
-.ym-app-shell {
-	height: auto !important;
-	min-height: 100dvh !important;
-	overflow: visible !important;
+	height: 100% !important;
+	overflow: hidden !important;
+	overscroll-behavior: none !important;
 }
 
 .ym-scroll-body {
-	height: auto !important;
-	overflow: visible !important;
-	-webkit-overflow-scrolling: auto !important;
-	overscroll-behavior-y: none !important;
+	height: 100dvh !important;
+	overflow-y: auto !important;
+	-webkit-overflow-scrolling: touch !important;
+	overscroll-behavior: none !important;
 }
 
-/* 2. タイトルが消えた後、絞り込み＋地図を画面最上部にピタッと固定 */
 .ym-sticky-dock {
 	position: sticky !important;
 	top: 0 !important;
@@ -1045,7 +1030,6 @@ body.ym-fullscreen-body {
 	will-change: transform;
 }
 
-/* 3. 地図の高さを固定(px)にしてアドレスバー伸縮による揺れを防止 */
 .ym-map-wrap {
 	height: 220px !important;
 	min-height: 220px !important;
