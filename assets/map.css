@@ -293,12 +293,24 @@ body.ym-fullscreen-body {
 	color: var(--ym-ink);
 }
 
-/* メインタブ */
+/* メインタブ（地図のすぐ下にくっつき、スクロールしても画面上部に残る） */
 .ym-tabs {
+	position: sticky;
+	top: 322px;
+	z-index: 39;
 	display: grid;
 	grid-template-columns: repeat(3, 1fr);
 	background: var(--ym-bg);
 	border-bottom: 1px solid var(--ym-border);
+	box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
+	transform: translateZ(0);
+	backface-visibility: hidden;
+}
+
+@media (min-width: 600px) {
+	.ym-tabs {
+		top: 362px;
+	}
 }
 
 .ym-tab {
