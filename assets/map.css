@@ -29,18 +29,24 @@ body.ym-fullscreen-body {
 	overscroll-behavior: none;
 }
 
-/* 画面全体を「上固定（ヘッダー＋絞り込み＋地図）」と「下スクロール（タブ＋一覧）」の2段構成にする */
+/* 単一スクロールコンテナ：タイトルは上へ流れて消え、フッターは最下部までスクロールした時だけ現れる */
 .ym-container {
 	max-width: 960px;
 	margin: 0 auto;
 	height: 100dvh;
 	max-height: 100dvh;
-	display: flex;
-	flex-direction: column;
-	overflow: hidden;
+	overflow-y: auto;
+	overflow-x: hidden;
+	-webkit-overflow-scrolling: touch;
+	overscroll-behavior-y: contain;
+	padding-bottom: 115px;
 	background: var(--ym-bg);
 	border-left: 1px solid var(--ym-border);
 	border-right: 1px solid var(--ym-border);
+}
+
+.ym-container.has-shiori-bar {
+	padding-bottom: 170px;
 }
 
 /* 差分自動更新通知トースト */
@@ -67,14 +73,13 @@ body.ym-fullscreen-body {
 	transform: translateX(-50%) translateY(0);
 }
 
-/* タイトルバー（コンパクト1行固定） */
+/* タイトルバー（下にスクロールすると自然に上へ流れて隠れる） */
 .ym-brand-header {
-	flex-shrink: 0;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
-	padding: 8px 12px 6px;
+	padding: 10px 12px 8px;
 	background: var(--ym-bg);
 	border-bottom: 1px solid var(--ym-border);
 }
@@ -95,8 +100,8 @@ body.ym-fullscreen-body {
 }
 
 .ym-unofficial-sub {
-	margin: 1px 0 0;
-	font-size: 10px;
+	margin: 2px 0 0;
+	font-size: 10.5px;
 	color: var(--ym-muted);
 }
 
@@ -113,7 +118,7 @@ body.ym-fullscreen-body {
 	color: var(--ym-ink);
 	font-size: 12px;
 	font-weight: 700;
-	padding: 7px 11px;
+	padding: 8px 11px;
 	border-radius: 8px;
 	cursor: pointer;
 	white-space: nowrap;
@@ -131,29 +136,32 @@ body.ym-fullscreen-body {
 	color: #ffffff;
 }
 
-/* 上部固定ドック（stickyを使わずflex上段として完全固定＝高速スクロールでも1ミリも揺れない） */
+/* 上部固定ドック（タイトルが上へ消えた後、画面最上部にピタッと固定・揺れ防止付き） */
 .ym-sticky-dock {
-	flex-shrink: 0;
+	position: sticky;
+	top: 0;
 	z-index: 40;
 	background: var(--ym-bg);
 	border-bottom: 1px solid var(--ym-border-strong);
 	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+	transform: translateZ(0);
+	backface-visibility: hidden;
 }
 
 .ym-filter-area {
-	padding: 6px 10px 5px;
+	padding: 8px 10px 6px;
 	background: var(--ym-bg);
 	border-bottom: 1px solid var(--ym-border);
 }
 
 .ym-venue-row {
 	width: 100%;
-	margin-bottom: 5px;
+	margin-bottom: 6px;
 }
 
 .ym-select {
 	width: 100%;
-	height: 34px;
+	height: 36px;
 	padding: 0 10px;
 	font-size: 13px;
 	font-weight: 700;
@@ -177,7 +185,7 @@ body.ym-fullscreen-body {
 
 .ym-chip-row-wrap {
 	position: relative;
-	margin-top: 4px;
+	margin-top: 5px;
 }
 
 .ym-chip-scroll-row {
@@ -206,8 +214,8 @@ body.ym-fullscreen-body {
 	display: inline-flex;
 	align-items: center;
 	gap: 3px;
-	padding: 4px 9px;
-	font-size: 11.5px;
+	padding: 5px 10px;
+	font-size: 12px;
 	font-weight: 600;
 	border-radius: 999px;
 	border: 1px solid var(--ym-border-strong);
@@ -225,17 +233,17 @@ body.ym-fullscreen-body {
 	font-weight: 700;
 }
 
-/* 地図エリア（高さ固定） */
+/* 地図エリア（高さ固定でスクロール伸縮によるガタつきを防止） */
 .ym-map-wrap {
 	position: relative;
 	width: 100%;
-	height: 210px;
+	height: 215px;
 	background: var(--ym-surface-alt);
 }
 
 @media (min-width: 600px) {
 	.ym-map-wrap {
-		height: 250px;
+		height: 255px;
 	}
 }
 
@@ -285,9 +293,8 @@ body.ym-fullscreen-body {
 	color: var(--ym-ink);
 }
 
-/* メインタブ（上固定エリアの直下に配置） */
+/* メインタブ */
 .ym-tabs {
-	flex-shrink: 0;
 	display: grid;
 	grid-template-columns: repeat(3, 1fr);
 	background: var(--ym-bg);
@@ -295,7 +302,7 @@ body.ym-fullscreen-body {
 }
 
 .ym-tab {
-	padding: 10px 4px;
+	padding: 11px 4px;
 	text-align: center;
 	font-size: 12.5px;
 	font-weight: 700;
@@ -312,19 +319,10 @@ body.ym-fullscreen-body {
 	background: var(--ym-surface-alt);
 }
 
-/* コンテンツエリア（ここだけが独立してスムーズにスクロールする） */
+/* コンテンツエリア */
 .ym-main {
-	flex: 1;
-	min-height: 0;
-	overflow-y: auto;
-	-webkit-overflow-scrolling: touch;
-	overscroll-behavior-y: contain;
-	padding: 12px 12px 120px;
+	padding: 12px;
 	background: var(--ym-bg);
-}
-
-.ym-container.has-shiori-bar .ym-main {
-	padding-bottom: 175px;
 }
 
 .ym-toolbar {
@@ -985,7 +983,7 @@ body.ym-fullscreen-body {
 	font-weight: 700;
 }
 
-/* フッター（スクロール領域の末尾に配置） */
+/* フッター（一番下までスクロールした時だけ現れる） */
 .ym-footer {
 	margin-top: 24px;
 	padding: 16px 12px;
@@ -1010,7 +1008,6 @@ body.ym-fullscreen-body {
 	.ym-container {
 		height: auto !important;
 		max-height: none !important;
-		display: block !important;
 		overflow: visible !important;
 	}
 	.ym-brand-header,
