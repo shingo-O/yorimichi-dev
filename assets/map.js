@@ -359,6 +359,12 @@
 
 			<main id="ym-main-content" class="ym-main"></main>
 
+			<!-- 右下常駐フローティング投稿ボタン（長押しドラッグ移動対応） -->
+			<div id="ym-fab-dock" class="ym-fab-dock" title="長押しすると好きな場所へ移動できます">
+				<button type="button" id="ym-fab-spot-btn" class="ym-fab-btn ym-fab-secondary">＋ おすすめ地点登録</button>
+				<button type="button" id="ym-fab-question-btn" class="ym-fab-btn ym-fab-primary">＋ お助け募集</button>
+			</div>
+
 			<div id="ym-shiori-bar" class="ym-shiori-bar"></div>
 			<div id="ym-modal-root"></div>
 
@@ -371,6 +377,115 @@
 
 		populateVenueSelect();
 		bindShellEvents();
+		setupDraggableFab();
+	}
+
+	/**
+	 * 右下フローティングボタンの長押しドラッグ移動セットアップ
+	 */
+	function setupDraggableFab() {
+		const dock = document.getElementById('ym-fab-dock');
+		const spotBtn = document.getElementById('ym-fab-spot-btn');
+		const qBtn = document.getElementById('ym-fab-question-btn');
+		if (!dock || !spotBtn || !qBtn) return;
+
+		const savedPos = loadLocalJson('ym_fab_pos_v1', null);
+		if (savedPos && typeof savedPos.left === 'number' && typeof savedPos.top === 'number') {
+			const maxL = Math.max(8, window.innerWidth - 180);
+			const maxT = Math.max(8, window.innerHeight - 110);
+			dock.style.left = Math.min(Math.max(8, savedPos.left), maxL) + 'px';
+			dock.style.top = Math.min(Math.max(8, savedPos.top), maxT) + 'px';
+			dock.style.right = 'auto';
+			dock.style.bottom = 'auto';
+			dock.dataset.customPos = '1';
+		}
+
+		let pressTimer = null;
+		let isDragging = false;
+		let dragCompleted = false;
+		let startX = 0;
+		let startY = 0;
+		let origLeft = 0;
+		let origTop = 0;
+
+		const beginDrag = () => {
+			isDragging = true;
+			dragCompleted = true;
+			const rect = dock.getBoundingClientRect();
+			origLeft = rect.left;
+			origTop = rect.top;
+			dock.style.left = origLeft + 'px';
+			dock.style.top = origTop + 'px';
+			dock.style.right = 'auto';
+			dock.style.bottom = 'auto';
+			dock.dataset.customPos = '1';
+			dock.classList.add('is-dragging');
+			if (navigator.vibrate) {
+				navigator.vibrate(25);
+			}
+		};
+
+		dock.addEventListener('pointerdown', (e) => {
+			if (e.button !== undefined && e.button !== 0) return;
+			isDragging = false;
+			dragCompleted = false;
+			startX = e.clientX;
+			startY = e.clientY;
+			pressTimer = setTimeout(beginDrag, 350);
+		});
+
+		window.addEventListener('pointermove', (e) => {
+			if (!isDragging) {
+				if (pressTimer && (Math.abs(e.clientX - startX) > 10 || Math.abs(e.clientY - startY) > 10)) {
+					clearTimeout(pressTimer);
+					pressTimer = null;
+				}
+				return;
+			}
+			const dx = e.clientX - startX;
+			const dy = e.clientY - startY;
+			const rect = dock.getBoundingClientRect();
+			const maxL = Math.max(8, window.innerWidth - rect.width - 8);
+			const maxT = Math.max(8, window.innerHeight - rect.height - 8);
+			const nextL = Math.min(Math.max(8, origLeft + dx), maxL);
+			const nextT = Math.min(Math.max(8, origTop + dy), maxT);
+			dock.style.left = nextL + 'px';
+			dock.style.top = nextT + 'px';
+		});
+
+		const finishDrag = () => {
+			if (pressTimer) {
+				clearTimeout(pressTimer);
+				pressTimer = null;
+			}
+			if (isDragging) {
+				isDragging = false;
+				dock.classList.remove('is-dragging');
+				const rect = dock.getBoundingClientRect();
+				saveLocalJson('ym_fab_pos_v1', { left: Math.round(rect.left), top: Math.round(rect.top) });
+			}
+		};
+
+		window.addEventListener('pointerup', finishDrag);
+		window.addEventListener('pointercancel', finishDrag);
+
+		qBtn.addEventListener('click', (e) => {
+			if (dragCompleted) {
+				e.preventDefault();
+				dragCompleted = false;
+				return;
+			}
+			openNewQuestionModal();
+		});
+
+		spotBtn.addEventListener('click', (e) => {
+			if (dragCompleted) {
+				e.preventDefault();
+				dragCompleted = false;
+				return;
+			}
+			openSpotFormModal(0);
+		});
 	}
 
 	function populateVenueSelect() {
@@ -646,12 +761,11 @@
 		let html = `
 			<div class="ym-toolbar">
 				<span style="font-size:12px; color:var(--ym-muted);">回答が少ない順・当日急募優先で表示中</span>
-				<button type="button" id="ym-new-question-btn" class="ym-btn-primary">＋ お助け募集を出す</button>
 			</div>
 		`;
 
 		if (list.length === 0) {
-			html += `<div class="ym-card"><p class="ym-card-body">条件に一致するお助け募集はまだありません。最初の募集を出してみましょう。</p></div>`;
+			html += `<div class="ym-card"><p class="ym-card-body">条件に一致するお助け募集はまだありません。右下の「＋ お助け募集」から最初の募集を出してみましょう。</p></div>`;
 		} else {
 			for (const q of list) {
 				const venue = getVenueById(q.venue_id);
@@ -755,7 +869,6 @@
 
 		main.innerHTML = html;
 
-		document.getElementById('ym-new-question-btn').addEventListener('click', openNewQuestionModal);
 		main.querySelectorAll('[data-answer-qid]').forEach((btn) => {
 			btn.addEventListener('click', () => openSpotFormModal(Number(btn.dataset.answerQid)));
 		});
@@ -793,12 +906,12 @@
 				<button type="button" id="ym-open-now-toggle" class="ym-chip-toggle ${state.onlyOpenNow ? 'is-on' : ''}">
 					${state.onlyOpenNow ? '今営業中のみ表示中' : '今営業中のみ絞り込む'}
 				</button>
-				<button type="button" id="ym-new-spot-btn" class="ym-btn-primary">＋ 寄り道スポットを登録</button>
+				<button type="button" id="ym-new-spot-btn" class="ym-btn-primary">＋ おすすめ地点を登録</button>
 			</div>
 		`;
 
 		if (list.length === 0) {
-			html += `<div class="ym-card"><p class="ym-card-body">該当する寄り道スポットはまだありません。おすすめのお店を1件登録してみましょう。</p></div>`;
+			html += `<div class="ym-card"><p class="ym-card-body">該当する寄り道スポットはまだありません。右下の「＋ おすすめ地点登録」から1件登録してみましょう。</p></div>`;
 		} else {
 			for (const s of list) {
 				const venue = getVenueById(s.venue_id);
@@ -991,21 +1104,28 @@
 	}
 
 	/**
-	 * 編集中しおりバー（しおり作成・編集モード中のみ表示）
+	 * 編集中しおりバー（しおり作成・編集モード中のみ表示＋FABボタンの重なり回避）
 	 */
 	function renderShioriBar() {
 		const bar = document.getElementById('ym-shiori-bar');
 		const container = document.getElementById('ym-app');
+		const fabDock = document.getElementById('ym-fab-dock');
 		if (!bar || !container) return;
 
 		if (!state.isEditingShiori) {
 			bar.style.display = 'none';
 			container.classList.remove('has-shiori-bar');
+			if (fabDock && !fabDock.dataset.customPos) {
+				fabDock.classList.remove('is-shifted-up');
+			}
 			return;
 		}
 
 		bar.style.display = 'block';
 		container.classList.add('has-shiori-bar');
+		if (fabDock && !fabDock.dataset.customPos) {
+			fabDock.classList.add('is-shifted-up');
+		}
 
 		const items = state.draftPlan.items || [];
 		const spotCount = items.filter((i) => i.item_type === 'spot').length;
@@ -1685,11 +1805,11 @@
 				<input type="text" id="ym-s-nick" class="ym-input" value="${escapeHtml(state.auth ? state.auth.username : '')}" placeholder="未入力時はランダム仮名が付きます">
 			</div>
 			<button type="button" id="ym-s-submit" class="ym-btn-primary" style="width:100%;">
-				${isAnswer ? '助っ人回答を投稿する' : '寄り道スポットを登録する'}
+				${isAnswer ? '助っ人回答を投稿する' : 'おすすめ地点を登録する'}
 			</button>
 		`;
 
-		openModal(isAnswer ? '助っ人としてお店を教える' : '寄り道スポットを登録', body);
+		openModal(isAnswer ? '助っ人としてお店を教える' : 'おすすめ地点を登録する', body);
 
 		document.querySelectorAll('#ym-s-cat-group .ym-push-btn').forEach((btn) => {
 			btn.addEventListener('click', () => {
@@ -2066,8 +2186,8 @@
 	function openHelpModal() {
 		const body = `
 			<div class="ym-card">
-				<h4 style="margin:0 0 6px; font-size:14px;">1. ライブ前（質問＆しおり作成）</h4>
-				<p class="ym-card-body">「お助け募集」で地元民におすすめを聞いたり、気になる店舗の「＋ しおりへ追加」または「公開しおり一覧」の「＋ 新しく旅のしおりを作る」から自分だけの遠征タイムラインを作成できます。</p>
+				<h4 style="margin:0 0 6px; font-size:14px;">1. ライブ前（質問＆おすすめ地点登録・しおり作成）</h4>
+				<p class="ym-card-body">右下の「＋ お助け募集」で地元民におすすめを聞いたり、「＋ おすすめ地点登録」から推し店を共有できます（右下ボタンは長押しすると画面内の好きな位置へ移動できます）。気になる店舗の「＋ しおりへ追加」から自分だけの遠征タイムラインも作成できます。</p>
 			</div>
 			<div class="ym-card">
 				<h4 style="margin:0 0 6px; font-size:14px;">2. ライブ当日（現在地ナビ＆営業時間アラート）</h4>
