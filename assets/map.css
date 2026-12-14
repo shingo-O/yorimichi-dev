@@ -157,6 +157,18 @@ body.ym-fullscreen-body {
 	border-radius: 6px;
 }
 
+.ym-sort-select {
+	height: 32px;
+	padding: 0 8px;
+	font-size: 12px;
+	font-weight: 700;
+	color: var(--ym-ink);
+	background: #ffffff;
+	border: 1px solid var(--ym-border-strong);
+	border-radius: 6px;
+	cursor: pointer;
+}
+
 .ym-chip-row-wrap {
 	position: relative;
 	margin-top: 5px;
@@ -304,13 +316,20 @@ body.ym-fullscreen-body {
 	margin-bottom: 12px;
 }
 
+.ym-toolbar-right {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-left: auto;
+}
+
 .ym-btn-primary {
 	background: var(--ym-ink);
 	color: #ffffff;
 	border: 1px solid var(--ym-ink);
 	border-radius: 8px;
-	padding: 9px 14px;
-	font-size: 13px;
+	padding: 8px 13px;
+	font-size: 12.5px;
 	font-weight: 700;
 	cursor: pointer;
 }
@@ -348,7 +367,7 @@ body.ym-fullscreen-body {
 	gap: 5px;
 	font-size: 12px;
 	font-weight: 700;
-	padding: 7px 11px;
+	padding: 6px 10px;
 	border-radius: 999px;
 	background: #ffffff;
 	border: 1px solid var(--ym-border-strong);
@@ -411,6 +430,13 @@ body.ym-fullscreen-body {
 	background: var(--ym-surface-alt);
 	color: var(--ym-text);
 	border: 1px solid var(--ym-border);
+}
+
+.ym-badge-extra {
+	background: #f8fafc;
+	color: #0f172a;
+	border-color: #94a3b8;
+	font-weight: 700;
 }
 
 .ym-badge-urgent {
@@ -575,6 +601,31 @@ body.ym-fullscreen-body {
 .ym-answer-item:last-child {
 	border-bottom: none;
 	padding-bottom: 0;
+}
+
+/* 折りたたみ任意補足ボックス */
+.ym-collapsible-trigger {
+	width: 100%;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 9px 11px;
+	font-size: 12px;
+	font-weight: 700;
+	color: var(--ym-ink);
+	background: var(--ym-surface-alt);
+	border: 1px dashed var(--ym-border-strong);
+	border-radius: 6px;
+	cursor: pointer;
+	text-align: left;
+}
+
+.ym-collapsible-panel {
+	margin-top: 8px;
+	padding: 10px;
+	background: var(--ym-surface-alt);
+	border: 1px solid var(--ym-border);
+	border-radius: 6px;
 }
 
 /* 右下フローティング投稿ドック（長押しドラッグ移動対応） */
