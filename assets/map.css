@@ -10,31 +10,37 @@
 	--ym-help-blue: #2563eb;
 }
 
-* {
+*,
+*::before,
+*::after {
 	box-sizing: border-box;
 }
 
+html,
 body.ym-fullscreen-body {
-	margin: 0;
-	padding: 0;
+	margin: 0 !important;
+	padding: 0 !important;
+	height: 100% !important;
+	overflow: hidden !important;
 	background: var(--ym-surface-alt);
 	color: var(--ym-text);
 	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
 	-webkit-font-smoothing: antialiased;
+	overscroll-behavior: none;
 }
 
+/* 画面全体を「上固定（ヘッダー＋絞り込み＋地図）」と「下スクロール（タブ＋一覧）」の2段構成にする */
 .ym-container {
 	max-width: 960px;
 	margin: 0 auto;
-	min-height: 100dvh;
-	padding-bottom: 115px;
+	height: 100dvh;
+	max-height: 100dvh;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
 	background: var(--ym-bg);
 	border-left: 1px solid var(--ym-border);
 	border-right: 1px solid var(--ym-border);
-}
-
-.ym-container.has-shiori-bar {
-	padding-bottom: 170px;
 }
 
 /* 差分自動更新通知トースト */
@@ -61,13 +67,14 @@ body.ym-fullscreen-body {
 	transform: translateX(-50%) translateY(0);
 }
 
-/* タイトルバー */
+/* タイトルバー（コンパクト1行固定） */
 .ym-brand-header {
+	flex-shrink: 0;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
-	padding: 10px 12px 8px;
+	padding: 8px 12px 6px;
 	background: var(--ym-bg);
 	border-bottom: 1px solid var(--ym-border);
 }
@@ -88,8 +95,8 @@ body.ym-fullscreen-body {
 }
 
 .ym-unofficial-sub {
-	margin: 2px 0 0;
-	font-size: 10.5px;
+	margin: 1px 0 0;
+	font-size: 10px;
 	color: var(--ym-muted);
 }
 
@@ -106,7 +113,7 @@ body.ym-fullscreen-body {
 	color: var(--ym-ink);
 	font-size: 12px;
 	font-weight: 700;
-	padding: 8px 11px;
+	padding: 7px 11px;
 	border-radius: 8px;
 	cursor: pointer;
 	white-space: nowrap;
@@ -124,10 +131,9 @@ body.ym-fullscreen-body {
 	color: #ffffff;
 }
 
-/* 上部固定ドック（会場1行＋種類チップ＋時間チップ＋地図） */
+/* 上部固定ドック（stickyを使わずflex上段として完全固定＝高速スクロールでも1ミリも揺れない） */
 .ym-sticky-dock {
-	position: sticky;
-	top: 0;
+	flex-shrink: 0;
 	z-index: 40;
 	background: var(--ym-bg);
 	border-bottom: 1px solid var(--ym-border-strong);
@@ -135,19 +141,19 @@ body.ym-fullscreen-body {
 }
 
 .ym-filter-area {
-	padding: 8px 10px 6px;
+	padding: 6px 10px 5px;
 	background: var(--ym-bg);
 	border-bottom: 1px solid var(--ym-border);
 }
 
 .ym-venue-row {
 	width: 100%;
-	margin-bottom: 6px;
+	margin-bottom: 5px;
 }
 
 .ym-select {
 	width: 100%;
-	height: 36px;
+	height: 34px;
 	padding: 0 10px;
 	font-size: 13px;
 	font-weight: 700;
@@ -171,7 +177,7 @@ body.ym-fullscreen-body {
 
 .ym-chip-row-wrap {
 	position: relative;
-	margin-top: 5px;
+	margin-top: 4px;
 }
 
 .ym-chip-scroll-row {
@@ -200,8 +206,8 @@ body.ym-fullscreen-body {
 	display: inline-flex;
 	align-items: center;
 	gap: 3px;
-	padding: 5px 10px;
-	font-size: 12px;
+	padding: 4px 9px;
+	font-size: 11.5px;
 	font-weight: 600;
 	border-radius: 999px;
 	border: 1px solid var(--ym-border-strong);
@@ -219,14 +225,18 @@ body.ym-fullscreen-body {
 	font-weight: 700;
 }
 
-/* 地図エリア */
+/* 地図エリア（高さ固定） */
 .ym-map-wrap {
 	position: relative;
 	width: 100%;
-	height: 30dvh;
-	min-height: 190px;
-	max-height: 280px;
+	height: 210px;
 	background: var(--ym-surface-alt);
+}
+
+@media (min-width: 600px) {
+	.ym-map-wrap {
+		height: 250px;
+	}
 }
 
 #ym-map-canvas {
@@ -275,8 +285,9 @@ body.ym-fullscreen-body {
 	color: var(--ym-ink);
 }
 
-/* メインタブ */
+/* メインタブ（上固定エリアの直下に配置） */
 .ym-tabs {
+	flex-shrink: 0;
 	display: grid;
 	grid-template-columns: repeat(3, 1fr);
 	background: var(--ym-bg);
@@ -284,7 +295,7 @@ body.ym-fullscreen-body {
 }
 
 .ym-tab {
-	padding: 11px 4px;
+	padding: 10px 4px;
 	text-align: center;
 	font-size: 12.5px;
 	font-weight: 700;
@@ -301,10 +312,19 @@ body.ym-fullscreen-body {
 	background: var(--ym-surface-alt);
 }
 
-/* コンテンツエリア */
+/* コンテンツエリア（ここだけが独立してスムーズにスクロールする） */
 .ym-main {
-	padding: 12px;
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	-webkit-overflow-scrolling: touch;
+	overscroll-behavior-y: contain;
+	padding: 12px 12px 120px;
 	background: var(--ym-bg);
+}
+
+.ym-container.has-shiori-bar .ym-main {
+	padding-bottom: 175px;
 }
 
 .ym-toolbar {
@@ -965,7 +985,7 @@ body.ym-fullscreen-body {
 	font-weight: 700;
 }
 
-/* フッター */
+/* フッター（スクロール領域の末尾に配置） */
 .ym-footer {
 	margin-top: 24px;
 	padding: 16px 12px;
@@ -981,8 +1001,17 @@ body.ym-fullscreen-body {
 }
 
 @media print {
+	html,
 	body.ym-fullscreen-body {
+		height: auto !important;
+		overflow: visible !important;
 		background: #ffffff !important;
+	}
+	.ym-container {
+		height: auto !important;
+		max-height: none !important;
+		display: block !important;
+		overflow: visible !important;
 	}
 	.ym-brand-header,
 	.ym-sticky-dock,
@@ -1002,46 +1031,5 @@ body.ym-fullscreen-body {
 		max-height: none !important;
 		border: none !important;
 		box-shadow: none !important;
-	}
-}
-/* ==========================================================================
-   スクロール完全復旧 ＆ 地図の伸縮揺れ防止
-   ========================================================================== */
-
-html,
-body,
-body.ym-fullscreen-body {
-	height: auto !important;
-	min-height: 100% !important;
-	overflow-x: clip !important;
-	overflow-y: auto !important;
-	overscroll-behavior-y: none !important;
-}
-
-.ym-container,
-.ym-app-shell,
-.ym-scroll-body {
-	height: auto !important;
-	max-height: none !important;
-	overflow: visible !important;
-}
-
-.ym-sticky-dock {
-	position: sticky !important;
-	top: 0 !important;
-	z-index: 30 !important;
-}
-
-.ym-map-wrap {
-	height: 230px !important;
-	min-height: 230px !important;
-	max-height: 230px !important;
-}
-
-@media (min-width: 600px) {
-	.ym-map-wrap {
-		height: 270px !important;
-		min-height: 270px !important;
-		max-height: 270px !important;
 	}
 }
