@@ -438,7 +438,7 @@
 	async function fetchInitialSnapshot() {
 		if (ymConfig.snapshotUrl) {
 			try {
-				const res = await fetch(ymConfig.snapshotUrl, { cache: 'no-cache' });
+				const res = await fetch(ymConfig.snapshotUrl, { cache: 'no-store' });
 				if (res.ok) {
 					const json = await res.json();
 					if (json && Array.isArray(json.venues)) {
@@ -1105,7 +1105,7 @@
 		return `
 			<select id="ym-sort-select-${tabKey}" class="ym-sort-select" aria-label="並び替え">
 				${options
-					.map((opt) => `<option value="${opt.value}" ${opt.value === currentVal ? 'selected' : ''}>並び替え: ${escapeHtml(opt.label)}</option>`)
+					.map((opt) => `<option value="${opt.value}" ${opt.value === currentVal ? 'selected' : ''}>${escapeHtml(opt.label)}</option>`)
 					.join('')}
 			</select>
 		`;
@@ -2051,8 +2051,8 @@
 					<div class="ym-tag-grid">
 						<button type="button" id="ym-add-private-spot-btn" class="ym-mini-btn is-accent">＋ 専用地点登録（ホテル・駅等）</button>
 						<button type="button" id="ym-add-memo-item" class="ym-mini-btn">＋ 自由メモ枠（物販・移動等）</button>
-						<button type="button" class="ym-mini-btn" data-slot-search="before_live">開演前の店を探す</button>
-						<button type="button" class="ym-mini-btn" data-slot-search="after_live">終演後の店を探す</button>
+						<button type="button" data-slot-search="before_live" class="ym-mini-btn">開演前の店を探す</button>
+						<button type="button" data-slot-search="after_live" class="ym-mini-btn">終演後の店を探す</button>
 					</div>
 				</div>
 

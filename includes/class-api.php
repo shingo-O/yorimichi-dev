@@ -202,12 +202,12 @@ class YM_API {
 		}
 		$clean = array();
 		foreach ( $raw as $k => $v ) {
-			$safe_key = sanitize_key( (string) $k );
-			if ( '' === $safe_key ) {
+			$safe_key = is_int( $k ) ? $k : sanitize_key( (string) $k );
+			if ( '' === $safe_key && 0 !== $safe_key ) {
 				continue;
 			}
 			if ( is_array( $v ) ) {
-				$clean[ $safe_key ] = array_values( array_filter( array_map( 'sanitize_text_field', $v ) ) );
+				$clean[ $safe_key ] = self::sanitize_extra_json( $v );
 			} elseif ( is_bool( $v ) || is_int( $v ) || is_float( $v ) ) {
 				$clean[ $safe_key ] = $v;
 			} else {
