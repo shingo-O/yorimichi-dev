@@ -258,7 +258,10 @@ class YM_API {
 		foreach ( $venue_posts as $vp ) {
 			$raw_dates   = get_post_meta( $vp->ID, '_ym_event_dates', true );
 			$event_dates = array_values( array_filter( array_map( 'trim', explode( ',', (string) $raw_dates ) ) ) );
-			$venues[]    = array(
+			$open_time   = get_post_meta( $vp->ID, '_ym_open_time', true ) ?: '17:00';
+			$start_time  = get_post_meta( $vp->ID, '_ym_start_time', true ) ?: '18:00';
+
+			$venues[] = array(
 				'id'          => (int) $vp->ID,
 				'name'        => $vp->post_title,
 				'tour'        => get_post_meta( $vp->ID, '_ym_tour', true ) ?: 'アピクラ電機 2027',
@@ -267,8 +270,8 @@ class YM_API {
 				'event_dates' => $event_dates,
 				'lat'         => (float) get_post_meta( $vp->ID, '_ym_lat', true ),
 				'lng'         => (float) get_post_meta( $vp->ID, '_ym_lng', true ),
-				'open_time'   => '17:00',
-				'start_time'  => '18:00',
+				'open_time'   => $open_time,
+				'start_time'  => $start_time,
 				'end_time'    => '20:30',
 				'badge_title' => $vp->post_title . ' 遠征マスター',
 			);
@@ -1046,6 +1049,16 @@ class YM_API {
 		$plan['items'] = $items;
 
 		return $plan;
+	}
+
+	private static function verify_user( string $username, string $password ) {
+		global $wpdb;
+		$t_users = $wpdb->prefix . 'ym_users';
+		$user    = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$t_users} WHERE username = %s", $username ), ARRAY_A );
+		if ( ! $user ) {
+			return null;
+		}
+		return wp_check_password( $password, $user['pass_hash'] ) ? $user : null;
 	}
 
 	private static function register_or_login_user( string $username, string $password ) {
