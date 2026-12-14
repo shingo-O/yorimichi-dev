@@ -296,7 +296,7 @@ body.ym-fullscreen-body {
 /* メインタブ（地図のすぐ下にくっつき、スクロールしても画面上部に残る） */
 .ym-tabs {
 	position: sticky;
-	top: 330px;
+	top: 328px;
 	z-index: 39;
 	display: grid;
 	grid-template-columns: repeat(3, 1fr);
