@@ -1004,3 +1004,34 @@ body.ym-fullscreen-body {
 		box-shadow: none !important;
 	}
 }
+/* ==========================================================================
+   Google Maps スクロール時の揺れ（ぼよんぼよん）防止パッチ（パターンB）
+   ========================================================================== */
+
+/* 1. スクロール上下端のバネ跳ね返り（オーバースクロール）を防止 */
+html,
+body.ym-fullscreen-body,
+.ym-scroll-body {
+	overscroll-behavior: none !important;
+}
+
+/* 2. sticky固定ブロックをGPU描画にして追従ラグ・ガタつきを軽減 */
+.ym-sticky-dock {
+	transform: translateZ(0);
+	will-change: transform;
+}
+
+/* 3. 地図の高さを可変(dvh)から固定(px)にしてアドレスバー伸縮による揺れを防止 */
+.ym-map-wrap {
+	height: 220px !important;
+	min-height: 220px !important;
+	max-height: 220px !important;
+}
+
+@media (min-width: 600px) {
+	.ym-map-wrap {
+		height: 260px !important;
+		min-height: 260px !important;
+		max-height: 260px !important;
+	}
+}
