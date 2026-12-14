@@ -37,6 +37,30 @@ body.ym-fullscreen-body {
 	padding-bottom: 170px;
 }
 
+/* 差分自動更新通知トースト */
+.ym-sync-toast {
+	position: fixed;
+	top: 14px;
+	left: 50%;
+	transform: translateX(-50%) translateY(-20px);
+	z-index: 120;
+	background: var(--ym-ink);
+	color: #ffffff;
+	font-size: 12px;
+	font-weight: 700;
+	padding: 8px 16px;
+	border-radius: 999px;
+	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.ym-sync-toast.is-visible {
+	opacity: 1;
+	transform: translateX(-50%) translateY(0);
+}
+
 /* タイトルバー */
 .ym-brand-header {
 	display: flex;
@@ -116,7 +140,6 @@ body.ym-fullscreen-body {
 	border-bottom: 1px solid var(--ym-border);
 }
 
-/* 1段目：会場プルダウン1行 */
 .ym-venue-row {
 	width: 100%;
 	margin-bottom: 6px;
@@ -134,7 +157,6 @@ body.ym-fullscreen-body {
 	border-radius: 6px;
 }
 
-/* 2段目・3段目：押せるチップボタン行 */
 .ym-chip-row-wrap {
 	position: relative;
 	margin-top: 5px;
@@ -413,6 +435,13 @@ body.ym-fullscreen-body {
 	background: var(--ym-ink);
 	color: #ffffff;
 	border-color: var(--ym-ink);
+}
+
+.ym-badge-private {
+	background: #f1f5f9;
+	color: #334155;
+	border-color: #94a3b8;
+	font-weight: 700;
 }
 
 .ym-alert-closed {
@@ -788,7 +817,27 @@ body.ym-fullscreen-body {
 	color: var(--ym-text);
 }
 
-/* タイムライン（旅のしおり編集） */
+/* 候補ストックボックス＆タイムライン（旅のしおり） */
+.ym-candidate-box {
+	background: var(--ym-surface-alt);
+	border: 1px solid var(--ym-border-strong);
+	border-radius: 8px;
+	padding: 10px;
+	margin-bottom: 12px;
+}
+
+.ym-candidate-item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 7px 8px;
+	background: #ffffff;
+	border: 1px solid var(--ym-border);
+	border-radius: 6px;
+	margin-top: 6px;
+}
+
 .ym-tl-live-block {
 	background: var(--ym-surface-alt);
 	border: 1px dashed var(--ym-ink);

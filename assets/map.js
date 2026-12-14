@@ -60,10 +60,13 @@
 		days_count: 1,
 		is_public: 0,
 		note: '',
-		collab_token: '',
-		collab_pin: '',
 		items: [],
+		candidates: [],
+		private_spots: [],
 	});
+
+	if (!Array.isArray(savedDraft.candidates)) savedDraft.candidates = [];
+	if (!Array.isArray(savedDraft.private_spots)) savedDraft.private_spots = [];
 
 	const state = {
 		venues: [],
@@ -77,6 +80,8 @@
 		activeTab: 'questions',
 		onlyOpenNow: false,
 		previewPlan: null,
+		previewSnapshotHash: '',
+		pollTimerId: null,
 		isEditingShiori: Boolean((savedDraft.items && savedDraft.items.length > 0) || savedDraft.share_code),
 		auth: loadLocalJson('ym_auth_v1', null),
 		localQuestionIds: loadLocalJson('ym_my_qids_v1', []),
@@ -115,8 +120,27 @@
 		return state.venues.find((v) => Number(v.id) === Number(id)) || null;
 	}
 
-	function getSpotById(id) {
-		return state.spots.find((s) => Number(s.id) === Number(id)) || null;
+	function getSpotById(id, planContext = null) {
+		const pub = state.spots.find((s) => Number(s.id) === Number(id));
+		if (pub) return pub;
+		const pSpots = planContext?.private_spots || state.draftPlan.private_spots || [];
+		return pSpots.find((ps) => Number(ps.id) === Number(id)) || null;
+	}
+
+	function showSyncToast(msg) {
+		let toast = document.getElementById('ym-sync-toast');
+		if (!toast) {
+			toast = document.createElement('div');
+			toast.id = 'ym-sync-toast';
+			toast.className = 'ym-sync-toast';
+			document.body.appendChild(toast);
+		}
+		toast.textContent = msg;
+		toast.classList.add('is-visible');
+		clearTimeout(toast._hideTimer);
+		toast._hideTimer = setTimeout(() => {
+			toast.classList.remove('is-visible');
+		}, 2600);
 	}
 
 	function formatVenueDateLabel(eventDates) {
@@ -183,6 +207,9 @@
 
 	function evaluateBusinessHours(spot, targetDateStr, targetTimeStr) {
 		if (!spot) return { status: 'unknown', label: '' };
+		if (spot.is_private) {
+			return { status: 'info', label: spot.business_hours ? `メモ: ${spot.business_hours}` : 'プライベート登録地点' };
+		}
 		const checkDate = targetDateStr ? new Date(targetDateStr + 'T00:00:00') : new Date();
 		const jsDay = checkDate.getDay();
 		const dayKeys = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -268,13 +295,73 @@
 		state.blogs = payload.blogs || [];
 	}
 
-	function generateInstantToken() {
-		const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
-		let out = '';
-		for (let i = 0; i < 16; i++) {
-			out += chars[Math.floor(Math.random() * chars.length)];
+	/**
+	 * しおり固有の候補ストック＆プライベート地点をローカル＋サーバーデータと統合する
+	 */
+	function hydratePlanExtras(plan) {
+		if (!plan) return plan;
+		const code = plan.share_code || 'local';
+		const extra = loadLocalJson(`ym_plan_extras_${code}`, { candidates: [], private_spots: [] });
+		const mergedCandidates = Array.isArray(plan.candidates) && plan.candidates.length > 0 ? plan.candidates : extra.candidates || [];
+		const mergedPrivate = Array.isArray(plan.private_spots) && plan.private_spots.length > 0 ? plan.private_spots : extra.private_spots || [];
+		return {
+			...plan,
+			candidates: mergedCandidates,
+			private_spots: mergedPrivate,
+		};
+	}
+
+	function savePlanExtras(plan) {
+		if (!plan) return;
+		const code = plan.share_code || 'local';
+		saveLocalJson(`ym_plan_extras_${code}`, {
+			candidates: plan.candidates || [],
+			private_spots: plan.private_spots || [],
+		});
+	}
+
+	function computePlanHash(plan) {
+		if (!plan) return '';
+		return JSON.stringify({
+			title: plan.title,
+			start_date: plan.start_date,
+			items: plan.items || [],
+			candidates: plan.candidates || [],
+			private_spots: plan.private_spots || [],
+		});
+	}
+
+	/**
+	 * リロードなし差分部分更新ループ（閲覧モード中のみバックグラウンドで差分チェック）
+	 */
+	function startDifferentialSyncLoop() {
+		if (state.pollTimerId) {
+			clearInterval(state.pollTimerId);
 		}
-		return out;
+		state.pollTimerId = setInterval(async () => {
+			if (document.hidden) return;
+			const targetCode = state.previewPlan?.share_code;
+			if (!targetCode) return;
+
+			try {
+				const res = await apiRequest(`shiori/${encodeURIComponent(targetCode)}`);
+				if (!res || !res.plan) return;
+				const latest = hydratePlanExtras(res.plan);
+				const newHash = computePlanHash(latest);
+
+				if (state.previewSnapshotHash && newHash !== state.previewSnapshotHash) {
+					state.previewPlan = latest;
+					state.previewSnapshotHash = newHash;
+
+					// ページ全体はリロードせず、変更のある地図ピンと閲覧モーダル内の該当DOMだけをピンポイント更新
+					updateMapPins();
+					patchPreviewViewerDomIfOpen();
+					showSyncToast('✨ しおりが最新状態に自動更新されました');
+				}
+			} catch (e) {
+				// ネットワーク一時断などは静かにスキップ
+			}
+		}, 6000);
 	}
 
 	async function initApp() {
@@ -288,51 +375,17 @@
 
 			const urlParams = new URLSearchParams(window.location.search);
 			const shioriCode = urlParams.get('shiori');
-			const editToken = urlParams.get('edit_token');
 
 			if (shioriCode) {
 				try {
 					const shioriRes = await apiRequest(`shiori/${encodeURIComponent(shioriCode)}`);
 					if (shioriRes.plan) {
-						if (shioriRes.plan.venue_id) {
-							state.selectedVenueId = Number(shioriRes.plan.venue_id);
-						}
-
-						if (editToken) {
-							// インスタント編集共有URLからアクセスされた場合
-							const savedPin = loadLocalJson(`ym_collab_pin_${shioriCode}`, '');
-							const isOwner = state.auth && state.auth.username === shioriRes.plan.owner_username;
-							let unlocked = isOwner;
-
-							if (!unlocked) {
-								const inputPin = prompt(
-									`「${shioriRes.plan.title}」の共同編集リンクです。\n4文字の編集合言葉を入力してください：`,
-									savedPin || ''
-								);
-								if (inputPin && inputPin.trim().length === 4) {
-									saveLocalJson(`ym_collab_pin_${shioriCode}`, inputPin.trim());
-									unlocked = true;
-								} else if (inputPin !== null) {
-									alert('合言葉は4文字で入力してください。閲覧モードで開きます。');
-								}
-							}
-
-							if (unlocked) {
-								state.draftPlan = {
-									...shioriRes.plan,
-									collab_token: editToken,
-									collab_pin: loadLocalJson(`ym_collab_pin_${shioriCode}`, ''),
-								};
-								state.isEditingShiori = true;
-								saveLocalJson('ym_draft_plan_v1', state.draftPlan);
-							} else {
-								state.previewPlan = shioriRes.plan;
-								state.activeTab = 'plans';
-							}
-						} else {
-							// 通常の閲覧共有URL
-							state.previewPlan = shioriRes.plan;
-							state.activeTab = 'plans';
+						const hydrated = hydratePlanExtras(shioriRes.plan);
+						state.previewPlan = hydrated;
+						state.previewSnapshotHash = computePlanHash(hydrated);
+						state.activeTab = 'plans';
+						if (hydrated.venue_id) {
+							state.selectedVenueId = Number(hydrated.venue_id);
 						}
 					}
 				} catch (e) {
@@ -343,9 +396,15 @@
 			renderShell();
 			initGoogleMap();
 			refreshAllViews();
+			startDifferentialSyncLoop();
 
-			if (editToken && state.isEditingShiori) {
-				openShioriDrawerModal();
+			if (state.previewPlan) {
+				openShioriViewerModal(state.previewPlan);
+			} else if (!localStorage.getItem('ym_hide_welcome_v1')) {
+				// 初回訪問者向け：使い方ポップアップを自動表示
+				setTimeout(() => {
+					openHelpModal(true);
+				}, 350);
 			}
 		} catch (err) {
 			root.innerHTML = `<div style="padding:24px; color:#b91c1c;">データの読み込みに失敗しました: ${escapeHtml(err.message)}</div>`;
@@ -440,9 +499,6 @@
 		setupDraggableFab();
 	}
 
-	/**
-	 * 右下フローティングボタンの長押しドラッグ移動セットアップ
-	 */
 	function setupDraggableFab() {
 		const dock = document.getElementById('ym-fab-dock');
 		const spotBtn = document.getElementById('ym-fab-spot-btn');
@@ -575,6 +631,7 @@
 		document.getElementById('ym-venue-select').addEventListener('change', (e) => {
 			state.selectedVenueId = Number(e.target.value);
 			state.previewPlan = null;
+			state.previewSnapshotHash = '';
 			focusMapToSelectedVenue();
 			refreshAllViews();
 		});
@@ -600,6 +657,7 @@
 				state.activeTab = btn.dataset.tab;
 				if (state.activeTab !== 'plans') {
 					state.previewPlan = null;
+					state.previewSnapshotHash = '';
 				}
 				document.querySelectorAll('.ym-tab').forEach((b) => b.classList.remove('is-active'));
 				btn.classList.add('is-active');
@@ -608,7 +666,7 @@
 		});
 
 		document.getElementById('ym-gps-btn').addEventListener('click', moveToCurrentGps);
-		document.getElementById('ym-help-btn').addEventListener('click', openHelpModal);
+		document.getElementById('ym-help-btn').addEventListener('click', () => openHelpModal(false));
 		document.getElementById('ym-mypage-btn').addEventListener('click', openMyPageModal);
 	}
 
@@ -619,7 +677,7 @@
 			canvas.innerHTML = `
 				<div class="ym-map-placeholder">
 					<strong>地図プレビュー待機中（APIキー未設定）</strong>
-					Google Maps APIキー未設定の状態でも、お助け募集・店舗登録・しおり作成・混雑集計のすべてのテストが可能です。
+					Google Maps APIキー未設定の状態でも、お助け募集・店舗登録・しおり作成・候補ストック・差分同期のすべてをお試しいただけます。
 				</div>
 			`;
 			return;
@@ -686,7 +744,26 @@
 	function updateMapPins() {
 		const banner = document.getElementById('ym-map-banner');
 		if (!state.map) {
-			if (banner) banner.style.display = 'none';
+			if (banner) {
+				if (state.activeTab === 'plans' && state.previewPlan) {
+					banner.style.display = 'flex';
+					banner.innerHTML = `
+						<span>閲覧中のしおり：<strong>${escapeHtml(state.previewPlan.title)}</strong>（自動同期中）</span>
+						<div style="display:flex; gap:6px;">
+							<button type="button" id="ym-open-viewer-from-banner" class="ym-mini-btn is-accent">詳細・候補を見る</button>
+							<button type="button" id="ym-clear-preview-btn" class="ym-mini-btn">解除</button>
+						</div>
+					`;
+					document.getElementById('ym-open-viewer-from-banner').addEventListener('click', () => openShioriViewerModal(state.previewPlan));
+					document.getElementById('ym-clear-preview-btn').addEventListener('click', () => {
+						state.previewPlan = null;
+						state.previewSnapshotHash = '';
+						refreshAllViews();
+					});
+				} else {
+					banner.style.display = 'none';
+				}
+			}
 			return;
 		}
 		clearMarkers();
@@ -706,16 +783,21 @@
 		let numbered = false;
 
 		if (state.activeTab === 'plans' && state.previewPlan) {
-			const spotItems = (state.previewPlan.items || []).filter((it) => it.item_type === 'spot' && it.spot_id > 0);
-			targetSpots = spotItems.map((it) => getSpotById(it.spot_id)).filter(Boolean);
+			const spotItems = (state.previewPlan.items || []).filter((it) => it.item_type === 'spot' && it.spot_id !== 0);
+			targetSpots = spotItems.map((it) => getSpotById(it.spot_id, state.previewPlan)).filter(Boolean);
 			numbered = true;
 			banner.style.display = 'flex';
 			banner.innerHTML = `
-				<span>閲覧中のしおり：<strong>${escapeHtml(state.previewPlan.title)}</strong>（${targetSpots.length}件）</span>
-				<button type="button" id="ym-clear-preview-btn" class="ym-mini-btn">解除</button>
+				<span>閲覧中のしおり：<strong>${escapeHtml(state.previewPlan.title)}</strong>（${targetSpots.length}件・自動同期中）</span>
+				<div style="display:flex; gap:6px;">
+					<button type="button" id="ym-open-viewer-from-banner" class="ym-mini-btn is-accent">詳細・候補を見る</button>
+					<button type="button" id="ym-clear-preview-btn" class="ym-mini-btn">解除</button>
+				</div>
 			`;
+			document.getElementById('ym-open-viewer-from-banner').addEventListener('click', () => openShioriViewerModal(state.previewPlan));
 			document.getElementById('ym-clear-preview-btn').addEventListener('click', () => {
 				state.previewPlan = null;
+				state.previewSnapshotHash = '';
 				refreshAllViews();
 			});
 		} else if (state.activeTab === 'questions') {
@@ -748,7 +830,9 @@
 				title: spot.place_name,
 				label: numbered ? { text: String(idx + 1), color: '#fff', fontWeight: 'bold' } : null,
 			});
-			marker.addListener('click', () => openSpotDetailModal(spot.id));
+			if (!spot.is_private) {
+				marker.addListener('click', () => openSpotDetailModal(spot.id));
+			}
 			state.markers.push(marker);
 			bounds.extend(pos);
 			hasBounds = true;
@@ -880,7 +964,8 @@
 									<button type="button" class="ym-mini-btn ${inDraft ? 'is-added' : 'is-accent'}" data-add-shiori="${sp.id}">
 										${inDraft ? 'しおり追加済' : '＋ しおりへ追加'}
 									</button>
-									<button type="button" class="ym-mini-btn" data-open-spot="${sp.id}">コメント追記・詳細</button>
+									<button type="button" class="ym-mini-btn" data-add-candidate="${sp.id}">候補へキープ</button>
+									<button type="button" class="ym-mini-btn" data-open-spot="${sp.id}">詳細・追記</button>
 									<button type="button" class="ym-mini-btn" data-like-spot="${sp.id}">助かった (${sp.likes_count})</button>
 								</div>
 							</div>
@@ -1017,7 +1102,8 @@
 							<button type="button" class="ym-mini-btn ${inDraft ? 'is-added' : 'is-accent'}" data-add-shiori="${s.id}">
 								${inDraft ? 'しおり追加済' : '＋ しおりへ追加'}
 							</button>
-							<button type="button" class="ym-mini-btn" data-open-spot="${s.id}">詳細・コメント追記</button>
+							<button type="button" class="ym-mini-btn" data-add-candidate="${s.id}">候補へキープ</button>
+							<button type="button" class="ym-mini-btn" data-open-spot="${s.id}">詳細・追記</button>
 							<button type="button" class="ym-mini-btn" data-like-spot="${s.id}">助かった (${s.likes_count})</button>
 							<button type="button" class="ym-report-link" data-report-type="spot" data-report-id="${s.id}">通報</button>
 						</div>
@@ -1047,7 +1133,7 @@
 
 		let html = `
 			<div class="ym-toolbar">
-				<span style="font-size:12px; color:var(--ym-muted);">タップすると地図に全ルートピンが立ちます</span>
+				<span style="font-size:12px; color:var(--ym-muted);">閲覧専用で安全に共有＆リアルタイム自動同期</span>
 				<button type="button" id="ym-open-editor-btn" class="ym-btn-primary">${createBtnLabel}</button>
 			</div>
 		`;
@@ -1069,7 +1155,7 @@
 						${pl.note ? `<p class="ym-card-body">${escapeHtml(pl.note)}</p>` : ''}
 						<div class="ym-meta">作成者: ${escapeHtml(pl.owner_username)} / 訪問開始日: ${escapeHtml(pl.start_date || '未設定')}</div>
 						<div class="ym-card-actions">
-							<button type="button" class="ym-mini-btn is-accent" data-preview-plan="${escapeHtml(pl.share_code)}">地図にルート表示（閲覧）</button>
+							<button type="button" class="ym-mini-btn is-accent" data-preview-plan="${escapeHtml(pl.share_code)}">しおり閲覧・候補提案</button>
 							${
 								isMine
 									? `<button type="button" class="ym-mini-btn" data-edit-plan-direct="${escapeHtml(pl.share_code)}">編集</button>`
@@ -1091,7 +1177,7 @@
 			openShioriDrawerModal();
 		});
 		main.querySelectorAll('[data-preview-plan]').forEach((btn) => {
-			btn.addEventListener('click', () => previewPlanByCode(btn.dataset.previewPlan));
+			btn.addEventListener('click', () => previewPlanByCode(btn.dataset.previewPlan, true));
 		});
 		main.querySelectorAll('[data-edit-plan-direct]').forEach((btn) => {
 			btn.addEventListener('click', () => loadPlanIntoEditorByCode(btn.dataset.editPlanDirect));
@@ -1109,15 +1195,18 @@
 		bindCommonCardEvents(main);
 	}
 
-	async function previewPlanByCode(shareCode) {
+	async function previewPlanByCode(shareCode, openModalAfter = true) {
 		try {
 			const res = await apiRequest(`shiori/${encodeURIComponent(shareCode)}`);
-			state.previewPlan = res.plan;
+			const hydrated = hydratePlanExtras(res.plan);
+			state.previewPlan = hydrated;
+			state.previewSnapshotHash = computePlanHash(hydrated);
 			state.activeTab = 'plans';
 			document.querySelectorAll('.ym-tab').forEach((b) => b.classList.toggle('is-active', b.dataset.tab === 'plans'));
-			closeModal();
 			refreshAllViews();
-			window.scrollTo({ top: 0, behavior: 'smooth' });
+			if (openModalAfter) {
+				openShioriViewerModal(hydrated);
+			}
 		} catch (e) {
 			alert(e.message);
 		}
@@ -1126,11 +1215,7 @@
 	async function loadPlanIntoEditorByCode(shareCode) {
 		try {
 			const res = await apiRequest(`shiori/${encodeURIComponent(shareCode)}`);
-			state.draftPlan = {
-				...res.plan,
-				collab_token: state.draftPlan.collab_token || generateInstantToken(),
-				collab_pin: state.draftPlan.collab_pin || '',
-			};
+			state.draftPlan = hydratePlanExtras(res.plan);
 			state.isEditingShiori = true;
 			saveLocalJson('ym_draft_plan_v1', state.draftPlan);
 			refreshAllViews();
@@ -1146,6 +1231,9 @@
 		});
 		container.querySelectorAll('[data-add-shiori]').forEach((btn) => {
 			btn.addEventListener('click', () => addSpotToDraftPlan(Number(btn.dataset.addShiori)));
+		});
+		container.querySelectorAll('[data-add-candidate]').forEach((btn) => {
+			btn.addEventListener('click', () => addSpotToCandidateStock(Number(btn.dataset.addCandidate)));
 		});
 		container.querySelectorAll('[data-like-spot]').forEach((btn) => {
 			btn.addEventListener('click', async () => {
@@ -1192,12 +1280,278 @@
 			memo: '',
 		});
 		saveLocalJson('ym_draft_plan_v1', state.draftPlan);
+		savePlanExtras(state.draftPlan);
 		refreshAllViews();
+		showSyncToast(`「${spot.place_name}」をタイムラインに追加しました`);
+	}
+
+	function addSpotToCandidateStock(spotId) {
+		const spot = getSpotById(spotId);
+		if (!spot) return;
+
+		// 閲覧中のしおりがある場合はそちらの候補一覧にも提案追加可能にする
+		if (state.previewPlan) {
+			const cList = state.previewPlan.candidates || [];
+			if (!cList.some((c) => Number(c.spot_id) === Number(spot.id))) {
+				cList.push({
+					spot_id: Number(spot.id),
+					place_name: spot.place_name,
+					category: spot.category,
+					is_private: Boolean(spot.is_private),
+					added_by: state.auth?.username || '同行者',
+				});
+				state.previewPlan.candidates = cList;
+				savePlanExtras(state.previewPlan);
+				state.previewSnapshotHash = computePlanHash(state.previewPlan);
+				patchPreviewViewerDomIfOpen();
+				showSyncToast(`閲覧中のしおり候補へ「${spot.place_name}」を追加しました`);
+			} else {
+				showSyncToast('すでに候補一覧に入っています');
+			}
+			return;
+		}
+
+		state.isEditingShiori = true;
+		if (!state.draftPlan.venue_id && spot.venue_id) {
+			state.draftPlan.venue_id = Number(spot.venue_id);
+			const v = getVenueById(spot.venue_id);
+			if (v && !state.draftPlan.title) {
+				state.draftPlan.title = `${v.name} 遠征しおり`;
+			}
+		}
+		const cList = state.draftPlan.candidates || [];
+		if (!cList.some((c) => Number(c.spot_id) === Number(spot.id))) {
+			cList.push({
+				spot_id: Number(spot.id),
+				place_name: spot.place_name,
+				category: spot.category,
+				is_private: Boolean(spot.is_private),
+				added_by: state.auth?.username || '自分',
+			});
+			state.draftPlan.candidates = cList;
+			saveLocalJson('ym_draft_plan_v1', state.draftPlan);
+			savePlanExtras(state.draftPlan);
+		}
+		refreshAllViews();
+		showSyncToast(`「${spot.place_name}」を候補一覧へキープしました`);
 	}
 
 	/**
-	 * 編集中しおりバー（しおり作成・編集モード中のみ表示＋FABボタンの重なり回避）
+	 * 自分たち専用のプライベート地点登録（全体マップには非公開・しおり専用）
 	 */
+	function openPrivateSpotModal(targetPlan, onSavedCallback) {
+		const body = `
+			<div class="ym-suggest-box">
+				※ここで登録した地点は<strong>「みんなの寄り道」全体マップには公開されず、このしおり内だけ</strong>で使えます（宿泊ホテル・駅・コインロッカー・集合場所などに便利です）。
+			</div>
+			<div class="ym-field">
+				<label class="ym-label">1. 地点名（必須）</label>
+				<input type="text" id="ym-priv-name" class="ym-input" placeholder="例：〇〇ホテル駅前 / 駅構内コインロッカー">
+			</div>
+			<div class="ym-field">
+				<label class="ym-label">2. メモ・用途（任意）</label>
+				<input type="text" id="ym-priv-memo" class="ym-input" placeholder="例：15:00チェックイン / 荷物預け先">
+			</div>
+			<div class="ym-field">
+				<label class="ym-label">3. 追加先を選択</label>
+				<div class="ym-push-grid-2">
+					<button type="button" id="ym-priv-save-cand" class="ym-btn-secondary">候補一覧へ追加</button>
+					<button type="button" id="ym-priv-save-tl" class="ym-btn-primary">タイムラインへ直接追加</button>
+				</div>
+			</div>
+		`;
+
+		openModal('しおり専用プライベート地点を登録', body);
+
+		const nameInput = document.getElementById('ym-priv-name');
+		if (ymConfig.hasApiKey && typeof google !== 'undefined' && google.maps?.places) {
+			const ac = new google.maps.places.Autocomplete(nameInput, {
+				fields: ['name', 'formatted_address', 'geometry'],
+			});
+			ac.addListener('place_changed', () => {
+				const place = ac.getPlace();
+				if (!place || !place.geometry) return;
+				nameInput.dataset.lat = place.geometry.location.lat();
+				nameInput.dataset.lng = place.geometry.location.lng();
+			});
+		}
+
+		const handleSave = (toTimeline) => {
+			const pName = (nameInput.value || '').trim();
+			if (!pName) {
+				alert('地点名を入力してください。');
+				return;
+			}
+			const pMemo = (document.getElementById('ym-priv-memo').value || '').trim();
+			const venue = getVenueById(targetPlan.venue_id || state.selectedVenueId);
+			const privId = -Math.floor(100000 + Math.random() * 899999);
+
+			const privObj = {
+				id: privId,
+				place_name: pName,
+				business_hours: pMemo,
+				category: 'other',
+				is_private: true,
+				lat: nameInput.dataset.lat ? Number(nameInput.dataset.lat) : venue ? Number(venue.lat) + 0.002 : 35.6812,
+				lng: nameInput.dataset.lng ? Number(nameInput.dataset.lng) : venue ? Number(venue.lng) + 0.002 : 139.7671,
+			};
+
+			if (!Array.isArray(targetPlan.private_spots)) targetPlan.private_spots = [];
+			targetPlan.private_spots.push(privObj);
+
+			if (toTimeline) {
+				if (!Array.isArray(targetPlan.items)) targetPlan.items = [];
+				targetPlan.items.push({
+					item_type: 'spot',
+					spot_id: privId,
+					day_number: 1,
+					target_date: targetPlan.start_date || '',
+					time_slot: 'anytime',
+					custom_time: '',
+					custom_title: pName,
+					memo: pMemo,
+				});
+			} else {
+				if (!Array.isArray(targetPlan.candidates)) targetPlan.candidates = [];
+				targetPlan.candidates.push({
+					spot_id: privId,
+					place_name: pName,
+					category: 'other',
+					is_private: true,
+					added_by: state.auth?.username || 'メンバー',
+				});
+			}
+
+			savePlanExtras(targetPlan);
+			if (targetPlan === state.draftPlan) {
+				saveLocalJson('ym_draft_plan_v1', state.draftPlan);
+			}
+			if (typeof onSavedCallback === 'function') {
+				onSavedCallback();
+			}
+		};
+
+		document.getElementById('ym-priv-save-cand').addEventListener('click', () => handleSave(false));
+		document.getElementById('ym-priv-save-tl').addEventListener('click', () => handleSave(true));
+	}
+
+	/**
+	 * 閲覧専用しおりビューワー（変更部分のみ差分パッチ更新対応）
+	 */
+	function openShioriViewerModal(plan) {
+		const isOwner = state.auth && state.auth.username === plan.owner_username;
+
+		const body = `
+			<div id="ym-viewer-live-meta" class="ym-meta" style="display:flex; justify-content:space-between; align-items:center;">
+				<span>作成者: ${escapeHtml(plan.owner_username)} / 訪問日: ${escapeHtml(plan.start_date || '未設定')}</span>
+				<span class="ym-badge ym-badge-ok">自動同期ON</span>
+			</div>
+
+			<div class="ym-candidate-box">
+				<div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+					<strong style="font-size:12.5px; color:var(--ym-ink);">候補ストック一覧（閲覧者も追加提案OK）</strong>
+					<button type="button" id="ym-viewer-add-priv" class="ym-mini-btn">＋ 専用地点を候補へ</button>
+				</div>
+				<div id="ym-viewer-candidates-body"></div>
+			</div>
+
+			<div style="font-size:12.5px; font-weight:800; margin:10px 0 6px; color:var(--ym-ink);">確定タイムライン（閲覧専用）</div>
+			<div id="ym-viewer-timeline-body"></div>
+
+			<div class="ym-no-print" style="display:flex; gap:8px; margin-top:14px; padding-top:10px; border-top:1px solid var(--ym-border); flex-wrap:wrap;">
+				${
+					isOwner
+						? `<button type="button" id="ym-viewer-switch-edit" class="ym-btn-primary">編集モードへ切り替える</button>`
+						: ''
+				}
+				<button type="button" id="ym-viewer-copy-url" class="ym-btn-secondary">閲覧共有URLをコピー</button>
+			</div>
+		`;
+
+		openModal(`しおり閲覧：${plan.title}`, body);
+		patchPreviewViewerDomIfOpen();
+
+		document.getElementById('ym-viewer-add-priv').addEventListener('click', () => {
+			openPrivateSpotModal(state.previewPlan, () => {
+				state.previewSnapshotHash = computePlanHash(state.previewPlan);
+				updateMapPins();
+				openShioriViewerModal(state.previewPlan);
+				showSyncToast('専用プライベート地点を候補へ追加しました');
+			});
+		});
+
+		const editSwitchBtn = document.getElementById('ym-viewer-switch-edit');
+		if (editSwitchBtn) {
+			editSwitchBtn.addEventListener('click', () => {
+				loadPlanIntoEditorByCode(plan.share_code);
+			});
+		}
+
+		document.getElementById('ym-viewer-copy-url').addEventListener('click', () => {
+			const url = `${ymConfig.pageUrl}?shiori=${plan.share_code}`;
+			navigator.clipboard?.writeText(url);
+			alert(`閲覧専用URLをコピーしました：\n${url}`);
+		});
+	}
+
+	/**
+	 * 閲覧モーダルが開いている場合、スクロール位置を保ったまま「候補一覧」と「タイムライン」のDOMだけを部分更新
+	 */
+	function patchPreviewViewerDomIfOpen() {
+		const candEl = document.getElementById('ym-viewer-candidates-body');
+		const tlEl = document.getElementById('ym-viewer-timeline-body');
+		const plan = state.previewPlan;
+		if (!candEl || !tlEl || !plan) return;
+
+		const cands = plan.candidates || [];
+		if (cands.length === 0) {
+			candEl.innerHTML = `<div style="font-size:11.5px; color:var(--ym-muted); margin-top:6px;">まだ候補はありません。お店カードの「候補へキープ」や右上のボタンから追加できます。</div>`;
+		} else {
+			candEl.innerHTML = cands
+				.map(
+					(c) => `
+					<div class="ym-candidate-item">
+						<div>
+							<strong style="font-size:12.5px;">${escapeHtml(c.place_name)}</strong>
+							${c.is_private ? '<span class="ym-badge ym-badge-private" style="margin-left:4px;">専用地点</span>' : ''}
+							<div style="font-size:10.5px; color:var(--ym-muted);">提案: ${escapeHtml(c.added_by || 'メンバー')}</div>
+						</div>
+					</div>`
+				)
+				.join('');
+		}
+
+		const items = plan.items || [];
+		if (items.length === 0) {
+			tlEl.innerHTML = `<div style="font-size:12px; color:var(--ym-muted);">タイムラインはまだ登録されていません。</div>`;
+		} else {
+			let prevSpot = null;
+			let html = '';
+			items.forEach((it, idx) => {
+				const isSpot = it.item_type === 'spot';
+				const spot = isSpot ? getSpotById(it.spot_id, plan) : null;
+				if (isSpot && spot && prevSpot) {
+					const dist = calcDistanceMeters(prevSpot.lat, prevSpot.lng, spot.lat, spot.lng);
+					if (dist !== null) {
+						html += `<div class="ym-tl-distance">↓ 前のスポットから ${escapeHtml(formatWalkLabel(dist))}</div>`;
+					}
+				}
+				if (isSpot && spot) prevSpot = spot;
+
+				html += `
+					<div class="ym-tl-item">
+						<div style="display:flex; justify-content:space-between; align-items:center;">
+							<strong style="font-size:13px;">${idx + 1}. ${escapeHtml(isSpot ? (spot ? spot.place_name : it.custom_title || 'スポット') : it.custom_title)}</strong>
+							<span class="ym-badge">${escapeHtml(it.custom_time || TIME_SLOTS[it.time_slot]?.shortLabel || '')}</span>
+						</div>
+						${spot?.is_private ? '<div style="margin-top:4px;"><span class="ym-badge ym-badge-private">しおり専用プライベート地点</span></div>' : ''}
+					</div>
+				`;
+			});
+			tlEl.innerHTML = html;
+		}
+	}
+
 	function renderShioriBar() {
 		const bar = document.getElementById('ym-shiori-bar');
 		const container = document.getElementById('ym-app');
@@ -1220,19 +1574,17 @@
 		}
 
 		const items = state.draftPlan.items || [];
+		const cands = state.draftPlan.candidates || [];
 		const spotCount = items.filter((i) => i.item_type === 'spot').length;
-		const memoCount = items.filter((i) => i.item_type === 'memo').length;
-		const beforeCnt = items.filter((i) => i.time_slot === 'before_live' || i.time_slot === 'right_before').length;
-		const afterCnt = items.filter((i) => i.time_slot === 'after_live').length;
 
 		bar.innerHTML = `
 			<div class="ym-shiori-bar-inner">
 				<div>
 					<div class="ym-shiori-bar-info">
-						編集中しおり：${escapeHtml(state.draftPlan.title || '新規しおり')}（お店 ${spotCount}件${memoCount > 0 ? `・メモ ${memoCount}件` : ''}）
+						編集中しおり：${escapeHtml(state.draftPlan.title || '新規しおり')}（確定 ${spotCount}件 / 候補 ${cands.length}件）
 					</div>
 					<div class="ym-shiori-bar-sub">
-						開演前 ${beforeCnt}件 / 終演後 ${afterCnt}件 ${state.draftPlan.guest_id ? `/ ID: ${escapeHtml(state.draftPlan.guest_id)}` : ''}
+						${state.draftPlan.guest_id ? `ID: ${escapeHtml(state.draftPlan.guest_id)}` : '下書き自動記憶中'}
 					</div>
 				</div>
 				<div class="ym-shiori-bar-actions">
@@ -1309,16 +1661,23 @@
 				</div>
 
 				<div class="ym-field">
-					<label class="ym-label">時間枠からお店を探す（逆引き検索）</label>
+					<label class="ym-label">予定・地点を追加する</label>
 					<div class="ym-tag-grid">
-						<button type="button" class="ym-mini-btn is-accent" data-slot-search="before_live">＋ 開演前に合う店を探す</button>
-						<button type="button" class="ym-mini-btn is-accent" data-slot-search="right_before">＋ 開場直前に合う店を探す</button>
-						<button type="button" class="ym-mini-btn is-accent" data-slot-search="after_live">＋ 終演後に合う店を探す</button>
-						<button type="button" id="ym-add-memo-item" class="ym-mini-btn">＋ 自由メモ枠（移動・物販等）</button>
+						<button type="button" id="ym-add-private-spot-btn" class="ym-mini-btn is-accent">＋ 専用地点登録（ホテル・駅等）</button>
+						<button type="button" id="ym-add-memo-item" class="ym-mini-btn">＋ 自由メモ枠（物販・移動等）</button>
+						<button type="button" class="ym-mini-btn" data-slot-search="before_live">開演前の店を探す</button>
+						<button type="button" class="ym-mini-btn" data-slot-search="after_live">終演後の店を探す</button>
 					</div>
+				</div>
+
+				<!-- 候補ストック一覧（キープ枠） -->
+				<div class="ym-candidate-box">
+					<div style="font-size:12px; font-weight:800; color:var(--ym-ink);">候補ストック一覧（ワンタップでタイムラインへ採用）</div>
+					<div id="ym-shiori-candidates-list"></div>
 				</div>
 			</div>
 
+			<div style="font-size:12px; font-weight:800; color:var(--ym-ink); margin-bottom:6px;">確定タイムライン</div>
 			<div id="ym-shiori-timeline"></div>
 
 			<div class="ym-no-print" style="margin-top:14px; padding-top:12px; border-top:1px solid var(--ym-border);">
@@ -1350,29 +1709,12 @@
 					<button type="button" id="ym-save-account-btn" class="ym-btn-primary" style="width:100%;">アカウント紐付けして保存</button>
 				</div>
 
-				${
-					state.draftPlan.share_code
-						? `
-						<div style="background:var(--ym-surface-alt); padding:10px; border-radius:6px; border:1px solid var(--ym-border-strong); margin-bottom:10px;">
-							<div style="font-size:12px; font-weight:800; color:var(--ym-ink); margin-bottom:4px;">仲間との共同編集リンク（4文字合言葉ロック付き）</div>
-							<div style="font-size:11px; color:var(--ym-muted); margin-bottom:6px;">この専用URLと4文字の合言葉を知っている遠征仲間だけが共同編集できます。</div>
-							<div style="display:flex; gap:6px; align-items:center;">
-								<input type="text" id="ym-collab-pin-input" class="ym-input" maxlength="4" style="width:110px;" value="${escapeHtml(
-									state.draftPlan.collab_pin || ''
-								)}" placeholder="4文字合言葉">
-								<button type="button" id="ym-copy-collab-url" class="ym-mini-btn is-accent" style="flex:1;">共同編集用URL＋合言葉をコピー</button>
-							</div>
-						</div>
-						`
-						: ''
-				}
-
 				<div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
 					<button type="button" id="ym-print-pdf-btn" class="ym-mini-btn">印刷・PDF保存</button>
 					<button type="button" id="ym-gcal-btn" class="ym-mini-btn">Googleカレンダーに追加</button>
 					${
 						state.draftPlan.share_code
-							? `<button type="button" id="ym-copy-shiori-url" class="ym-mini-btn">閲覧専用URL・仮IDコピー</button>`
+							? `<button type="button" id="ym-copy-shiori-url" class="ym-mini-btn is-accent">閲覧専用URL・仮IDコピー</button>`
 							: ''
 					}
 					<button type="button" id="ym-reset-draft-btn" class="ym-report-link">新規しおりにリセット</button>
@@ -1381,6 +1723,7 @@
 		`;
 
 		openModal('旅のしおりタイムライン', body);
+		renderShioriCandidates();
 		renderShioriTimeline();
 
 		document.getElementById('ym-shiori-title').addEventListener('input', (e) => {
@@ -1402,6 +1745,13 @@
 			state.draftPlan.start_date = e.target.value;
 			saveLocalJson('ym_draft_plan_v1', state.draftPlan);
 			renderShioriTimeline();
+		});
+
+		document.getElementById('ym-add-private-spot-btn').addEventListener('click', () => {
+			openPrivateSpotModal(state.draftPlan, () => {
+				renderShioriBar();
+				openShioriDrawerModal();
+			});
 		});
 
 		document.querySelectorAll('[data-slot-search]').forEach((btn) => {
@@ -1448,36 +1798,15 @@
 		document.getElementById('ym-print-pdf-btn').addEventListener('click', () => window.print());
 		document.getElementById('ym-gcal-btn').addEventListener('click', openGoogleCalendarForShiori);
 
-		const collabCopyBtn = document.getElementById('ym-copy-collab-url');
-		if (collabCopyBtn) {
-			collabCopyBtn.addEventListener('click', () => {
-				const pinInput = document.getElementById('ym-collab-pin-input');
-				let pin = (pinInput?.value || '').trim();
-				if (pin.length !== 4) {
-					pin = String(Math.floor(1000 + Math.random() * 9000));
-					if (pinInput) pinInput.value = pin;
-				}
-				if (!state.draftPlan.collab_token) {
-					state.draftPlan.collab_token = generateInstantToken();
-				}
-				state.draftPlan.collab_pin = pin;
-				saveLocalJson('ym_draft_plan_v1', state.draftPlan);
-				saveLocalJson(`ym_collab_pin_${state.draftPlan.share_code}`, pin);
-
-				const url = `${ymConfig.pageUrl}?shiori=${state.draftPlan.share_code}&edit_token=${state.draftPlan.collab_token}`;
-				const text = `【しおり共同編集リンク】\n${url}\n編集合言葉（4文字）：${pin}`;
-				navigator.clipboard?.writeText(text);
-				alert(`共同編集リンクと4文字合言葉をコピーしました！\n\n${text}`);
-			});
-		}
-
 		const copyBtn = document.getElementById('ym-copy-shiori-url');
 		if (copyBtn) {
 			copyBtn.addEventListener('click', () => {
 				const url = `${ymConfig.pageUrl}?shiori=${state.draftPlan.share_code}`;
-				const text = `仮ID: ${state.draftPlan.guest_id || 'なし'} / 閲覧URL: ${url}`;
+				const text = `【旅のしおり閲覧URL（リアルタイム同期）】\n${url}${
+					state.draftPlan.guest_id ? `\n仮ID: ${state.draftPlan.guest_id}` : ''
+				}`;
 				navigator.clipboard?.writeText(text);
-				alert(`閲覧用URLをコピーしました：\n${text}`);
+				alert(`閲覧専用URLをコピーしました！仲間に送ると自動で最新変更が同期されます：\n\n${text}`);
 			});
 		}
 
@@ -1493,13 +1822,74 @@
 				days_count: 1,
 				is_public: 0,
 				note: '',
-				collab_token: '',
-				collab_pin: '',
 				items: [],
+				candidates: [],
+				private_spots: [],
 			};
 			saveLocalJson('ym_draft_plan_v1', state.draftPlan);
 			closeModal();
 			refreshAllViews();
+		});
+	}
+
+	function renderShioriCandidates() {
+		const box = document.getElementById('ym-shiori-candidates-list');
+		if (!box) return;
+		const cands = state.draftPlan.candidates || [];
+		if (cands.length === 0) {
+			box.innerHTML = `<div style="font-size:11.5px; color:var(--ym-muted); margin-top:6px;">候補はまだありません。一覧の「候補へキープ」や上の「＋ 専用地点登録」から追加できます。</div>`;
+			return;
+		}
+		box.innerHTML = cands
+			.map(
+				(c, idx) => `
+				<div class="ym-candidate-item">
+					<div>
+						<strong style="font-size:12.5px;">${escapeHtml(c.place_name)}</strong>
+						${c.is_private ? '<span class="ym-badge ym-badge-private" style="margin-left:4px;">専用地点</span>' : ''}
+						<div style="font-size:10.5px; color:var(--ym-muted);">追加: ${escapeHtml(c.added_by || 'メンバー')}</div>
+					</div>
+					<div style="display:flex; gap:4px; flex-shrink:0;">
+						<button type="button" class="ym-mini-btn is-accent" data-promote-cand="${idx}">タイムラインへ</button>
+						<button type="button" class="ym-mini-btn" data-remove-cand="${idx}">外す</button>
+					</div>
+				</div>`
+			)
+			.join('');
+
+		box.querySelectorAll('[data-promote-cand]').forEach((btn) => {
+			btn.addEventListener('click', () => {
+				const i = Number(btn.dataset.promoteCand);
+				const picked = state.draftPlan.candidates[i];
+				if (!picked) return;
+				const spot = getSpotById(picked.spot_id, state.draftPlan);
+				state.draftPlan.items.push({
+					item_type: 'spot',
+					spot_id: Number(picked.spot_id),
+					day_number: 1,
+					target_date: state.draftPlan.start_date || '',
+					time_slot: spot?.time_slot || 'anytime',
+					custom_time: '',
+					custom_title: picked.place_name,
+					memo: '',
+				});
+				state.draftPlan.candidates.splice(i, 1);
+				saveLocalJson('ym_draft_plan_v1', state.draftPlan);
+				savePlanExtras(state.draftPlan);
+				renderShioriCandidates();
+				renderShioriTimeline();
+				renderShioriBar();
+			});
+		});
+
+		box.querySelectorAll('[data-remove-cand]').forEach((btn) => {
+			btn.addEventListener('click', () => {
+				state.draftPlan.candidates.splice(Number(btn.dataset.removeCand), 1);
+				saveLocalJson('ym_draft_plan_v1', state.draftPlan);
+				savePlanExtras(state.draftPlan);
+				renderShioriCandidates();
+				renderShioriBar();
+			});
 		});
 	}
 
@@ -1521,12 +1911,12 @@
 		}
 
 		if (items.length === 0) {
-			html += `<div style="font-size:12px; color:var(--ym-muted); padding:12px 0;">まだ予定が入っていません。上の時間枠ボタンや一覧から「＋ しおりへ追加」を押してください。</div>`;
+			html += `<div style="font-size:12px; color:var(--ym-muted); padding:12px 0;">まだ予定が入っていません。一覧から「＋ しおりへ追加」または候補ストックから採用してください。</div>`;
 		} else {
 			let prevSpot = null;
 			items.forEach((it, idx) => {
 				const isSpot = it.item_type === 'spot';
-				const spot = isSpot ? getSpotById(it.spot_id) : null;
+				const spot = isSpot ? getSpotById(it.spot_id, state.draftPlan) : null;
 
 				if (isSpot && spot && prevSpot) {
 					const dist = calcDistanceMeters(prevSpot.lat, prevSpot.lng, spot.lat, spot.lng);
@@ -1549,7 +1939,7 @@
 				}
 
 				let crowdHtml = '';
-				if (isSpot && spot && spot.crowd_stats && Array.isArray(spot.crowd_stats.slots)) {
+				if (isSpot && spot && !spot.is_private && spot.crowd_stats && Array.isArray(spot.crowd_stats.slots)) {
 					const matched = spot.crowd_stats.slots.find(
 						(sl) => sl.date === state.draftPlan.start_date && sl.time_slot === it.time_slot
 					);
@@ -1561,7 +1951,8 @@
 					<div class="ym-tl-item">
 						<div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
 							<strong style="font-size:13px; color:var(--ym-ink);">
-								${idx + 1}. ${escapeHtml(isSpot ? (spot ? spot.place_name : '削除済みスポット') : it.custom_title)}
+								${idx + 1}. ${escapeHtml(isSpot ? (spot ? spot.place_name : it.custom_title || '削除済みスポット') : it.custom_title)}
+								${spot?.is_private ? '<span class="ym-badge ym-badge-private" style="margin-left:4px;">専用地点</span>' : ''}
 							</strong>
 							<div class="ym-no-print" style="display:flex; gap:4px;">
 								<button type="button" class="ym-mini-btn" data-move-up="${idx}">↑</button>
@@ -1639,10 +2030,15 @@
 		const password = (document.getElementById('ym-reg-pass')?.value || '').trim();
 		const isPublic = document.getElementById('ym-reg-public')?.checked ? 1 : 0;
 
-		const items = (state.draftPlan.items || []).map((it) => ({
-			...it,
-			target_date: startDate,
-		}));
+		// サーバーDBに保存する際、プライベート地点は custom_title にも名称を保持しておく
+		const items = (state.draftPlan.items || []).map((it) => {
+			const sp = it.item_type === 'spot' ? getSpotById(it.spot_id, state.draftPlan) : null;
+			return {
+				...it,
+				target_date: startDate,
+				custom_title: it.custom_title || (sp ? sp.place_name : ''),
+			};
+		});
 
 		try {
 			const res = await apiRequest('shiori', {
@@ -1663,13 +2059,17 @@
 
 			if (res.payload) applyPayload(res.payload);
 			if (res.plan) {
+				const prevExtras = {
+					candidates: state.draftPlan.candidates || [],
+					private_spots: state.draftPlan.private_spots || [],
+				};
 				state.draftPlan = {
 					...res.plan,
-					collab_token: state.draftPlan.collab_token || generateInstantToken(),
-					collab_pin: state.draftPlan.collab_pin || '',
+					...prevExtras,
 				};
 				state.isEditingShiori = true;
 				saveLocalJson('ym_draft_plan_v1', state.draftPlan);
+				savePlanExtras(state.draftPlan);
 			}
 			if (!isGuest && username && password) {
 				state.auth = { username, password };
@@ -1695,7 +2095,7 @@
 		const title = encodeURIComponent(state.draftPlan.title || 'ずとまよ遠征しおり');
 		const dateRaw = (state.draftPlan.start_date || ymConfig.serverToday || '2027-01-15').replace(/-/g, '');
 		const lines = (state.draftPlan.items || []).map((it, idx) => {
-			const name = it.item_type === 'spot' ? getSpotById(it.spot_id)?.place_name || '店舗' : it.custom_title;
+			const name = it.item_type === 'spot' ? getSpotById(it.spot_id, state.draftPlan)?.place_name || it.custom_title || '店舗' : it.custom_title;
 			return `${idx + 1}. ${it.custom_time ? it.custom_time + ' ' : ''}${name}`;
 		});
 		const details = encodeURIComponent(lines.join('\n') + `\n\nしおりURL: ${ymConfig.pageUrl}?shiori=${state.draftPlan.share_code || ''}`);
@@ -2116,6 +2516,7 @@
 			<div style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap;">
 				<a href="${gmapsUrl}" target="_blank" rel="noopener" class="ym-mini-btn is-accent">Googleマップで開く ↗</a>
 				<button type="button" id="ym-detail-add-shiori" class="ym-mini-btn">＋ しおりへ追加</button>
+				<button type="button" id="ym-detail-add-cand" class="ym-mini-btn">候補へキープ</button>
 				<button type="button" id="ym-detail-crowd-btn" class="ym-mini-btn">今日混雑・休業かも (${spot.crowd_today_count})</button>
 			</div>
 
@@ -2153,7 +2554,10 @@
 
 		document.getElementById('ym-detail-add-shiori').addEventListener('click', () => {
 			addSpotToDraftPlan(spot.id);
-			alert('しおりに追加しました！画面下の「しおりを開く」から順番や時間を調整できます。');
+		});
+
+		document.getElementById('ym-detail-add-cand').addEventListener('click', () => {
+			addSpotToCandidateStock(spot.id);
 		});
 
 		document.getElementById('ym-detail-crowd-btn').addEventListener('click', async (e) => {
@@ -2259,7 +2663,7 @@
 					.map(
 						(pl) => `
 						<div class="ym-tl-item" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-							<div style="flex:1; cursor:pointer;" data-preview-my-plan="${escapeHtml(pl.share_code)}" title="タップすると地図で閲覧できます">
+							<div style="flex:1; cursor:pointer;" data-preview-my-plan="${escapeHtml(pl.share_code)}" title="タップすると閲覧モードで開きます">
 								<strong style="font-size:13px; text-decoration:underline;">${escapeHtml(pl.title)}</strong>
 								<div style="font-size:11px; color:var(--ym-muted);">${escapeHtml(pl.start_date || '日付未設定')} / ${pl.item_count}件（タップで閲覧）</div>
 							</div>
@@ -2292,7 +2696,7 @@
 				`;
 
 				area.querySelectorAll('[data-preview-my-plan]').forEach((el) => {
-					el.addEventListener('click', () => previewPlanByCode(el.dataset.previewMyPlan));
+					el.addEventListener('click', () => previewPlanByCode(el.dataset.previewMyPlan, true));
 				});
 
 				area.querySelectorAll('[data-edit-my-plan]').forEach((btn) => {
@@ -2314,22 +2718,47 @@
 		}
 	}
 
-	function openHelpModal() {
+	/**
+	 * 使い方モーダル（初回訪問時の自動ポップアップ時は「次回以降表示しない」ボタン付き）
+	 */
+	function openHelpModal(isFirstVisitPopup = false) {
 		const body = `
 			<div class="ym-card">
 				<h4 style="margin:0 0 6px; font-size:14px;">1. ライブ前（質問＆おすすめ地点登録・しおり作成）</h4>
-				<p class="ym-card-body">右下の「＋ お助け募集」で地元民におすすめを聞いたり、「＋ おすすめ地点登録」から推し店を共有できます（右下ボタンは長押しすると画面内の好きな位置へ移動できます）。気になる店舗の「＋ しおりへ追加」から自分だけの遠征タイムラインも作成できます。</p>
+				<p class="ym-card-body">右下の「＋ お助け募集」で地元民におすすめを聞いたり、「＋ おすすめ地点登録」から推し店を共有できます（右下ボタンは長押しで好きな位置へ移動可能）。気になる店舗は「候補へキープ」や「＋ しおりへ追加」から自分だけの遠征タイムラインに組めます。</p>
 			</div>
 			<div class="ym-card">
 				<h4 style="margin:0 0 6px; font-size:14px;">2. ライブ当日（現在地ナビ＆営業時間アラート）</h4>
 				<p class="ym-card-body">行ったお店が満席・臨時休業のときは「現在地」や「今営業中のみ」から代替店をすぐ探せます。しおり内では曜日別の営業時間・終了1時間前アラートが自動表示されます。</p>
 			</div>
 			<div class="ym-card">
-				<h4 style="margin:0 0 6px; font-size:14px;">3. 地元勢・留守番組の参加（助っ人回答＆記念称号）</h4>
-				<p class="ym-card-body">現地に行けない方も、知っているお店を回答して遠征民を助けることができます。ログイン（ユーザー名＋合言葉）を登録すると、マイしおり管理や試験運用限定の古参称号・全22会場のご当地バッジが集まります。</p>
+				<h4 style="margin:0 0 6px; font-size:14px;">3. 閲覧専用共有＆専用地点登録（同行者との計画立て）</h4>
+				<p class="ym-card-body">しおりは閲覧専用URLで安全にシェアでき、最新の変更はリロードなしで自動同期されます。また「専用地点登録」からホテルやコインロッカーなど自分たちだけの地点も追加できます。</p>
+			</div>
+			<div style="display:flex; gap:8px; margin-top:12px;">
+				<button type="button" id="ym-help-dont-show" class="ym-btn-primary" style="flex:1;">次回以降表示しない（はじめる）</button>
+				${
+					isFirstVisitPopup
+						? `<button type="button" id="ym-help-close-once" class="ym-btn-secondary">今回は閉じる</button>`
+						: ''
+				}
 			</div>
 		`;
-		openModal('アピクラ 寄り道お助け隊 使い方', body);
+		openModal(isFirstVisitPopup ? 'ようこそ！アピクラ 寄り道お助け隊へ' : 'アピクラ 寄り道お助け隊 使い方', body);
+
+		document.getElementById('ym-help-dont-show').addEventListener('click', () => {
+			try {
+				localStorage.setItem('ym_hide_welcome_v1', '1');
+			} catch (e) {
+				// ignore
+			}
+			closeModal();
+		});
+
+		const closeOnceBtn = document.getElementById('ym-help-close-once');
+		if (closeOnceBtn) {
+			closeOnceBtn.addEventListener('click', closeModal);
+		}
 	}
 
 	async function submitAbuseReport(targetType, targetId) {
