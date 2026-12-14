@@ -79,6 +79,7 @@
 		selectedTimeSlot: 'all',
 		activeTab: 'questions',
 		onlyOpenNow: false,
+		highlightQuestionId: 0,
 		previewPlan: null,
 		previewSnapshotHash: '',
 		pollTimerId: null,
@@ -141,6 +142,67 @@
 		toast._hideTimer = setTimeout(() => {
 			toast.classList.remove('is-visible');
 		}, 2600);
+	}
+
+	/**
+	 * お助け募集用のX（旧Twitter）共有文面＆Intent URLを生成
+	 */
+	function buildQuestionXSharePayload(q) {
+		const venue = getVenueById(q.venue_id);
+		const venueName = venue ? venue.name : 'ライブ会場';
+		const venueTag = venueName.replace(/[\s・（）()]/g, '');
+		const timeLabel = TIME_SLOTS[q.time_slot]?.shortLabel || '';
+		const catLabel = CATEGORIES[q.category]?.shortLabel || '';
+		const shareUrl = `${ymConfig.pageUrl}${ymConfig.pageUrl.includes('?') ? '&' : '?'}q=${q.id}`;
+
+		const textLines = [
+			`【${venueName} 寄り道お助け募集】`,
+			`「${q.title}」`,
+			q.body ? `${q.body}` : '',
+			`条件：${timeLabel} / ${catLabel} / ${PARTY_SIZES[q.party_size] || ''}`,
+			`地元民・詳しい方、こちらからお店を教えてください🙏`,
+			`#ずとまよ #寄り道お助け隊 #${venueTag}`,
+		].filter(Boolean);
+
+		const text = textLines.join('\n');
+		const intentUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(shareUrl)}`;
+		return { text, shareUrl, intentUrl };
+	}
+
+	/**
+	 * お助け募集投稿完了直後のX共有促進ポップアップ
+	 */
+	function openQuestionPostedShareModal(questionObj) {
+		const { text, shareUrl, intentUrl } = buildQuestionXSharePayload(questionObj);
+		const body = `
+			<div class="ym-suggest-box">
+				お助け募集を投稿しました！<br>
+				X（旧Twitter）で募集内容をシェアすると、<strong>会場周辺の地元民や詳しいファンの目に留まりやすく、回答率がぐんと上がります！</strong>
+			</div>
+
+			<div class="ym-field">
+				<label class="ym-label">X投稿プレビュー（そのまま投稿画面へ引き継がれます）</label>
+				<div style="background:var(--ym-surface-alt); border:1px solid var(--ym-border-strong); border-radius:6px; padding:10px; font-size:12px; line-height:1.5; white-space:pre-wrap; color:var(--ym-text);">${escapeHtml(
+					text + '\n' + shareUrl
+				)}</div>
+			</div>
+
+			<div style="display:flex; flex-direction:column; gap:8px; margin-top:12px;">
+				<a href="${intentUrl}" target="_blank" rel="noopener" id="ym-posted-x-btn" class="ym-btn-x">
+					𝕏（旧Twitter）で地元民に助っ人を呼びかける ↗
+				</a>
+				<button type="button" id="ym-posted-copy-btn" class="ym-btn-secondary">募集文面とURLをコピーする</button>
+				<button type="button" id="ym-posted-close-btn" class="ym-mini-btn" style="text-align:center;">共有せずに一覧へ戻る</button>
+			</div>
+		`;
+
+		openModal('投稿完了！Xで地元民に共有しよう', body);
+
+		document.getElementById('ym-posted-copy-btn').addEventListener('click', () => {
+			navigator.clipboard?.writeText(`${text}\n${shareUrl}`);
+			showSyncToast('X共有用の文章とURLをコピーしました');
+		});
+		document.getElementById('ym-posted-close-btn').addEventListener('click', closeModal);
 	}
 
 	function formatVenueDateLabel(eventDates) {
@@ -295,9 +357,6 @@
 		state.blogs = payload.blogs || [];
 	}
 
-	/**
-	 * しおり固有の候補ストック＆プライベート地点をローカル＋サーバーデータと統合する
-	 */
 	function hydratePlanExtras(plan) {
 		if (!plan) return plan;
 		const code = plan.share_code || 'local';
@@ -331,9 +390,6 @@
 		});
 	}
 
-	/**
-	 * リロードなし差分部分更新ループ（閲覧モード中のみバックグラウンドで差分チェック）
-	 */
 	function startDifferentialSyncLoop() {
 		if (state.pollTimerId) {
 			clearInterval(state.pollTimerId);
@@ -353,13 +409,12 @@
 					state.previewPlan = latest;
 					state.previewSnapshotHash = newHash;
 
-					// ページ全体はリロードせず、変更のある地図ピンと閲覧モーダル内の該当DOMだけをピンポイント更新
 					updateMapPins();
 					patchPreviewViewerDomIfOpen();
 					showSyncToast('✨ しおりが最新状態に自動更新されました');
 				}
 			} catch (e) {
-				// ネットワーク一時断などは静かにスキップ
+				// skip silently
 			}
 		}, 6000);
 	}
@@ -375,6 +430,7 @@
 
 			const urlParams = new URLSearchParams(window.location.search);
 			const shioriCode = urlParams.get('shiori');
+			const targetQid = Number(urlParams.get('q') || 0);
 
 			if (shioriCode) {
 				try {
@@ -391,6 +447,16 @@
 				} catch (e) {
 					// ignore missing code
 				}
+			} else if (targetQid > 0) {
+				// Xから特定の「お助け募集」リンク経由でアクセスされた場合
+				const foundQ = state.questions.find((q) => Number(q.id) === targetQid);
+				if (foundQ) {
+					state.activeTab = 'questions';
+					state.selectedVenueId = Number(foundQ.venue_id) || 0;
+					state.selectedCategory = 'all';
+					state.selectedTimeSlot = 'all';
+					state.highlightQuestionId = targetQid;
+				}
 			}
 
 			renderShell();
@@ -400,8 +466,14 @@
 
 			if (state.previewPlan) {
 				openShioriViewerModal(state.previewPlan);
+			} else if (targetQid > 0) {
+				const targetCard = document.getElementById(`ym-q-card-${targetQid}`);
+				if (targetCard) {
+					setTimeout(() => {
+						targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+					}, 250);
+				}
 			} else if (!localStorage.getItem('ym_hide_welcome_v1')) {
-				// 初回訪問者向け：使い方ポップアップを自動表示
 				setTimeout(() => {
 					openHelpModal(true);
 				}, 350);
@@ -677,7 +749,7 @@
 			canvas.innerHTML = `
 				<div class="ym-map-placeholder">
 					<strong>地図プレビュー待機中（APIキー未設定）</strong>
-					Google Maps APIキー未設定の状態でも、お助け募集・店舗登録・しおり作成・候補ストック・差分同期のすべてをお試しいただけます。
+					Google Maps APIキー未設定の状態でも、お助け募集・X共有・店舗登録・しおり作成のすべてをお試しいただけます。
 				</div>
 			`;
 			return;
@@ -850,6 +922,10 @@
 		updateMapPins();
 		renderShioriBar();
 
+		document.querySelectorAll('.ym-tab').forEach((b) => {
+			b.classList.toggle('is-active', b.dataset.tab === state.activeTab);
+		});
+
 		if (state.activeTab === 'questions') {
 			renderQuestionsTab();
 		} else if (state.activeTab === 'spots') {
@@ -869,6 +945,10 @@
 				return true;
 			})
 			.sort((a, b) => {
+				if (state.highlightQuestionId > 0) {
+					if (Number(a.id) === state.highlightQuestionId) return -1;
+					if (Number(b.id) === state.highlightQuestionId) return 1;
+				}
 				if (Number(a.is_closed) !== Number(b.is_closed)) {
 					return Number(a.is_closed) - Number(b.is_closed);
 				}
@@ -917,6 +997,8 @@
 				const answers = getAnswersForQuestion(q.id);
 				const ansCount = answers.length;
 				const isClosed = Number(q.is_closed) === 1;
+				const isHighlighted = Number(q.id) === Number(state.highlightQuestionId);
+				const xPayload = buildQuestionXSharePayload(q);
 
 				let cardClass = 'q-zero';
 				let statusBadge = `<span class="ym-badge ym-badge-zero">回答募集中（0件）</span>`;
@@ -975,8 +1057,9 @@
 				}
 
 				html += `
-					<article class="ym-card ${cardClass}">
+					<article id="ym-q-card-${q.id}" class="ym-card ${cardClass} ${isHighlighted ? 'is-highlighted' : ''}">
 						<div class="ym-badges">
+							${isHighlighted ? '<span class="ym-badge ym-badge-ok">Xリンクから表示中</span>' : ''}
 							${Number(q.is_urgent) === 1 ? '<span class="ym-badge ym-badge-urgent">🚨 当日急募</span>' : ''}
 							${statusBadge}
 							${venue ? `<span class="ym-badge">${escapeHtml(venue.name)}</span>` : ''}
@@ -999,6 +1082,7 @@
 									? `<button type="button" class="ym-mini-btn is-accent" data-answer-qid="${q.id}">＋ 助っ人としてお店を教える</button>`
 									: ''
 							}
+							<a href="${xPayload.intentUrl}" target="_blank" rel="noopener" class="ym-mini-btn is-x">𝕏 で共有</a>
 							${
 								canClose
 									? `<button type="button" class="ym-mini-btn" data-toggle-close="${q.id}" data-closed="${isClosed ? 1 : 0}">
@@ -1202,7 +1286,6 @@
 			state.previewPlan = hydrated;
 			state.previewSnapshotHash = computePlanHash(hydrated);
 			state.activeTab = 'plans';
-			document.querySelectorAll('.ym-tab').forEach((b) => b.classList.toggle('is-active', b.dataset.tab === 'plans'));
 			refreshAllViews();
 			if (openModalAfter) {
 				openShioriViewerModal(hydrated);
@@ -1289,7 +1372,6 @@
 		const spot = getSpotById(spotId);
 		if (!spot) return;
 
-		// 閲覧中のしおりがある場合はそちらの候補一覧にも提案追加可能にする
 		if (state.previewPlan) {
 			const cList = state.previewPlan.candidates || [];
 			if (!cList.some((c) => Number(c.spot_id) === Number(spot.id))) {
@@ -1336,9 +1418,6 @@
 		showSyncToast(`「${spot.place_name}」を候補一覧へキープしました`);
 	}
 
-	/**
-	 * 自分たち専用のプライベート地点登録（全体マップには非公開・しおり専用）
-	 */
 	function openPrivateSpotModal(targetPlan, onSavedCallback) {
 		const body = `
 			<div class="ym-suggest-box">
@@ -1435,9 +1514,6 @@
 		document.getElementById('ym-priv-save-tl').addEventListener('click', () => handleSave(true));
 	}
 
-	/**
-	 * 閲覧専用しおりビューワー（変更部分のみ差分パッチ更新対応）
-	 */
 	function openShioriViewerModal(plan) {
 		const isOwner = state.auth && state.auth.username === plan.owner_username;
 
@@ -1494,9 +1570,6 @@
 		});
 	}
 
-	/**
-	 * 閲覧モーダルが開いている場合、スクロール位置を保ったまま「候補一覧」と「タイムライン」のDOMだけを部分更新
-	 */
 	function patchPreviewViewerDomIfOpen() {
 		const candEl = document.getElementById('ym-viewer-candidates-body');
 		const tlEl = document.getElementById('ym-viewer-timeline-body');
@@ -1762,9 +1835,6 @@
 				}
 				state.activeTab = 'spots';
 				syncChipActiveState();
-				document.querySelectorAll('.ym-tab').forEach((b) => {
-					b.classList.toggle('is-active', b.dataset.tab === 'spots');
-				});
 				closeModal();
 				refreshAllViews();
 			});
@@ -2030,7 +2100,6 @@
 		const password = (document.getElementById('ym-reg-pass')?.value || '').trim();
 		const isPublic = document.getElementById('ym-reg-public')?.checked ? 1 : 0;
 
-		// サーバーDBに保存する際、プライベート地点は custom_title にも名称を保持しておく
 		const items = (state.draftPlan.items || []).map((it) => {
 			const sp = it.item_type === 'spot' ? getSpotById(it.spot_id, state.draftPlan) : null;
 			return {
@@ -2216,30 +2285,40 @@
 		document.getElementById('ym-q-venue').addEventListener('change', checkSimilar);
 
 		document.getElementById('ym-q-submit').addEventListener('click', async () => {
+			const postData = {
+				venue_id: Number(document.getElementById('ym-q-venue').value),
+				category: selCat,
+				time_slot: selTime,
+				party_size: selParty,
+				transport: selTransport,
+				is_urgent: document.getElementById('ym-q-urgent').checked ? 1 : 0,
+				title: document.getElementById('ym-q-title').value,
+				body: document.getElementById('ym-q-body').value,
+				nickname: document.getElementById('ym-q-nick').value,
+				auth_username: state.auth?.username || '',
+				auth_password: state.auth?.password || '',
+			};
+
 			try {
 				const res = await apiRequest('questions', {
 					method: 'POST',
-					body: JSON.stringify({
-						venue_id: Number(document.getElementById('ym-q-venue').value),
-						category: selCat,
-						time_slot: selTime,
-						party_size: selParty,
-						transport: selTransport,
-						is_urgent: document.getElementById('ym-q-urgent').checked ? 1 : 0,
-						title: document.getElementById('ym-q-title').value,
-						body: document.getElementById('ym-q-body').value,
-						nickname: document.getElementById('ym-q-nick').value,
-						auth_username: state.auth?.username || '',
-						auth_password: state.auth?.password || '',
-					}),
+					body: JSON.stringify(postData),
 				});
 				if (res.question_id) {
 					state.localQuestionIds.push(Number(res.question_id));
 					saveLocalJson('ym_my_qids_v1', state.localQuestionIds);
+					state.highlightQuestionId = Number(res.question_id);
 				}
 				applyPayload(res.payload);
-				closeModal();
+				state.activeTab = 'questions';
 				refreshAllViews();
+
+				const createdQ =
+					state.questions.find((q) => Number(q.id) === Number(res.question_id)) || {
+						id: res.question_id || 0,
+						...postData,
+					};
+				openQuestionPostedShareModal(createdQ);
 			} catch (e) {
 				alert(e.message);
 			}
@@ -2718,14 +2797,11 @@
 		}
 	}
 
-	/**
-	 * 使い方モーダル（初回訪問時の自動ポップアップ時は「次回以降表示しない」ボタン付き）
-	 */
 	function openHelpModal(isFirstVisitPopup = false) {
 		const body = `
 			<div class="ym-card">
-				<h4 style="margin:0 0 6px; font-size:14px;">1. ライブ前（質問＆おすすめ地点登録・しおり作成）</h4>
-				<p class="ym-card-body">右下の「＋ お助け募集」で地元民におすすめを聞いたり、「＋ おすすめ地点登録」から推し店を共有できます（右下ボタンは長押しで好きな位置へ移動可能）。気になる店舗は「候補へキープ」や「＋ しおりへ追加」から自分だけの遠征タイムラインに組めます。</p>
+				<h4 style="margin:0 0 6px; font-size:14px;">1. ライブ前（質問＆X共有・しおり作成）</h4>
+				<p class="ym-card-body">右下の「＋ お助け募集」で地元民におすすめを聞き、投稿後にそのままX（旧Twitter）へ共有すると地元のファンから回答が集まりやすくなります。「＋ おすすめ地点登録」から推し店の共有や、気になるお店の「候補へキープ」「＋ しおりへ追加」も可能です。</p>
 			</div>
 			<div class="ym-card">
 				<h4 style="margin:0 0 6px; font-size:14px;">2. ライブ当日（現在地ナビ＆営業時間アラート）</h4>

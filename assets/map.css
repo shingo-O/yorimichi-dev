@@ -326,6 +326,22 @@ body.ym-fullscreen-body {
 	cursor: pointer;
 }
 
+.ym-btn-x {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	background: #0f1419;
+	color: #ffffff;
+	border: 1px solid #0f1419;
+	border-radius: 8px;
+	padding: 10px 14px;
+	font-size: 13px;
+	font-weight: 800;
+	cursor: pointer;
+	text-decoration: none;
+}
+
 .ym-chip-toggle {
 	display: inline-flex;
 	align-items: center;
@@ -353,6 +369,12 @@ body.ym-fullscreen-body {
 	border-radius: 8px;
 	padding: 13px;
 	margin-bottom: 10px;
+}
+
+.ym-card.is-highlighted {
+	border: 2px solid var(--ym-ink);
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+	background: #fdfdfd;
 }
 
 .ym-card.q-zero {
@@ -518,6 +540,12 @@ body.ym-fullscreen-body {
 	background: #f1f5f9;
 	border-color: var(--ym-ink);
 	color: var(--ym-ink);
+}
+
+.ym-mini-btn.is-x {
+	background: #0f1419;
+	border-color: #0f1419;
+	color: #ffffff;
 }
 
 .ym-report-link {
