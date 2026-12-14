@@ -7,6 +7,7 @@
 	--ym-text: #222222;
 	--ym-muted: #64748b;
 	--ym-ink: #1a1a1a;
+	--ym-help-blue: #2563eb;
 }
 
 * {
@@ -26,14 +27,14 @@ body.ym-fullscreen-body {
 	max-width: 960px;
 	margin: 0 auto;
 	min-height: 100dvh;
-	padding-bottom: 110px;
+	padding-bottom: 115px;
 	background: var(--ym-bg);
 	border-left: 1px solid var(--ym-border);
 	border-right: 1px solid var(--ym-border);
 }
 
 .ym-container.has-shiori-bar {
-	padding-bottom: 165px;
+	padding-bottom: 170px;
 }
 
 /* タイトルバー */
@@ -81,15 +82,21 @@ body.ym-fullscreen-body {
 	color: var(--ym-ink);
 	font-size: 12px;
 	font-weight: 700;
-	padding: 8px 10px;
+	padding: 8px 11px;
 	border-radius: 8px;
 	cursor: pointer;
 	white-space: nowrap;
 }
 
-.ym-btn-help {
+.ym-btn-login {
 	background: var(--ym-ink);
 	border-color: var(--ym-ink);
+	color: #ffffff;
+}
+
+.ym-btn-help {
+	background: var(--ym-help-blue);
+	border-color: var(--ym-help-blue);
 	color: #ffffff;
 }
 
@@ -215,7 +222,7 @@ body.ym-fullscreen-body {
 	color: var(--ym-ink);
 	border: 1px solid var(--ym-border-strong);
 	border-radius: 999px;
-	padding: 6px 12px;
+	padding: 6px 13px;
 	font-size: 12px;
 	font-weight: 700;
 	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
