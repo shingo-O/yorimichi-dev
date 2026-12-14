@@ -258,10 +258,7 @@ class YM_API {
 		foreach ( $venue_posts as $vp ) {
 			$raw_dates   = get_post_meta( $vp->ID, '_ym_event_dates', true );
 			$event_dates = array_values( array_filter( array_map( 'trim', explode( ',', (string) $raw_dates ) ) ) );
-			$open_time   = get_post_meta( $vp->ID, '_ym_open_time', true ) ?: '17:00';
-			$start_time  = get_post_meta( $vp->ID, '_ym_start_time', true ) ?: '18:00';
-
-			$venues[] = array(
+			$venues[]    = array(
 				'id'          => (int) $vp->ID,
 				'name'        => $vp->post_title,
 				'tour'        => get_post_meta( $vp->ID, '_ym_tour', true ) ?: 'アピクラ電機 2027',
@@ -270,8 +267,8 @@ class YM_API {
 				'event_dates' => $event_dates,
 				'lat'         => (float) get_post_meta( $vp->ID, '_ym_lat', true ),
 				'lng'         => (float) get_post_meta( $vp->ID, '_ym_lng', true ),
-				'open_time'   => $open_time,
-				'start_time'  => $start_time,
+				'open_time'   => '17:00',
+				'start_time'  => '18:00',
 				'end_time'    => '20:30',
 				'badge_title' => $vp->post_title . ' 遠征マスター',
 			);
@@ -481,6 +478,10 @@ class YM_API {
 		);
 	}
 
+	/**
+	 * 「解決済みにする」「再開する」の権限ロック
+	 * 管理者（manage_options / is_official）またはログイン中の作成者本人のみ許可
+	 */
 	public static function toggle_close_question( WP_REST_Request $request ) {
 		global $wpdb;
 		$qid    = absint( $request['id'] );
@@ -493,18 +494,23 @@ class YM_API {
 			return new WP_Error( 'not_found', '質問が見つかりません。', array( 'status' => 404 ) );
 		}
 
-		$allowed   = ! empty( $params['is_creator_local'] ) || current_user_can( 'manage_options' );
+		$allowed   = current_user_can( 'manage_options' );
 		$auth_user = sanitize_text_field( $params['auth_username'] ?? '' );
 		$auth_pass = (string) ( $params['auth_password'] ?? '' );
+
 		if ( ! $allowed && '' !== $auth_user && '' !== $auth_pass ) {
 			$u = self::verify_user( $auth_user, $auth_pass );
-			if ( $u && $u['username'] === $q['nickname'] ) {
-				$allowed = true;
+			if ( $u ) {
+				if ( ! empty( $u['is_official'] ) ) {
+					$allowed = true;
+				} elseif ( '名無しの遠征民' !== $q['nickname'] && $u['username'] === $q['nickname'] ) {
+					$allowed = true;
+				}
 			}
 		}
 
 		if ( ! $allowed ) {
-			return new WP_Error( 'forbidden', '締め切り操作の権限がありません。', array( 'status' => 403 ) );
+			return new WP_Error( 'forbidden', 'ステータスの変更は作成者本人（ログイン中）または管理者のみ可能です。', array( 'status' => 403 ) );
 		}
 
 		$wpdb->update( $t_q, array( 'is_closed' => $reopen ), array( 'id' => $qid ) );
@@ -1055,10 +1061,10 @@ class YM_API {
 		global $wpdb;
 		$t_users = $wpdb->prefix . 'ym_users';
 		$user    = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$t_users} WHERE username = %s", $username ), ARRAY_A );
-		if ( ! $user ) {
+		if ( ! $user || ! wp_check_password( $password, $user['pass_hash'] ) ) {
 			return null;
 		}
-		return wp_check_password( $password, $user['pass_hash'] ) ? $user : null;
+		return $user;
 	}
 
 	private static function register_or_login_user( string $username, string $password ) {

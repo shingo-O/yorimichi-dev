@@ -1,87 +1,29 @@
-:root {
-	--ym-bg: #ffffff;
-	--ym-surface: #ffffff;
-	--ym-surface-alt: #f7f8fa;
-	--ym-border: #e2e8f0;
-	--ym-border-strong: #cbd5e1;
-	--ym-text: #222222;
-	--ym-muted: #64748b;
-	--ym-ink: #1a1a1a;
-	--ym-help-blue: #2563eb;
+/* Cocoonモノクロスキン調 ベース＆レイアウト */
+.ym-app-shell {
+	background: #f7f8fa;
+	color: #1a1a1a;
+	font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+	min-height: 100dvh;
+	display: flex;
+	flex-direction: column;
 }
 
-*,
-*::before,
-*::after {
-	box-sizing: border-box;
+.ym-scroll-body {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	min-height: 100dvh;
 }
 
-html,
-body.ym-fullscreen-body {
-	margin: 0 !important;
-	padding: 0 !important;
-	height: 100% !important;
-	overflow: hidden !important;
-	background: var(--ym-surface-alt);
-	color: var(--ym-text);
-	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
-	-webkit-font-smoothing: antialiased;
-	overscroll-behavior: none;
-}
-
-/* 単一スクロールコンテナ：タイトルは上へ流れて消え、フッターは最下部までスクロールした時だけ現れる */
-.ym-container {
-	max-width: 960px;
-	margin: 0 auto;
-	height: 100dvh;
-	max-height: 100dvh;
-	overflow-y: auto;
-	overflow-x: hidden;
-	-webkit-overflow-scrolling: touch;
-	overscroll-behavior-y: contain;
-	padding-bottom: 115px;
-	background: var(--ym-bg);
-	border-left: 1px solid var(--ym-border);
-	border-right: 1px solid var(--ym-border);
-}
-
-.ym-container.has-shiori-bar {
-	padding-bottom: 170px;
-}
-
-/* 差分自動更新通知トースト */
-.ym-sync-toast {
-	position: fixed;
-	top: 14px;
-	left: 50%;
-	transform: translateX(-50%) translateY(-20px);
-	z-index: 120;
-	background: var(--ym-ink);
-	color: #ffffff;
-	font-size: 12px;
-	font-weight: 700;
-	padding: 8px 16px;
-	border-radius: 999px;
-	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
-	opacity: 0;
-	pointer-events: none;
-	transition: opacity 0.25s ease, transform 0.25s ease;
-}
-
-.ym-sync-toast.is-visible {
-	opacity: 1;
-	transform: translateX(-50%) translateY(0);
-}
-
-/* タイトルバー（下にスクロールすると自然に上へ流れて隠れる） */
+/* ヘッダー（スクロールで自然に上へ流れる） */
 .ym-brand-header {
+	background: #ffffff;
+	border-bottom: 1px solid #e2e8f0;
+	padding: 10px 14px;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
-	padding: 10px 12px 8px;
-	background: var(--ym-bg);
-	border-bottom: 1px solid var(--ym-border);
 }
 
 .ym-brand-title-group {
@@ -90,19 +32,17 @@ body.ym-fullscreen-body {
 
 .ym-title {
 	margin: 0;
-	font-size: 15px;
+	font-size: 16px;
 	font-weight: 800;
-	letter-spacing: 0.02em;
-	color: var(--ym-ink);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
+	color: #1a1a1a;
+	letter-spacing: -0.01em;
+	line-height: 1.25;
 }
 
 .ym-unofficial-sub {
 	margin: 2px 0 0;
 	font-size: 10.5px;
-	color: var(--ym-muted);
+	color: #64748b;
 }
 
 .ym-header-actions {
@@ -112,80 +52,74 @@ body.ym-fullscreen-body {
 	flex-shrink: 0;
 }
 
-.ym-btn-sm {
-	border: 1px solid var(--ym-border-strong);
-	background: var(--ym-surface-alt);
-	color: var(--ym-ink);
-	font-size: 12px;
+.ym-auth-header-btn {
+	background: #ffffff;
+	color: #1a1a1a;
+	border: 1px solid #cbd5e1;
+	border-radius: 6px;
+	padding: 6px 10px;
+	font-size: 11.5px;
 	font-weight: 700;
-	padding: 8px 11px;
-	border-radius: 8px;
 	cursor: pointer;
 	white-space: nowrap;
 }
 
-.ym-btn-login {
-	background: var(--ym-ink);
-	border-color: var(--ym-ink);
-	color: #ffffff;
+.ym-auth-header-btn.logged-in {
+	background: #f1f5f9;
+	border-color: #1a1a1a;
 }
 
-.ym-btn-help {
-	background: var(--ym-help-blue);
-	border-color: var(--ym-help-blue);
+.ym-help-btn {
+	background: #2563eb;
 	color: #ffffff;
+	border: none;
+	border-radius: 6px;
+	padding: 6px 10px;
+	font-size: 11.5px;
+	font-weight: 700;
+	cursor: pointer;
+	white-space: nowrap;
 }
 
-/* 上部固定ドック（タイトルが上へ消えた後、画面最上部にピタッと固定・揺れ防止付き） */
+/* スクロール時に最上部へピタッと固定される「絞り込み ＋ 地図 ＋ 3タブ」 */
 .ym-sticky-dock {
 	position: sticky;
 	top: 0;
 	z-index: 40;
-	background: var(--ym-bg);
-	border-bottom: 1px solid var(--ym-border-strong);
-	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
-	transform: translateZ(0);
-	backface-visibility: hidden;
+	background: #ffffff;
+	box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
 }
 
 .ym-filter-area {
-	padding: 8px 10px 6px;
-	background: var(--ym-bg);
-	border-bottom: 1px solid var(--ym-border);
+	padding: 8px 12px 6px;
+	background: #ffffff;
+	border-bottom: 1px solid #e2e8f0;
 }
 
 .ym-venue-row {
-	width: 100%;
 	margin-bottom: 6px;
 }
 
-.ym-select {
+.ym-select,
+.ym-input,
+.ym-textarea {
 	width: 100%;
-	height: 36px;
-	padding: 0 10px;
-	font-size: 13px;
-	font-weight: 700;
-	color: var(--ym-ink);
-	background: var(--ym-surface-alt);
-	border: 1px solid var(--ym-border-strong);
+	box-sizing: border-box;
+	border: 1px solid #cbd5e1;
 	border-radius: 6px;
+	padding: 7px 10px;
+	font-size: 13px;
+	color: #1a1a1a;
+	background: #ffffff;
 }
 
-.ym-sort-select {
-	height: 32px;
-	padding: 0 8px;
-	font-size: 12px;
+.ym-select {
 	font-weight: 700;
-	color: var(--ym-ink);
-	background: #ffffff;
-	border: 1px solid var(--ym-border-strong);
-	border-radius: 6px;
-	cursor: pointer;
 }
 
 .ym-chip-row-wrap {
 	position: relative;
-	margin-top: 5px;
+	margin-top: 4px;
 }
 
 .ym-chip-scroll-row {
@@ -193,9 +127,9 @@ body.ym-fullscreen-body {
 	align-items: center;
 	gap: 5px;
 	overflow-x: auto;
-	white-space: nowrap;
-	padding-bottom: 2px;
 	scrollbar-width: none;
+	-ms-overflow-style: none;
+	padding-bottom: 2px;
 }
 
 .ym-chip-scroll-row::-webkit-scrollbar {
@@ -205,639 +139,402 @@ body.ym-fullscreen-body {
 .ym-row-tag {
 	font-size: 11px;
 	font-weight: 700;
-	color: var(--ym-muted);
+	color: #64748b;
 	flex-shrink: 0;
 	margin-right: 2px;
 }
 
 .ym-filter-chip {
-	display: inline-flex;
-	align-items: center;
-	gap: 3px;
-	padding: 5px 10px;
-	font-size: 12px;
-	font-weight: 600;
-	border-radius: 999px;
-	border: 1px solid var(--ym-border-strong);
-	background: #ffffff;
-	color: var(--ym-text);
-	cursor: pointer;
 	flex-shrink: 0;
+	border: 1px solid #cbd5e1;
+	background: #ffffff;
+	color: #334155;
+	border-radius: 999px;
+	padding: 4px 10px;
+	font-size: 11.5px;
+	font-weight: 600;
+	cursor: pointer;
 	transition: background 0.15s, color 0.15s;
 }
 
 .ym-filter-chip.active {
-	background: var(--ym-ink);
+	background: #1a1a1a;
 	color: #ffffff;
-	border-color: var(--ym-ink);
-	font-weight: 700;
+	border-color: #1a1a1a;
 }
 
-/* 地図エリア（高さ固定でスクロール伸縮によるガタつきを防止） */
+/* 地図エリア */
 .ym-map-wrap {
 	position: relative;
 	width: 100%;
-	height: 205px;
-	background: var(--ym-surface-alt);
+	height: 230px;
+	background: #e2e8f0;
+	border-bottom: 1px solid #e2e8f0;
 }
 
-@media (min-width: 600px) {
-	.ym-map-wrap {
-		height: 245px;
-	}
-}
-
-#ym-map-canvas {
+#ym-google-map {
 	width: 100%;
 	height: 100%;
 }
 
-.ym-map-placeholder {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	height: 100%;
-	padding: 16px;
-	text-align: center;
-	font-size: 12px;
-	color: var(--ym-muted);
-	line-height: 1.6;
-}
-
-.ym-gps-float {
+.ym-gps-float-btn {
 	position: absolute;
 	right: 10px;
 	bottom: 10px;
-	z-index: 5;
+	z-index: 10;
 	background: #ffffff;
-	color: var(--ym-ink);
-	border: 1px solid var(--ym-border-strong);
-	border-radius: 999px;
-	padding: 6px 13px;
-	font-size: 12px;
+	color: #1a1a1a;
+	border: 1px solid #cbd5e1;
+	border-radius: 6px;
+	padding: 6px 10px;
+	font-size: 11.5px;
 	font-weight: 700;
 	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
 	cursor: pointer;
 }
 
-.ym-map-banner {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
-	padding: 6px 12px;
-	background: var(--ym-surface-alt);
-	border-top: 1px solid var(--ym-border-strong);
-	font-size: 12px;
-	color: var(--ym-ink);
-}
-
-/* メインタブ（地図のすぐ下にくっつき、スクロールしても画面上部に残る） */
+/* 3タブ（地図と境界ズレなく一体固定） */
 .ym-tabs {
-	position: sticky;
-	top: 328px;
-	z-index: 39;
 	display: grid;
 	grid-template-columns: repeat(3, 1fr);
-	background: var(--ym-bg);
-	border-bottom: 1px solid var(--ym-border);
-	box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
-	transform: translateZ(0);
-	backface-visibility: hidden;
+	background: #ffffff;
+	border-bottom: 1px solid #e2e8f0;
 }
 
-@media (min-width: 600px) {
-	.ym-tabs {
-		top: 348px;
-	}
-}
-
-.ym-tab {
-	padding: 11px 4px;
-	text-align: center;
+.ym-tab-btn {
+	appearance: none;
+	background: #ffffff;
+	border: none;
+	border-bottom: 3px solid transparent;
+	padding: 10px 4px;
 	font-size: 12.5px;
 	font-weight: 700;
-	color: var(--ym-muted);
-	background: transparent;
-	border: none;
-	border-bottom: 2.5px solid transparent;
+	color: #64748b;
 	cursor: pointer;
+	text-align: center;
 }
 
-.ym-tab.is-active {
-	color: var(--ym-ink);
-	border-bottom-color: var(--ym-ink);
-	background: var(--ym-surface-alt);
+.ym-tab-btn.active {
+	color: #1a1a1a;
+	border-bottom-color: #1a1a1a;
 }
 
-/* コンテンツエリア */
-.ym-main {
-	padding: 12px;
-	background: var(--ym-bg);
+/* メインパネル＆カード一覧 */
+.ym-panel {
+	flex: 1;
+	padding: 12px 12px 96px;
+	max-width: 780px;
+	width: 100%;
+	margin: 0 auto;
+	box-sizing: border-box;
 }
 
-.ym-toolbar {
+.ym-toolbar-row {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	flex-wrap: wrap;
 	gap: 8px;
-	margin-bottom: 12px;
+	margin-bottom: 10px;
+	flex-wrap: wrap;
 }
 
-.ym-toolbar-right {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	margin-left: auto;
-}
-
-.ym-btn-primary {
-	background: var(--ym-ink);
-	color: #ffffff;
-	border: 1px solid var(--ym-ink);
-	border-radius: 8px;
-	padding: 8px 13px;
-	font-size: 12.5px;
-	font-weight: 700;
-	cursor: pointer;
-}
-
-.ym-btn-secondary {
-	background: #ffffff;
-	color: var(--ym-ink);
-	border: 1px solid var(--ym-border-strong);
-	border-radius: 8px;
-	padding: 8px 12px;
+.ym-count-label {
 	font-size: 12px;
 	font-weight: 700;
-	cursor: pointer;
+	color: #475569;
 }
 
-.ym-btn-x {
+.ym-sort-select {
+	border: 1px solid #cbd5e1;
+	background: #ffffff;
+	color: #1a1a1a;
+	border-radius: 6px;
+	padding: 5px 8px;
+	font-size: 12px;
+	font-weight: 600;
+}
+
+/* 統一された「予定・地点を追加する」ボタンスタイル */
+.ym-btn-add-unified {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	gap: 6px;
-	background: #0f1419;
+	gap: 4px;
+	background: #1a1a1a;
 	color: #ffffff;
-	border: 1px solid #0f1419;
+	border: 1px solid #1a1a1a;
 	border-radius: 8px;
-	padding: 10px 14px;
-	font-size: 13px;
-	font-weight: 800;
+	padding: 8px 14px;
+	font-size: 12.5px;
+	font-weight: 700;
 	cursor: pointer;
 	text-decoration: none;
+	line-height: 1.2;
 }
 
-.ym-chip-toggle {
+.ym-btn-add-unified:hover {
+	background: #333333;
+}
+
+.ym-btn-secondary {
 	display: inline-flex;
 	align-items: center;
-	gap: 5px;
+	justify-content: center;
+	gap: 4px;
+	background: #ffffff;
+	color: #1a1a1a;
+	border: 1px solid #cbd5e1;
+	border-radius: 8px;
+	padding: 7px 12px;
 	font-size: 12px;
 	font-weight: 700;
-	padding: 6px 10px;
-	border-radius: 999px;
-	background: #ffffff;
-	border: 1px solid var(--ym-border-strong);
-	color: var(--ym-text);
 	cursor: pointer;
+	text-decoration: none;
+	line-height: 1.2;
 }
 
-.ym-chip-toggle.is-on {
-	background: var(--ym-ink);
-	border-color: var(--ym-ink);
-	color: #ffffff;
-}
-
-/* カード共通（Cocoonモノクロ調） */
+/* カード共通 */
 .ym-card {
-	background: var(--ym-surface);
-	border: 1px solid var(--ym-border);
-	border-radius: 8px;
-	padding: 13px;
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	border-radius: 10px;
+	padding: 12px;
 	margin-bottom: 10px;
 }
 
-.ym-card.is-highlighted {
-	border: 2px solid var(--ym-ink);
-	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-	background: #fdfdfd;
+.ym-question-card {
+	cursor: pointer;
+	transition: border-color 0.15s, box-shadow 0.15s;
 }
 
-.ym-card.q-zero {
-	border-left: 4px solid #dc2626;
+.ym-question-card:hover {
+	border-color: #94a3b8;
+	box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
 }
 
-.ym-card.q-few {
-	border-left: 4px solid #d97706;
-}
-
-.ym-card.q-many {
-	border-left: 4px solid var(--ym-ink);
-}
-
-.ym-card.q-closed {
-	opacity: 0.68;
-	border-left: 4px solid #94a3b8;
-	background: var(--ym-surface-alt);
-}
-
-.ym-badges {
+.ym-card-top {
 	display: flex;
-	flex-wrap: wrap;
-	gap: 5px;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
 	margin-bottom: 6px;
+	flex-wrap: wrap;
 }
 
-.ym-badge {
-	display: inline-block;
+.ym-badge-row {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	flex-wrap: wrap;
+}
+
+.ym-status-badge {
 	font-size: 11px;
-	font-weight: 600;
+	font-weight: 700;
 	padding: 2px 7px;
 	border-radius: 4px;
-	background: var(--ym-surface-alt);
-	color: var(--ym-text);
-	border: 1px solid var(--ym-border);
 }
 
-.ym-badge-extra {
-	background: #f8fafc;
-	color: #0f172a;
-	border-color: #94a3b8;
-	font-weight: 700;
+.ym-status-open {
+	background: #ecfdf5;
+	color: #047857;
+	border: 1px solid #a7f3d0;
 }
 
-.ym-badge-urgent {
+.ym-status-urgent {
 	background: #fef2f2;
 	color: #b91c1c;
-	border-color: #fca5a5;
-	font-weight: 700;
+	border: 1px solid #fecaca;
 }
 
-.ym-badge-zero {
-	background: #fef2f2;
-	color: #b91c1c;
-	border-color: #fecaca;
-	font-weight: 700;
-}
-
-.ym-badge-few {
-	background: #fffbeb;
-	color: #b45309;
-	border-color: #fde68a;
-	font-weight: 700;
-}
-
-.ym-badge-ok {
-	background: var(--ym-ink);
-	color: #ffffff;
-	border-color: var(--ym-ink);
-}
-
-.ym-badge-closed {
-	background: #e2e8f0;
-	color: #475569;
-	border-color: #cbd5e1;
-}
-
-.ym-badge-crowd {
+.ym-status-closed {
 	background: #f1f5f9;
-	color: var(--ym-ink);
-	border-color: #cbd5e1;
+	color: #64748b;
+	border: 1px solid #cbd5e1;
+}
+
+.ym-venue-badge {
+	font-size: 11px;
 	font-weight: 700;
-}
-
-.ym-badge-official {
-	background: var(--ym-ink);
-	color: #ffffff;
-	border-color: var(--ym-ink);
-}
-
-.ym-badge-private {
-	background: #f1f5f9;
 	color: #334155;
-	border-color: #94a3b8;
-	font-weight: 700;
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+	border-radius: 4px;
+	padding: 2px 6px;
 }
 
-.ym-alert-closed {
-	display: inline-block;
-	font-size: 11px;
-	font-weight: 700;
-	padding: 3px 8px;
-	border-radius: 4px;
-	background: #fef2f2;
-	color: #b91c1c;
-	border: 1px solid #fca5a5;
+/* キーワード／条件タグ（ボタン風をやめた静的ラベル表示） */
+.ym-static-tags-wrap {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	margin: 6px 0 8px;
+	pointer-events: none;
+	user-select: none;
 }
 
-.ym-alert-soon {
+.ym-static-tag {
 	display: inline-block;
 	font-size: 11px;
-	font-weight: 700;
-	padding: 3px 8px;
-	border-radius: 4px;
-	background: #fffbeb;
-	color: #b45309;
-	border: 1px solid #fcd34d;
+	font-weight: 500;
+	color: #475569;
+	background: #f1f5f9;
+	border-radius: 3px;
+	padding: 2px 6px;
+	line-height: 1.3;
 }
 
 .ym-card-title {
-	margin: 0 0 6px;
-	font-size: 15px;
+	margin: 0 0 4px;
+	font-size: 14.5px;
 	font-weight: 800;
+	color: #1a1a1a;
 	line-height: 1.4;
-	color: var(--ym-ink);
 }
 
 .ym-card-body {
 	margin: 0 0 8px;
 	font-size: 13px;
-	color: var(--ym-text);
-	line-height: 1.6;
+	color: #334155;
+	line-height: 1.5;
+	white-space: pre-wrap;
 }
 
-.ym-meta {
+.ym-card-meta {
 	font-size: 11px;
-	color: var(--ym-muted);
+	color: #64748b;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
 	margin-bottom: 8px;
 }
 
 .ym-card-actions {
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
 	gap: 6px;
+	flex-wrap: wrap;
 	padding-top: 8px;
-	border-top: 1px dashed var(--ym-border);
+	border-top: 1px solid #f1f5f9;
 }
 
-.ym-mini-btn {
+/* フッター注意文（最下部スクロール時のみ表示） */
+.ym-footer-note {
+	margin-top: auto;
+	background: #ffffff;
+	border-top: 1px solid #e2e8f0;
+	padding: 16px 14px 90px;
 	font-size: 11.5px;
-	font-weight: 700;
-	padding: 6px 10px;
-	border-radius: 6px;
-	border: 1px solid var(--ym-border-strong);
-	background: var(--ym-surface-alt);
-	color: var(--ym-ink);
-	cursor: pointer;
-	text-decoration: none;
+	color: #64748b;
+	line-height: 1.6;
+	text-align: center;
 }
 
-.ym-mini-btn.is-accent {
-	background: var(--ym-ink);
-	border-color: var(--ym-ink);
-	color: #ffffff;
-}
-
-.ym-mini-btn.is-added {
-	background: #f1f5f9;
-	border-color: var(--ym-ink);
-	color: var(--ym-ink);
-}
-
-.ym-mini-btn.is-x {
-	background: #0f1419;
-	border-color: #0f1419;
-	color: #ffffff;
-}
-
-.ym-report-link {
-	margin-left: auto;
-	font-size: 11px;
-	color: var(--ym-muted);
-	background: none;
-	border: none;
-	text-decoration: underline;
-	cursor: pointer;
-}
-
-/* 質問内の回答店舗リスト */
-.ym-answer-list {
-	margin-top: 10px;
-	padding: 8px 10px;
-	background: var(--ym-surface-alt);
-	border-radius: 6px;
-	border: 1px solid var(--ym-border);
-}
-
-.ym-answer-item {
-	padding: 8px 0;
-	border-bottom: 1px solid var(--ym-border);
-}
-
-.ym-answer-item:last-child {
-	border-bottom: none;
-	padding-bottom: 0;
-}
-
-/* 折りたたみ任意補足ボックス */
-.ym-collapsible-trigger {
-	width: 100%;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	padding: 9px 11px;
-	font-size: 12px;
-	font-weight: 700;
-	color: var(--ym-ink);
-	background: var(--ym-surface-alt);
-	border: 1px dashed var(--ym-border-strong);
-	border-radius: 6px;
-	cursor: pointer;
-	text-align: left;
-}
-
-.ym-collapsible-panel {
-	margin-top: 8px;
-	padding: 10px;
-	background: var(--ym-surface-alt);
-	border: 1px solid var(--ym-border);
-	border-radius: 6px;
-}
-
-/* 右下フローティング投稿ドック（長押しドラッグ移動対応） */
-.ym-fab-dock {
+/* 右下フローティングボタン */
+.ym-fab-stack {
 	position: fixed;
 	right: 14px;
 	bottom: 16px;
-	z-index: 55;
+	z-index: 45;
 	display: flex;
 	flex-direction: column;
-	align-items: flex-end;
 	gap: 8px;
 	touch-action: none;
-	user-select: none;
-	-webkit-user-select: none;
-	transition: transform 0.15s ease, bottom 0.2s ease;
-}
-
-.ym-fab-dock.is-shifted-up {
-	bottom: 74px;
-}
-
-.ym-fab-dock.is-dragging {
-	transition: none;
-	transform: scale(1.04);
-	opacity: 0.92;
-}
-
-.ym-fab-btn {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	gap: 5px;
-	border-radius: 999px;
-	padding: 11px 16px;
-	font-size: 13px;
-	font-weight: 800;
-	cursor: pointer;
-	white-space: nowrap;
-	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
 }
 
 .ym-fab-primary {
-	background: var(--ym-ink);
+	background: #1a1a1a;
 	color: #ffffff;
-	border: 1.5px solid #ffffff;
+	border: 1px solid #1a1a1a;
+	border-radius: 999px;
+	padding: 10px 16px;
+	font-size: 12.5px;
+	font-weight: 800;
+	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+	cursor: pointer;
 }
 
 .ym-fab-secondary {
 	background: #ffffff;
-	color: var(--ym-ink);
-	border: 1.5px solid var(--ym-ink);
-	padding: 9px 14px;
-	font-size: 12px;
-}
-
-/* 画面下常駐ミニしおりバー（しおり作成・編集時のみ表示） */
-.ym-shiori-bar {
-	display: none;
-	position: fixed;
-	left: 0;
-	right: 0;
-	bottom: 0;
-	z-index: 60;
-	background: var(--ym-ink);
-	color: #ffffff;
-	border-top: 1px solid #334155;
-	padding: 10px 14px;
-	box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.16);
-}
-
-.ym-shiori-bar-inner {
-	max-width: 960px;
-	margin: 0 auto;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
-}
-
-.ym-shiori-bar-info {
-	font-size: 12.5px;
-	font-weight: 700;
-	color: #ffffff;
-}
-
-.ym-shiori-bar-sub {
-	font-size: 11px;
-	color: #cbd5e1;
-	margin-top: 2px;
-}
-
-.ym-shiori-bar-actions {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	flex-shrink: 0;
-}
-
-.ym-shiori-bar .ym-btn-primary {
-	background: #ffffff;
-	color: var(--ym-ink);
-	border-color: #ffffff;
-	padding: 8px 12px;
-	font-size: 12px;
-}
-
-.ym-shiori-bar-close {
-	background: transparent;
-	color: #cbd5e1;
-	border: 1px solid #475569;
-	border-radius: 6px;
-	padding: 7px 9px;
+	color: #1a1a1a;
+	border: 1px solid #1a1a1a;
+	border-radius: 999px;
+	padding: 9px 15px;
 	font-size: 12px;
 	font-weight: 700;
+	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
 	cursor: pointer;
 }
 
-/* モーダル・ドロワー */
+/* モーダル共通 */
 .ym-modal-backdrop {
+	display: none;
 	position: fixed;
 	inset: 0;
 	z-index: 100;
 	background: rgba(15, 23, 42, 0.55);
-	display: flex;
 	align-items: flex-end;
 	justify-content: center;
 }
 
+.ym-modal-backdrop.open {
+	display: flex;
+}
+
 @media (min-width: 640px) {
-	.ym-modal-backdrop {
+	.ym-modal-backdrop.open {
 		align-items: center;
+		padding: 16px;
 	}
 }
 
-.ym-modal-sheet {
+.ym-modal {
+	background: #ffffff;
+	color: #1a1a1a;
 	width: 100%;
-	max-width: 600px;
+	max-width: 640px;
 	max-height: 92dvh;
 	overflow-y: auto;
-	background: var(--ym-bg);
-	border: 1px solid var(--ym-border-strong);
-	border-top-left-radius: 14px;
-	border-top-right-radius: 14px;
+	border-radius: 14px 14px 0 0;
 	padding: 16px;
-	box-shadow: 0 10px 25px rgba(0, 0, 0, 0.14);
+	box-sizing: border-box;
 }
 
 @media (min-width: 640px) {
-	.ym-modal-sheet {
+	.ym-modal {
 		border-radius: 12px;
 	}
 }
 
-.ym-modal-head {
+.ym-modal-header {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
+	gap: 8px;
+	padding-bottom: 10px;
 	margin-bottom: 12px;
-	padding-bottom: 8px;
-	border-bottom: 1px solid var(--ym-border);
+	border-bottom: 1px solid #e2e8f0;
 }
 
 .ym-modal-title {
 	margin: 0;
 	font-size: 16px;
 	font-weight: 800;
-	color: var(--ym-ink);
 }
 
 .ym-close-btn {
-	background: var(--ym-surface-alt);
-	color: var(--ym-text);
-	border: 1px solid var(--ym-border-strong);
+	background: #f1f5f9;
+	border: none;
 	border-radius: 6px;
-	padding: 5px 10px;
-	font-size: 12px;
+	width: 32px;
+	height: 32px;
+	font-size: 18px;
 	font-weight: 700;
 	cursor: pointer;
 }
 
-.ym-field {
+.ym-form-group {
 	margin-bottom: 12px;
 }
 
@@ -845,26 +542,8 @@ body.ym-fullscreen-body {
 	display: block;
 	font-size: 12px;
 	font-weight: 700;
+	color: #1a1a1a;
 	margin-bottom: 5px;
-	color: var(--ym-text);
-}
-
-.ym-input,
-.ym-textarea {
-	width: 100%;
-	padding: 8px 10px;
-	font-size: 13px;
-	color: var(--ym-text);
-	background: #ffffff;
-	border: 1px solid var(--ym-border-strong);
-	border-radius: 6px;
-}
-
-/* モーダル内の押せるプッシュボタン群 */
-.ym-push-grid-3 {
-	display: grid;
-	grid-template-columns: repeat(3, 1fr);
-	gap: 6px;
 }
 
 .ym-push-grid-2 {
@@ -873,172 +552,307 @@ body.ym-fullscreen-body {
 	gap: 6px;
 }
 
+.ym-push-grid-3 {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 6px;
+}
+
 .ym-push-btn {
+	border: 1px solid #cbd5e1;
+	background: #ffffff;
+	color: #334155;
+	border-radius: 6px;
 	padding: 8px 6px;
 	font-size: 12px;
 	font-weight: 600;
-	border-radius: 6px;
-	border: 1px solid var(--ym-border-strong);
-	background: #ffffff;
-	color: var(--ym-text);
 	cursor: pointer;
 	text-align: center;
 }
 
 .ym-push-btn.selected {
-	background: var(--ym-ink);
+	background: #1a1a1a;
 	color: #ffffff;
-	border-color: var(--ym-ink);
-	font-weight: 700;
+	border-color: #1a1a1a;
 }
 
-.ym-tag-grid {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-}
-
-.ym-tag-check {
-	font-size: 12px;
-	padding: 6px 10px;
-	border-radius: 6px;
-	border: 1px solid var(--ym-border-strong);
-	background: #ffffff;
-	color: var(--ym-text);
+.ym-submit-btn {
+	width: 100%;
+	background: #1a1a1a;
+	color: #ffffff;
+	border: none;
+	border-radius: 8px;
+	padding: 12px;
+	font-size: 14px;
+	font-weight: 800;
 	cursor: pointer;
-	user-select: none;
 }
 
-.ym-tag-check.is-selected {
-	border-color: var(--ym-ink);
-	background: var(--ym-ink);
-	color: #ffffff;
-	font-weight: 700;
-}
-
-.ym-suggest-box {
-	background: var(--ym-surface-alt);
-	border: 1px solid var(--ym-border-strong);
-	border-radius: 6px;
+/* 「助っ人としてお店を教える」Googleマップ主役化UI */
+.ym-helper-q-summary {
+	background: #f8fafc;
+	border-left: 3px solid #1a1a1a;
 	padding: 8px 10px;
 	margin-bottom: 10px;
-	font-size: 12px;
-	color: var(--ym-text);
+	border-radius: 4px;
 }
 
-/* 候補ストックボックス＆タイムライン（旅のしおり） */
+.ym-helper-q-summary-title {
+	font-size: 12.5px;
+	font-weight: 800;
+	color: #1a1a1a;
+	margin: 0 0 2px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.ym-helper-q-summary-body {
+	font-size: 11.5px;
+	color: #475569;
+	margin: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.ym-helper-map-hero {
+	width: 100%;
+	height: 290px;
+	border-radius: 8px;
+	overflow: hidden;
+	border: 1px solid #cbd5e1;
+	margin-bottom: 8px;
+	background: #e2e8f0;
+}
+
+#ym-helper-google-map {
+	width: 100%;
+	height: 100%;
+}
+
+.ym-helper-pin-strip {
+	display: flex;
+	gap: 6px;
+	overflow-x: auto;
+	padding-bottom: 6px;
+	margin-bottom: 8px;
+}
+
+.ym-helper-pin-chip {
+	flex-shrink: 0;
+	background: #ffffff;
+	border: 1px solid #cbd5e1;
+	border-radius: 6px;
+	padding: 5px 9px;
+	font-size: 11.5px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.ym-helper-pin-chip.active {
+	background: #1a1a1a;
+	color: #ffffff;
+	border-color: #1a1a1a;
+}
+
+.ym-helper-details {
+	border: 1px solid #e2e8f0;
+	border-radius: 8px;
+	padding: 8px 10px;
+	margin-bottom: 12px;
+	background: #f8fafc;
+}
+
+.ym-helper-details summary {
+	font-size: 12px;
+	font-weight: 700;
+	color: #334155;
+	cursor: pointer;
+}
+
+/* お助け募集 詳細＆回答一覧ビュー */
+.ym-q-detail-answers {
+	margin-top: 14px;
+	border-top: 1px solid #e2e8f0;
+	padding-top: 12px;
+}
+
+.ym-answer-item {
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+	border-radius: 8px;
+	padding: 10px;
+	margin-bottom: 8px;
+}
+
+/* 旅のしおり専用ワークスペース（?shiori=xxxxx） */
+.ym-shiori-workspace {
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	border-radius: 10px;
+	padding: 12px;
+	margin-bottom: 14px;
+}
+
+.ym-shiori-top-nav {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 10px;
+	flex-wrap: wrap;
+}
+
+.ym-day-tabs {
+	display: flex;
+	gap: 6px;
+	overflow-x: auto;
+	padding-bottom: 6px;
+	margin-bottom: 10px;
+	border-bottom: 1px solid #e2e8f0;
+}
+
+.ym-day-tab {
+	flex-shrink: 0;
+	border: 1px solid #cbd5e1;
+	background: #ffffff;
+	color: #334155;
+	border-radius: 6px;
+	padding: 6px 12px;
+	font-size: 12px;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.ym-day-tab.active {
+	background: #1a1a1a;
+	color: #ffffff;
+	border-color: #1a1a1a;
+}
+
+/* 候補ストックエリア */
 .ym-candidate-box {
-	background: var(--ym-surface-alt);
-	border: 1px solid var(--ym-border-strong);
+	background: #f8fafc;
+	border: 1px dashed #94a3b8;
 	border-radius: 8px;
 	padding: 10px;
 	margin-bottom: 12px;
 }
 
-.ym-candidate-item {
+.ym-candidate-list {
 	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
-	padding: 7px 8px;
-	background: #ffffff;
-	border: 1px solid var(--ym-border);
-	border-radius: 6px;
+	flex-wrap: wrap;
+	gap: 6px;
 	margin-top: 6px;
 }
 
-.ym-tl-live-block {
-	background: var(--ym-surface-alt);
-	border: 1px dashed var(--ym-ink);
+.ym-candidate-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	background: #ffffff;
+	border: 1px solid #cbd5e1;
 	border-radius: 6px;
-	padding: 9px 10px;
-	margin: 8px 0;
+	padding: 6px 9px;
 	font-size: 12px;
 	font-weight: 700;
-	color: var(--ym-ink);
+	cursor: grab;
+	user-select: none;
 }
 
-.ym-tl-item {
-	background: var(--ym-surface-alt);
-	border: 1px solid var(--ym-border-strong);
-	border-radius: 6px;
-	padding: 10px;
-	margin-bottom: 8px;
+.ym-candidate-chip.selected-for-tap {
+	border-color: #2563eb;
+	background: #eff6ff;
+	box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
 }
 
-.ym-tl-distance {
-	font-size: 11px;
-	color: var(--ym-muted);
-	padding: 2px 0 8px 10px;
+/* 1日の時間軸カレンダー */
+.ym-time-calendar {
+	border: 1px solid #e2e8f0;
+	border-radius: 8px;
+	overflow: hidden;
+	background: #ffffff;
 }
 
-/* 会場バッジコレクション */
-.ym-venue-badge-grid {
+.ym-cal-row {
 	display: grid;
-	grid-template-columns: repeat(2, 1fr);
-	gap: 6px;
+	grid-template-columns: 56px 1fr;
+	border-bottom: 1px solid #f1f5f9;
+	min-height: 46px;
+	transition: background 0.12s;
 }
 
-.ym-venue-badge-card {
-	padding: 8px;
-	border-radius: 6px;
-	border: 1px solid var(--ym-border);
-	background: var(--ym-surface-alt);
-	font-size: 11px;
-	color: var(--ym-muted);
+.ym-cal-row:last-child {
+	border-bottom: none;
 }
 
-.ym-venue-badge-card.is-unlocked {
-	border-color: var(--ym-ink);
-	background: var(--ym-ink);
-	color: #ffffff;
+.ym-cal-row.drag-over {
+	background: #eff6ff;
+	outline: 2px dashed #2563eb;
+	outline-offset: -2px;
+}
+
+.ym-cal-row.tap-target-ready {
+	background: #f8fafc;
+	cursor: pointer;
+}
+
+.ym-cal-hour {
+	font-size: 11.5px;
 	font-weight: 700;
-}
-
-/* フッター（一番下までスクロールした時だけ現れる） */
-.ym-footer {
-	margin-top: 24px;
-	padding: 16px 12px;
-	border-top: 1px solid var(--ym-border);
+	color: #64748b;
+	padding: 8px 6px;
 	text-align: center;
+	border-right: 1px solid #e2e8f0;
+	background: #f8fafc;
+}
+
+.ym-cal-slot-body {
+	padding: 5px 8px;
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	justify-content: center;
+}
+
+.ym-cal-empty-hint {
 	font-size: 11px;
-	color: var(--ym-muted);
-	line-height: 1.6;
+	color: #94a3b8;
 }
 
-.ym-footer a {
-	color: var(--ym-ink);
+.ym-cal-event-card {
+	background: #ffffff;
+	border: 1px solid #1a1a1a;
+	border-left: 4px solid #1a1a1a;
+	border-radius: 6px;
+	padding: 7px 9px;
+	cursor: grab;
 }
 
-@media print {
-	html,
-	body.ym-fullscreen-body {
-		height: auto !important;
-		overflow: visible !important;
-		background: #ffffff !important;
-	}
-	.ym-container {
-		height: auto !important;
-		max-height: none !important;
-		overflow: visible !important;
-	}
-	.ym-brand-header,
-	.ym-sticky-dock,
-	.ym-tabs,
-	.ym-main,
-	.ym-fab-dock,
-	.ym-shiori-bar,
-	.ym-footer,
-	.ym-no-print {
-		display: none !important;
-	}
-	.ym-modal-backdrop {
-		position: static !important;
-		background: #ffffff !important;
-	}
-	.ym-modal-sheet {
-		max-height: none !important;
-		border: none !important;
-		box-shadow: none !important;
-	}
+.ym-cal-event-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	font-size: 12.5px;
+	font-weight: 800;
+}
+
+/* 編集中のしおり復帰ミニバー */
+.ym-active-shiori-dock {
+	position: fixed;
+	left: 12px;
+	bottom: 16px;
+	z-index: 44;
+	background: #1a1a1a;
+	color: #ffffff;
+	border-radius: 8px;
+	padding: 8px 12px;
+	font-size: 12px;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+	max-width: calc(100vw - 175px);
 }
