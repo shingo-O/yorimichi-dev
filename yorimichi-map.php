@@ -68,37 +68,41 @@ function ym_add_meta_boxes() {
 	add_meta_box( 'ym_blog_meta', '遠征記リンク詳細（XのDM申請登録）', 'ym_render_blog_meta_box', 'ym_blog', 'normal', 'high' );
 }
 
-function ym_render_venue_meta_box( WP_Post \$post ) {
+function ym_render_venue_meta_box( WP_Post $post ) {
 	wp_nonce_field( 'ym_save_meta', 'ym_meta_nonce' );
 
-	$tour        = get_post_meta($post->ID, '_ym_tour', true ) ?: 'アピクラ電機 2027';
-	$prefecture  = get_post_meta($post->ID, '_ym_prefecture', true );
-	$dates       = get_post_meta($post->ID, '_ym_dates', true );
-	$event_dates = get_post_meta($post->ID, '_ym_event_dates', true );
-	$lat         = get_post_meta($post->ID, '_ym_lat', true );
-	$lng         = get_post_meta($post->ID, '_ym_lng', true );
+	$tour        = get_post_meta( $post->ID, '_ym_tour', true ) ?: 'アピクラ電機 2027';
+	$prefecture  = get_post_meta( $post->ID, '_ym_prefecture', true );
+	$dates       = get_post_meta( $post->ID, '_ym_dates', true );
+	$event_dates = get_post_meta( $post->ID, '_ym_event_dates', true );
+	$lat         = get_post_meta( $post->ID, '_ym_lat', true );
+	$lng         = get_post_meta( $post->ID, '_ym_lng', true );
 	?>
 	<table class="form-table">
-		<tr><th>ツアー名</th><td><input type="text" name="ym_tour" value="<?php echo esc_attr( \$tour ); ?>" class="regular-text"></td></tr>
-		<tr><th>都道府県</th><td><input type="text" name="ym_prefecture" value="<?php echo esc_attr( \$prefecture ); ?>" placeholder="例：広島県"></td></tr>
-		<tr><th>表示用日程</th><td><input type="text" name="ym_dates" value="<?php echo esc_attr( \$dates ); ?>" class="regular-text" placeholder="例：2027/01/26-27, 03/04-05"></td></tr>
+		<tr><th>ツアー名</th><td><input type="text" name="ym_tour" value="<?php echo esc_attr( $tour ); ?>" class="regular-text"></td></tr>
+		<tr><th>都道府県</th><td><input type="text" name="ym_prefecture" value="<?php echo esc_attr( $prefecture ); ?>" placeholder="例：広島県"></td></tr>
+		<tr><th>表示用日程</th><td><input type="text" name="ym_dates" value="<?php echo esc_attr( $dates ); ?>" class="regular-text" placeholder="例：2027/01/26-27, 03/04-05"></td></tr>
 		<tr>
 			<th>判定用開催日（YYYY-MM-DD）</th>
 			<td>
-				<input type="text" name="ym_event_dates" value="<?php echo esc_attr( \$event_dates ); ?>" class="large-text" placeholder="例：2027-01-26,2027-01-27">
+				<input type="text" name="ym_event_dates" value="<?php echo esc_attr( $event_dates ); ?>" class="large-text" placeholder="例：2027-01-26,2027-01-27">
 				<p class="description">カンマ区切りで全開催日を入力すると、当日・前日の自動表示判定に使われます。</p>
 			</td>
 		</tr>
-		<tr><th>緯度 (lat)</th><td><input type="text" name="ym_lat" value="<?php echo esc_attr( \$lat ); ?>" placeholder="例：34.3892200"></td></tr>
-		<tr><th>経度 (lng)</th><td><input type="text" name="ym_lng" value="<?php echo esc_attr( \$lng ); ?>" placeholder="例：132.4534500"></td></tr>
+		<tr><th>緯度 (lat)</th><td><input type="text" name="ym_lat" value="<?php echo esc_attr( $lat ); ?>" placeholder="例：34.3892200"></td></tr>
+		<tr><th>経度 (lng)</th><td><input type="text" name="ym_lng" value="<?php echo esc_attr( $lng ); ?>" placeholder="例：132.4534500"></td></tr>
 	</table>
 	<?php
 }
 
-function ym_render_blog_meta_box( WP_Post \$post ) {
+function ym_render_blog_meta_box( WP_Post $post ) {
 	wp_nonce_field( 'ym_save_meta', 'ym_meta_nonce' );
 
-	\$selected_venue_id = (int) get_post_meta( $post->ID, '_ym_venue_id', true );$blog_url          = get_post_meta( $post->ID, '_ym_blog_url', true );$author            = get_post_meta( $post->ID, '_ym_author', true );$is_admin          = get_post_meta( $post->ID, '_ym_is_admin', true );$venues            = get_posts(
+	$selected_venue_id = (int) get_post_meta( $post->ID, '_ym_venue_id', true );
+	$blog_url          = get_post_meta( $post->ID, '_ym_blog_url', true );
+	$author            = get_post_meta( $post->ID, '_ym_author', true );
+	$is_admin          = get_post_meta( $post->ID, '_ym_is_admin', true );
+	$venues            = get_posts(
 		array(
 			'post_type'   => 'ym_venue',
 			'numberposts' => -1,
@@ -113,34 +117,35 @@ function ym_render_blog_meta_box( WP_Post \$post ) {
 			<td>
 				<select name="ym_venue_id">
 					<option value="0">-- 全会場共通 / 未指定 --</option>
-					<?php foreach ( $venues as$venue ) : ?>
-						<option value="<?php echo esc_attr( \$venue->ID ); ?>" <?php selected( $selected_venue_id,$venue->ID ); ?>>
-							<?php echo esc_html( \$venue->post_title ); ?>
+					<?php foreach ( $venues as $venue ) : ?>
+						<option value="<?php echo esc_attr( $venue->ID ); ?>" <?php selected( $selected_venue_id, $venue->ID ); ?>>
+							<?php echo esc_html( $venue->post_title ); ?>
 						</option>
 					<?php endforeach; ?>
 				</select>
 			</td>
 		</tr>
-		<tr><th>記事URL</th><td><input type="url" name="ym_blog_url" value="<?php echo esc_url( \$blog_url ); ?>" class="large-text" placeholder="https://..."></td></tr>
-		<tr><th>著者名 / XのID</th><td><input type="text" name="ym_author" value="<?php echo esc_attr( \$author ); ?>" class="regular-text" placeholder="例：@xxxx / 寄り道遠征隊"></td></tr>
-		<tr><th>管理人記事バッジ</th><td><label><input type="checkbox" name="ym_is_admin" value="1" <?php checked( \$is_admin, '1' ); ?>> 「👑 管理人の遠征記」バッジを付ける</label></td></tr>
+		<tr><th>記事URL</th><td><input type="url" name="ym_blog_url" value="<?php echo esc_url( $blog_url ); ?>" class="large-text" placeholder="https://..."></td></tr>
+		<tr><th>著者名 / XのID</th><td><input type="text" name="ym_author" value="<?php echo esc_attr( $author ); ?>" class="regular-text" placeholder="例：@xxxx / 寄り道遠征隊"></td></tr>
+		<tr><th>管理人記事バッジ</th><td><label><input type="checkbox" name="ym_is_admin" value="1" <?php checked( $is_admin, '1' ); ?>> 「👑 管理人の遠征記」バッジを付ける</label></td></tr>
 	</table>
 	<?php
 }
 
-function ym_handle_save_post_meta( int \$post_id ) {
+function ym_handle_save_post_meta( int $post_id ) {
 	if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
 		return;
 	}
-	if ( ! isset( $_POST['ym_meta_nonce'] ) \vert{}\vert{} ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['ym_meta_nonce'] ) ), 'ym_save_meta' ) ) {
+	if ( ! isset( $_POST['ym_meta_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['ym_meta_nonce'] ) ), 'ym_save_meta' ) ) {
 		return;
 	}
-	if ( ! current_user_can( 'edit_post', \$post_id ) ) {
+	if ( ! current_user_can( 'edit_post', $post_id ) ) {
 		return;
 	}
 
-	$post_type = get_post_type($post_id );
-	if ( 'ym_venue' === $post_type ) {$fields = array(
+	$post_type = get_post_type( $post_id );
+	if ( 'ym_venue' === $post_type ) {
+		$fields = array(
 			'_ym_tour'        => 'ym_tour',
 			'_ym_prefecture'  => 'ym_prefecture',
 			'_ym_dates'       => 'ym_dates',
@@ -148,23 +153,23 @@ function ym_handle_save_post_meta( int \$post_id ) {
 			'_ym_lat'         => 'ym_lat',
 			'_ym_lng'         => 'ym_lng',
 		);
-		foreach ( \$fields as $meta_key =>$post_key ) {
-			if ( isset( $_POST[$post_key ] ) ) {
-				update_post_meta( $post_id,$meta_key, sanitize_text_field( wp_unslash( $_POST[$post_key ] ) ) );
+		foreach ( $fields as $meta_key => $post_key ) {
+			if ( isset( $_POST[ $post_key ] ) ) {
+				update_post_meta( $post_id, $meta_key, sanitize_text_field( wp_unslash( $_POST[ $post_key ] ) ) );
 			}
 		}
 		YM_API::rebuild_snapshot_json();
-	} elseif ( 'ym_blog' === \$post_type ) {
-		if ( isset( \$_POST['ym_venue_id'] ) ) {
-			update_post_meta( $post_id, '_ym_venue_id', absint($_POST['ym_venue_id'] ) );
+	} elseif ( 'ym_blog' === $post_type ) {
+		if ( isset( $_POST['ym_venue_id'] ) ) {
+			update_post_meta( $post_id, '_ym_venue_id', absint( $_POST['ym_venue_id'] ) );
 		}
-		if ( isset( \$_POST['ym_blog_url'] ) ) {
-			update_post_meta( $post_id, '_ym_blog_url', esc_url_raw( wp_unslash($_POST['ym_blog_url'] ) ) );
+		if ( isset( $_POST['ym_blog_url'] ) ) {
+			update_post_meta( $post_id, '_ym_blog_url', esc_url_raw( wp_unslash( $_POST['ym_blog_url'] ) ) );
 		}
-		if ( isset( \$_POST['ym_author'] ) ) {
-			update_post_meta( $post_id, '_ym_author', sanitize_text_field( wp_unslash($_POST['ym_author'] ) ) );
+		if ( isset( $_POST['ym_author'] ) ) {
+			update_post_meta( $post_id, '_ym_author', sanitize_text_field( wp_unslash( $_POST['ym_author'] ) ) );
 		}
-		update_post_meta( $post_id, '_ym_is_admin', isset($_POST['ym_is_admin'] ) ? '1' : '0' );
+		update_post_meta( $post_id, '_ym_is_admin', isset( $_POST['ym_is_admin'] ) ? '1' : '0' );
 		YM_API::rebuild_snapshot_json();
 	}
 }
@@ -182,7 +187,7 @@ function ym_register_settings() {
 }
 
 function ym_render_settings_page() {
-	if ( isset( \$_POST['ym_rebuild_cache'] ) && check_admin_referer( 'ym_rebuild_cache_action' ) ) {
+	if ( isset( $_POST['ym_rebuild_cache'] ) && check_admin_referer( 'ym_rebuild_cache_action' ) ) {
 		YM_API::rebuild_snapshot_json();
 		echo '<div class="notice notice-success"><p>JSONキャッシュを再生成しました。</p></div>';
 	}
@@ -227,14 +232,14 @@ function ym_render_settings_page() {
 }
 
 function ym_render_map_shortcode() {
-	\$api_key = get_option( 'ym_google_maps_api_key', '' );
+	$api_key = get_option( 'ym_google_maps_api_key', '' );
 
 	wp_enqueue_style( 'ym-map-css', YM_URL . 'assets/map.css', array(), YM_VERSION );
 
-	if ( ! empty( \$api_key ) ) {
+	if ( ! empty( $api_key ) ) {
 		wp_enqueue_script(
 			'google-maps-api',
-			'https://maps.googleapis.com/maps/api/js?key=' . rawurlencode( \$api_key ) . '&libraries=places,marker&language=ja&region=JP&loading=async',
+			'https://maps.googleapis.com/maps/api/js?key=' . rawurlencode( $api_key ) . '&libraries=places,marker&language=ja&region=JP&loading=async',
 			array(),
 			null,
 			array(
@@ -246,7 +251,7 @@ function ym_render_map_shortcode() {
 
 	wp_enqueue_script( 'ym-map-js', YM_URL . 'assets/map.js', array(), YM_VERSION, true );
 
-	\$cache_info = YM_API::ensure_snapshot_json();
+	$cache_info = YM_API::ensure_snapshot_json();
 
 	wp_localize_script(
 		'ym-map-js',
@@ -254,10 +259,10 @@ function ym_render_map_shortcode() {
 		array(
 			'siteTitle'   => get_option( 'ym_site_title', 'アピクラ 寄り道お助け隊' ),
 			'restUrl'     => esc_url_raw( rest_url( 'yorimichi/v1/' ) ),
-			'snapshotUrl' => \$cache_info['snapshot_url'],
-			'cacheDirUrl' => \$cache_info['cache_dir_url'],
+			'snapshotUrl' => $cache_info['snapshot_url'],
+			'cacheDirUrl' => $cache_info['cache_dir_url'],
 			'nonce'       => wp_create_nonce( 'wp_rest' ),
-			'hasApiKey'   => ! empty( \$api_key ),
+			'hasApiKey'   => ! empty( $api_key ),
 			'isAdmin'     => current_user_can( 'manage_options' ),
 			'adminXId'    => get_option( 'ym_admin_x_id', '' ),
 			'mainBlogUrl' => get_option( 'ym_main_blog_url', home_url( '/' ) ),
@@ -270,16 +275,16 @@ function ym_render_map_shortcode() {
 	return '<div id="ym-app" class="ym-container">読み込み中...</div>';
 }
 
-function ym_override_fullscreen_template( string \$template ): string {
+function ym_override_fullscreen_template( string $template ): string {
 	if ( ! is_page() ) {
-		return \$template;
+		return $template;
 	}
 
-	global \$post;
-	if ( ! $post \vert{}\vert{} ! has_shortcode( $post->post_content, 'yorimichi_map' ) ) {
-		return \$template;
+	global $post;
+	if ( ! $post || ! has_shortcode( $post->post_content, 'yorimichi_map' ) ) {
+		return $template;
 	}
 
-	\$custom_template = YM_PATH . 'templates/map-page.php';
-	return file_exists( \$custom_template ) ? $custom_template :$template;
+	$custom_template = YM_PATH . 'templates/map-page.php';
+	return file_exists( $custom_template ) ? $custom_template : $template;
 }
