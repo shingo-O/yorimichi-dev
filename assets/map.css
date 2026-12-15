@@ -1475,7 +1475,7 @@ body.ym-fullscreen-body {
 	max-width: calc(100vw - 175px);
 }
 /* ==========================================================================
-   現在地ボタンの位置調整（Googleマップ下部の表記と被らない高さへ配置）
+   現在地ボタンの位置調整（Googleマップ右下の矢印アイコンとも被らない高さ）
    ========================================================================== */
 .ym-map-wrap .ym-gps-float,
 .ym-map-wrap .ym-gps-float-btn,
@@ -1483,7 +1483,7 @@ body.ym-fullscreen-body {
 	top: auto !important;
 	left: auto !important;
 	right: 10px !important;
-	bottom: 36px !important;
+	bottom: 58px !important;
 	z-index: 10 !important;
 	padding: 5px 11px !important;
 	font-size: 11.5px !important;
