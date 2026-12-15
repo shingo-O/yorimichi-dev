@@ -129,9 +129,6 @@ class YM_API {
 		);
 	}
 
-	/**
-	 * 静的JSONキャッシュディレクトリのパスとURLを取得
-	 */
 	public static function get_cache_paths(): array {
 		$upload_dir = wp_upload_dir();
 		$dir        = trailingslashit( $upload_dir['basedir'] ) . 'yorimichi-cache';
@@ -149,9 +146,6 @@ class YM_API {
 		);
 	}
 
-	/**
-	 * 初回表示時にsnapshot.jsonが無ければ自動生成する
-	 */
 	public static function ensure_snapshot_json(): array {
 		$paths = self::get_cache_paths();
 		if ( ! file_exists( $paths['snapshot_file'] ) ) {
@@ -164,9 +158,6 @@ class YM_API {
 		);
 	}
 
-	/**
-	 * DBの最新状態を軽量な静的JSONファイル（snapshot.json）へ書き出す
-	 */
 	public static function rebuild_snapshot_json(): array {
 		$payload = self::build_payload();
 		$paths   = self::get_cache_paths();
@@ -177,9 +168,6 @@ class YM_API {
 		return $payload;
 	}
 
-	/**
-	 * 個別のしおりJSON（リアルタイム差分同期用）を書き出す
-	 */
 	public static function write_shiori_json( array $plan ) {
 		if ( empty( $plan['share_code'] ) ) {
 			return;
@@ -249,7 +237,7 @@ class YM_API {
 			array(
 				'post_type'   => 'ym_venue',
 				'numberposts' => -1,
-				'orderby'     => 'ID',
+				'orderby'     => 'menu_order ID',
 				'order'       => 'ASC',
 			)
 		);
@@ -267,8 +255,8 @@ class YM_API {
 				'event_dates' => $event_dates,
 				'lat'         => (float) get_post_meta( $vp->ID, '_ym_lat', true ),
 				'lng'         => (float) get_post_meta( $vp->ID, '_ym_lng', true ),
-				'open_time'   => '17:00',
-				'start_time'  => '18:00',
+				'open_time'   => get_post_meta( $vp->ID, '_ym_open_time', true ) ?: '17:00',
+				'start_time'  => get_post_meta( $vp->ID, '_ym_start_time', true ) ?: '18:00',
 				'end_time'    => '20:30',
 				'badge_title' => $vp->post_title . ' 遠征マスター',
 			);
@@ -777,8 +765,7 @@ class YM_API {
 		}
 
 		if ( $existing ) {
-			$plan_id  = (int) $existing['id'];
-			$guest_id = $existing['guest_id'];
+			$plan_id = (int) $existing['id'];
 			$wpdb->update(
 				$t_plans,
 				array(

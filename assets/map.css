@@ -1,4 +1,19 @@
 /* Cocoonモノクロスキン調 ベース＆レイアウト */
+html,
+body.ym-fullscreen-body {
+	margin: 0;
+	padding: 0;
+	overflow-x: clip;
+	overflow-y: visible;
+	background: #f7f8fa;
+}
+
+.ym-container {
+	width: 100%;
+	margin: 0;
+	padding: 0;
+}
+
 .ym-app-shell {
 	background: #f7f8fa;
 	color: #1a1a1a;
@@ -20,6 +35,7 @@
 	background: #ffffff;
 	border-bottom: 1px solid #e2e8f0;
 	padding: 10px 14px;
+	margin: 0;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -81,23 +97,27 @@
 	white-space: nowrap;
 }
 
-/* スクロール時に最上部へピタッと固定される「絞り込み ＋ 地図 ＋ 3タブ」 */
+/* スクロールでタイトルが隠れたあと、隙間・被りなく上部固定される「絞り込み ＋ 地図 ＋ 3タブ」 */
 .ym-sticky-dock {
+	position: -webkit-sticky;
 	position: sticky;
-	top: 0;
+	top: var(--wp-admin--admin-bar--height, 0px);
 	z-index: 40;
+	margin: 0;
+	padding: 0;
 	background: #ffffff;
 	box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
 }
 
 .ym-filter-area {
+	margin: 0;
 	padding: 8px 12px 6px;
 	background: #ffffff;
 	border-bottom: 1px solid #e2e8f0;
 }
 
 .ym-venue-row {
-	margin-bottom: 6px;
+	margin: 0 0 6px;
 }
 
 .ym-select,
@@ -119,7 +139,7 @@
 
 .ym-chip-row-wrap {
 	position: relative;
-	margin-top: 4px;
+	margin: 4px 0 0;
 }
 
 .ym-chip-scroll-row {
@@ -163,18 +183,22 @@
 	border-color: #1a1a1a;
 }
 
-/* 地図エリア */
+/* 地図エリア（絞り込みと3タブに隙間ゼロで密着） */
 .ym-map-wrap {
 	position: relative;
 	width: 100%;
-	height: 230px;
+	height: 225px;
+	margin: 0;
+	padding: 0;
 	background: #e2e8f0;
 	border-bottom: 1px solid #e2e8f0;
+	display: block;
 }
 
 #ym-google-map {
 	width: 100%;
 	height: 100%;
+	display: block;
 }
 
 .ym-gps-float-btn {
@@ -193,10 +217,12 @@
 	cursor: pointer;
 }
 
-/* 3タブ（地図と境界ズレなく一体固定） */
+/* 3タブ */
 .ym-tabs {
 	display: grid;
 	grid-template-columns: repeat(3, 1fr);
+	margin: 0;
+	padding: 0;
 	background: #ffffff;
 	border-bottom: 1px solid #e2e8f0;
 }
@@ -221,8 +247,8 @@
 
 /* メインパネル＆カード一覧 */
 .ym-panel {
-	flex: 1;
-	padding: 12px 12px 96px;
+	flex: 1 0 auto;
+	padding: 12px 12px 32px;
 	max-width: 780px;
 	width: 100%;
 	margin: 0 auto;
@@ -270,10 +296,12 @@
 	cursor: pointer;
 	text-decoration: none;
 	line-height: 1.2;
+	box-sizing: border-box;
 }
 
 .ym-btn-add-unified:hover {
 	background: #333333;
+	color: #ffffff;
 }
 
 .ym-btn-secondary {
@@ -291,6 +319,7 @@
 	cursor: pointer;
 	text-decoration: none;
 	line-height: 1.2;
+	box-sizing: border-box;
 }
 
 /* カード共通 */
@@ -363,7 +392,7 @@
 	padding: 2px 6px;
 }
 
-/* キーワード／条件タグ（ボタン風をやめた静的ラベル表示） */
+/* キーワード／条件タグ（ボタン風デザインをやめた静的ラベル表示） */
 .ym-static-tags-wrap {
 	display: flex;
 	flex-wrap: wrap;
@@ -379,9 +408,11 @@
 	font-weight: 500;
 	color: #475569;
 	background: #f1f5f9;
+	border: none;
+	box-shadow: none;
 	border-radius: 3px;
 	padding: 2px 6px;
-	line-height: 1.3;
+	line-height: 1.35;
 }
 
 .ym-card-title {
@@ -419,12 +450,12 @@
 	border-top: 1px solid #f1f5f9;
 }
 
-/* フッター注意文（最下部スクロール時のみ表示） */
+/* フッター注意文（最下部までスクロールした時だけ現れる） */
 .ym-footer-note {
 	margin-top: auto;
 	background: #ffffff;
 	border-top: 1px solid #e2e8f0;
-	padding: 16px 14px 90px;
+	padding: 18px 14px 96px;
 	font-size: 11.5px;
 	color: #64748b;
 	line-height: 1.6;
@@ -440,7 +471,6 @@
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
-	touch-action: none;
 }
 
 .ym-fab-primary {
@@ -592,7 +622,7 @@
 .ym-helper-q-summary {
 	background: #f8fafc;
 	border-left: 3px solid #1a1a1a;
-	padding: 8px 10px;
+	padding: 7px 10px;
 	margin-bottom: 10px;
 	border-radius: 4px;
 }
@@ -618,7 +648,7 @@
 
 .ym-helper-map-hero {
 	width: 100%;
-	height: 290px;
+	height: 295px;
 	border-radius: 8px;
 	overflow: hidden;
 	border: 1px solid #cbd5e1;
@@ -648,6 +678,12 @@
 	font-size: 11.5px;
 	font-weight: 600;
 	cursor: pointer;
+}
+
+.ym-helper-pin-chip.is-existing-answer {
+	border-color: #2563eb;
+	background: #eff6ff;
+	color: #1d4ed8;
 }
 
 .ym-helper-pin-chip.active {
@@ -744,7 +780,7 @@
 	display: flex;
 	flex-wrap: wrap;
 	gap: 6px;
-	margin-top: 6px;
+	margin-top: 8px;
 }
 
 .ym-candidate-chip {
@@ -777,7 +813,7 @@
 
 .ym-cal-row {
 	display: grid;
-	grid-template-columns: 56px 1fr;
+	grid-template-columns: 58px 1fr;
 	border-bottom: 1px solid #f1f5f9;
 	min-height: 46px;
 	transition: background 0.12s;
@@ -802,10 +838,24 @@
 	font-size: 11.5px;
 	font-weight: 700;
 	color: #64748b;
-	padding: 8px 6px;
+	padding: 8px 4px;
 	text-align: center;
 	border-right: 1px solid #e2e8f0;
 	background: #f8fafc;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 2px;
+}
+
+.ym-cal-live-badge {
+	font-size: 9.5px;
+	font-weight: 800;
+	background: #1a1a1a;
+	color: #ffffff;
+	border-radius: 3px;
+	padding: 1px 4px;
 }
 
 .ym-cal-slot-body {

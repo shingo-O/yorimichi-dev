@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Yorimichi Map
  * Description: ずとまよ遠征民のための寄り道共有マップ＆遠征記ハブプラグイン
- * Version: 1.0.0
+ * Version: 1.1.0
  * Author: O
  * Requires PHP: 8.0
  */
@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'YM_VERSION', '1.0.0' );
+define( 'YM_VERSION', '1.1.0' );
 define( 'YM_PATH', plugin_dir_path( __FILE__ ) );
 define( 'YM_URL', plugin_dir_url( __FILE__ ) );
 
@@ -262,6 +262,7 @@ function ym_render_map_shortcode() {
 			'cacheDirUrl' => $cache_info['cache_dir_url'],
 			'nonce'       => wp_create_nonce( 'wp_rest' ),
 			'hasApiKey'   => ! empty( $api_key ),
+			'isAdmin'     => current_user_can( 'manage_options' ),
 			'adminXId'    => get_option( 'ym_admin_x_id', '' ),
 			'mainBlogUrl' => get_option( 'ym_main_blog_url', home_url( '/' ) ),
 			'hashtag'     => get_option( 'ym_hashtag', '#ずとまよ #寄り道お助け隊' ),

@@ -75,6 +75,7 @@
 		auth: loadSavedAuth(),
 		activeShiori: null,
 		activeShioriDay: 1,
+		pendingCandidateSpotId: 0,
 		selectedCandidateIndex: null,
 		dragPayload: null,
 		mainMap: null,
@@ -156,14 +157,18 @@
 		return false;
 	}
 
-	function updateUrlParam(key, val) {
+	function updateUrlParam(key, val, push = false) {
 		const url = new URL(window.location.href);
 		if (val === null || val === undefined || val === '') {
 			url.searchParams.delete(key);
 		} else {
 			url.searchParams.set(key, String(val));
 		}
-		window.history.replaceState({}, '', url.toString());
+		if (push) {
+			window.history.pushState({}, '', url.toString());
+		} else {
+			window.history.replaceState({}, '', url.toString());
+		}
 	}
 
 	async function apiFetch(endpoint, options = {}) {
@@ -218,7 +223,7 @@
 	}
 
 	document.addEventListener('DOMContentLoaded', async () => {
-		const root = document.getElementById('ym-app-root') || document.body;
+		const root = document.getElementById('ym-app') || document.getElementById('ym-app-root') || document.body;
 		renderAppShell(root);
 		bindGlobalEvents();
 
@@ -272,7 +277,7 @@
 		if (qId > 0) {
 			const q = getQuestionById(qId);
 			if (q) {
-				openQuestionDetailModal(qId);
+				openQuestionDetailModal(qId, false);
 			}
 		}
 	}
@@ -377,7 +382,7 @@
 					<div class="ym-helper-map-hero">
 						<div id="ym-helper-google-map"></div>
 					</div>
-					<div style="font-size:11px; color:#64748b; margin-bottom:4px;">地図上の既存ピンをタップするか、下の候補・検索窓からお店を選択してください</div>
+					<div style="font-size:11px; color:#64748b; margin-bottom:4px;">地図上のピン・スポットをタップするか、下の候補・検索窓からお店を選択</div>
 					<div id="ym-helper-pin-strip" class="ym-helper-pin-strip"></div>
 
 					<form id="ym-helper-form">
@@ -399,7 +404,7 @@
 						</div>
 
 						<details class="ym-helper-details">
-							<summary>＋ 予算・支払い・設備などの補足を追加（任意）</summary>
+							<summary>＋ 予算・設備・ニックネームなどの補足を入力（任意）</summary>
 							<div style="margin-top:10px;">
 								<div class="ym-form-group">
 									<label class="ym-label">予算目安</label>
@@ -417,17 +422,16 @@
 										${Object.entries(TAG_LABELS).map(([k, label]) => `<button type="button" class="ym-push-btn" data-tag="${k}">${label}</button>`).join('')}
 									</div>
 								</div>
-								<div class="ym-form-group" style="margin-bottom:0;">
+								<div class="ym-form-group">
 									<label class="ym-label">営業時間メモ</label>
 									<input type="text" id="ym-helper-hours" class="ym-input" placeholder="例：11:00〜22:00（水曜定休）">
 								</div>
+								<div class="ym-form-group" style="margin-bottom:0;">
+									<label class="ym-label">ニックネーム</label>
+									<input type="text" id="ym-helper-nickname" class="ym-input" maxlength="30" placeholder="未入力時は「名無しの遠征民」">
+								</div>
 							</div>
 						</details>
-
-						<div class="ym-form-group">
-							<label class="ym-label">ニックネーム（任意）</label>
-							<input type="text" id="ym-helper-nickname" class="ym-input" maxlength="30" placeholder="未入力時は「名無しの遠征民」">
-						</div>
 
 						<button type="submit" class="ym-submit-btn">このお店を回答として投稿する</button>
 					</form>
@@ -459,6 +463,17 @@
 							</div>
 						</div>
 						<div class="ym-form-group">
+							<label class="ym-label">人数・移動手段</label>
+							<div class="ym-push-grid-2">
+								<select id="ym-q-party" class="ym-select">
+									${Object.entries(PARTY_LABELS).map(([k, label]) => `<option value="${k}">${label}</option>`).join('')}
+								</select>
+								<select id="ym-q-transport" class="ym-select">
+									${Object.entries(TRANSPORT_LABELS).map(([k, label]) => `<option value="${k}">${label}</option>`).join('')}
+								</select>
+							</div>
+						</div>
+						<div class="ym-form-group">
 							<label class="ym-label">タイトル（60字以内）</label>
 							<input type="text" id="ym-q-title" class="ym-input" maxlength="60" placeholder="例：開演前に1人でサクッと入れるラーメン屋教えて！" required>
 						</div>
@@ -472,7 +487,7 @@
 							</label>
 						</div>
 						<div class="ym-form-group">
-							<label class="ym-label">ニックネーム（任意）</label>
+							<label class="ym-label">ニックネーム（ログイン中は自動反映）</label>
 							<input type="text" id="ym-q-nickname" class="ym-input" maxlength="30" placeholder="未入力時は「名無しの遠征民」">
 						</div>
 						<button type="submit" class="ym-submit-btn">募集を投稿する</button>
@@ -527,7 +542,7 @@
 			<div id="ym-spot-modal" class="ym-modal-backdrop">
 				<div class="ym-modal">
 					<div class="ym-modal-header">
-						<h2 id="ym-spot-modal-title" class="ym-modal-title">地点・予定を追加する</h2>
+						<h2 id="ym-spot-modal-title" class="ym-modal-title">予定・地点を追加する</h2>
 						<button type="button" class="ym-close-btn" data-close-modal="ym-spot-modal">×</button>
 					</div>
 					<form id="ym-spot-form">
@@ -613,7 +628,11 @@
 
 	function initMainGoogleMap() {
 		const mapEl = document.getElementById('ym-google-map');
-		if (!mapEl || !window.google || !window.google.maps) return;
+		if (!mapEl) return;
+		if (!window.google || !window.google.maps) {
+			mapEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;font-size:12px;color:#64748b;">地図を読み込み中（APIキー未設定時はリスト表示のみ利用可能です）</div>';
+			return;
+		}
 
 		const v = getVenueById(state.selectedVenueId) || state.venues[0];
 		const center = v && v.lat ? { lat: Number(v.lat), lng: Number(v.lng) } : { lat: 35.6812, lng: 139.7671 };
@@ -800,10 +819,10 @@
 	/**
 	 * お助け募集 詳細＆回答一覧ビュー（?q=ID 連動）
 	 */
-	function openQuestionDetailModal(questionId) {
+	function openQuestionDetailModal(questionId, pushHistory = true) {
 		const q = getQuestionById(questionId);
 		if (!q) return;
-		updateUrlParam('q', q.id);
+		updateUrlParam('q', q.id, pushHistory);
 
 		const v = getVenueById(q.venue_id);
 		const cat = CATEGORIES[q.category] || CATEGORIES.other;
@@ -840,7 +859,7 @@
 						<div style="display:flex; gap:6px; flex-wrap:wrap;">
 							<button type="button" class="ym-btn-secondary" data-focus-spot="${spot.id}">地図で見る</button>
 							<a href="${dirUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">経路 ↗</a>
-							<button type="button" class="ym-btn-secondary" data-add-candidate-spot="${spot.id}">＋ しおり候補へ</button>
+							<button type="button" class="ym-btn-add-unified" style="padding:6px 10px; font-size:11.5px;" data-add-candidate-spot="${spot.id}">＋ しおり候補へ</button>
 						</div>
 					</div>
 				`;
@@ -899,7 +918,7 @@
 			document.getElementById('ym-helper-nickname').value = state.auth.username;
 		}
 
-		// 会場周辺の既存スポット・既存回答ピン候補を並べる
+		const existingAnswerIds = new Set(getAnswersForQuestion(q.id).map(a => Number(a.spot.id)));
 		const venueSpots = state.spots.filter(s => v && Number(s.venue_id) === Number(v.id));
 		const existingAnswers = getAnswersForQuestion(q.id).map(a => a.spot);
 		const candidateMap = new Map();
@@ -909,18 +928,24 @@
 
 		const stripEl = document.getElementById('ym-helper-pin-strip');
 		stripEl.innerHTML = pinCandidates.length
-			? pinCandidates.map(s => `<button type="button" class="ym-helper-pin-chip" data-pick-existing-spot="${s.id}">${escapeHtml(s.place_name)}</button>`).join('')
-			: '<span style="font-size:11px; color:#64748b;">周辺の登録済みピンはまだありません。下の検索窓からお店を選んでください。</span>';
+			? pinCandidates.map(s => {
+				const isAns = existingAnswerIds.has(Number(s.id));
+				return `<button type="button" class="ym-helper-pin-chip ${isAns ? 'is-existing-answer' : ''}" data-pick-existing-spot="${s.id}">${isAns ? '★回答済: ' : ''}${escapeHtml(s.place_name)}</button>`;
+			}).join('')
+			: '<span style="font-size:11px; color:#64748b;">周辺の登録済みピンはまだありません。地図タップまたは下の検索窓から選択できます。</span>';
 
 		document.getElementById('ym-helper-modal').classList.add('open');
 
-		// 開いた瞬間にGoogleマップを初期化・表示
-		setTimeout(() => initHelperGoogleMap(v, pinCandidates), 60);
+		setTimeout(() => initHelperGoogleMap(v, pinCandidates, existingAnswerIds), 60);
 	}
 
-	function initHelperGoogleMap(venue, pinCandidates) {
+	function initHelperGoogleMap(venue, pinCandidates, existingAnswerIds) {
 		const mapEl = document.getElementById('ym-helper-google-map');
-		if (!mapEl || !window.google || !window.google.maps) return;
+		if (!mapEl) return;
+		if (!window.google || !window.google.maps) {
+			mapEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;font-size:12px;color:#64748b;padding:12px;text-align:center;">Googleマップ未接続のため、下の検索・店名入力欄からお店を登録してください。</div>';
+			return;
+		}
 
 		const center = venue && venue.lat ? { lat: Number(venue.lat), lng: Number(venue.lng) } : { lat: 35.6812, lng: 139.7671 };
 		state.helperMap = new google.maps.Map(mapEl, {
@@ -945,13 +970,41 @@
 
 		pinCandidates.forEach(s => {
 			if (!s.lat || !s.lng) return;
+			const isAns = existingAnswerIds.has(Number(s.id));
 			const marker = new google.maps.Marker({
 				position: { lat: Number(s.lat), lng: Number(s.lng) },
 				map: state.helperMap,
-				title: s.place_name
+				title: s.place_name,
+				label: { text: isAns ? '★' : '📍', fontSize: '14px' }
 			});
 			marker.addListener('click', () => selectExistingSpotForHelper(s));
 			state.helperMarkers.push(marker);
+		});
+
+		// 地図上のGoogleマップPOI（お店ピン）タップ時にも自動取得
+		state.helperMap.addListener('click', ev => {
+			if (!ev.placeId) return;
+			ev.stop();
+			if (!google.maps.places) return;
+			const service = new google.maps.places.PlacesService(state.helperMap);
+			service.getDetails(
+				{ placeId: ev.placeId, fields: ['place_id', 'name', 'formatted_address', 'geometry'] },
+				(place, status) => {
+					if (status !== google.maps.places.PlacesServiceStatus.OK || !place || !place.geometry) return;
+					const lat = place.geometry.location.lat();
+					const lng = place.geometry.location.lng();
+					state.helperSelectedPlace = {
+						existing_spot_id: 0,
+						place_name: place.name || '',
+						address: place.formatted_address || '',
+						google_place_id: place.place_id || '',
+						lat,
+						lng
+					};
+					document.getElementById('ym-helper-place-search').value = state.helperSelectedPlace.place_name;
+					document.getElementById('ym-helper-selected-badge').textContent = `地図から選択中：${state.helperSelectedPlace.place_name}`;
+				}
+			);
 		});
 
 		// 補助検索窓にPlaces Autocompleteを設定
@@ -1103,6 +1156,7 @@
 		const daysCount = Math.max(1, Number(plan.days_count || 1));
 		if (state.activeShioriDay > daysCount) state.activeShioriDay = 1;
 
+		let currentDayDate = '';
 		const dayTabsHtml = Array.from({ length: daysCount }, (_, i) => {
 			const dayNum = i + 1;
 			let dateText = '';
@@ -1110,11 +1164,21 @@
 				const d = new Date(plan.start_date + 'T00:00:00');
 				if (!isNaN(d.getTime())) {
 					d.setDate(d.getDate() + i);
+					const yyyy = d.getFullYear();
+					const mm = String(d.getMonth() + 1).padStart(2, '0');
+					const dd = String(d.getDate()).padStart(2, '0');
+					if (dayNum === state.activeShioriDay) {
+						currentDayDate = `${yyyy}-${mm}-${dd}`;
+					}
 					dateText = ` (${d.getMonth() + 1}/${d.getDate()})`;
 				}
 			}
 			return `<button type="button" class="ym-day-tab ${state.activeShioriDay === dayNum ? 'active' : ''}" data-shiori-day="${dayNum}">${dayNum}日目${dateText}</button>`;
 		}).join('');
+
+		const isLiveDay = Boolean(v && v.event_dates && currentDayDate && v.event_dates.includes(currentDayDate));
+		const openHourPrefix = (v && v.open_time) ? v.open_time.slice(0, 2) : '';
+		const startHourPrefix = (v && v.start_time) ? v.start_time.slice(0, 2) : '';
 
 		const allItems = plan.items || [];
 		const candidates = allItems
@@ -1157,10 +1221,20 @@
 				`;
 			}).join('');
 
+			let liveBadge = '';
+			if (isLiveDay && hourPrefix === openHourPrefix) {
+				liveBadge = `<span class="ym-cal-live-badge">開場 ${escapeHtml(v.open_time)}</span>`;
+			} else if (isLiveDay && hourPrefix === startHourPrefix) {
+				liveBadge = `<span class="ym-cal-live-badge">開演 ${escapeHtml(v.start_time)}</span>`;
+			}
+
 			const tapReadyClass = (owner && state.selectedCandidateIndex !== null) ? 'tap-target-ready' : '';
 			return `
 				<div class="ym-cal-row ${tapReadyClass}" data-cal-hour="${hour}">
-					<div class="ym-cal-hour">${hour}</div>
+					<div class="ym-cal-hour">
+						<span>${hour}</span>
+						${liveBadge}
+					</div>
 					<div class="ym-cal-slot-body">
 						${eventsHtml || `<span class="ym-cal-empty-hint">${owner ? (state.selectedCandidateIndex !== null ? 'タップしてここに配置' : 'ドラッグまたはタップで追加') : ''}</span>`}
 					</div>
@@ -1186,9 +1260,9 @@
 				<div class="ym-day-tabs">${dayTabsHtml}</div>
 
 				<div class="ym-candidate-box">
-					<div style="display:flex; justify-content:space-between; align-items:center;">
+					<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
 						<strong style="font-size:12px;">候補ストック（カレンダーへドラッグまたはタップ配置）</strong>
-						${owner ? `<button type="button" id="ym-shiori-add-candidate-btn" class="ym-btn-add-unified" style="padding:5px 10px; font-size:11.5px;">＋ 予定・地点を追加する</button>` : ''}
+						${owner ? `<button type="button" id="ym-shiori-add-candidate-btn" class="ym-btn-add-unified">＋ 予定・地点を追加する</button>` : ''}
 					</div>
 					<div class="ym-candidate-list">${candidatesHtml}</div>
 				</div>
@@ -1230,14 +1304,20 @@
 	function syncShioriDefaultDateFromVenue() {
 		const vid = Number(document.getElementById('ym-shiori-venue').value || 0);
 		const v = getVenueById(vid);
-		const defaultDate = (v && v.event_dates && v.event_dates[0]) ? v.event_dates[0] : new Date().toISOString().slice(0, 10);
+		const dates = (v && v.event_dates && v.event_dates.length) ? v.event_dates : [new Date().toISOString().slice(0, 10)];
+		const defaultDate = dates[0];
+		const lastEventDate = dates[dates.length - 1];
+
 		document.getElementById('ym-shiori-visit-date').value = defaultDate;
 		document.getElementById('ym-shiori-start-date').value = defaultDate;
-		document.getElementById('ym-shiori-end-date').value = defaultDate;
+		document.getElementById('ym-shiori-end-date').value = lastEventDate;
+
 		const titleInput = document.getElementById('ym-shiori-title');
-		if (!titleInput.value && v) {
+		if ((!titleInput.value || titleInput.dataset.autoTitle === '1') && v) {
 			titleInput.value = `${v.name} 遠征しおり`;
+			titleInput.dataset.autoTitle = '1';
 		}
+		updateMultiDayPreview();
 	}
 
 	async function persistActiveShiori() {
@@ -1266,6 +1346,17 @@
 	}
 
 	function bindGlobalEvents() {
+		// ブラウザの戻る／進む操作とURLパラメータ（?q= / ?shiori=）同期
+		window.addEventListener('popstate', () => {
+			const params = new URLSearchParams(window.location.search);
+			const qId = Number(params.get('q') || 0);
+			if (qId > 0) {
+				openQuestionDetailModal(qId, false);
+			} else {
+				document.getElementById('ym-q-detail-modal').classList.remove('open');
+			}
+		});
+
 		// 会場変更
 		document.getElementById('ym-venue-select').addEventListener('change', e => {
 			state.selectedVenueId = Number(e.target.value || 0);
@@ -1331,6 +1422,9 @@
 			if (state.selectedVenueId > 0) {
 				document.getElementById('ym-q-venue').value = String(state.selectedVenueId);
 			}
+			if (state.auth && state.auth.username) {
+				document.getElementById('ym-q-nickname').value = state.auth.username;
+			}
 			document.getElementById('ym-question-modal').classList.add('open');
 		});
 		document.getElementById('ym-fab-spot').addEventListener('click', () => {
@@ -1373,7 +1467,6 @@
 
 		// パネル内の動的イベント委譲
 		document.getElementById('ym-panel-content').addEventListener('click', async e => {
-			// 並び替え変更
 			if (e.target.id === 'ym-sort-questions' || e.target.id === 'ym-sort-spots') return;
 
 			// 助っ人としてお店を教える
@@ -1400,7 +1493,7 @@
 			// 募集カードタップ -> 詳細ビュー遷移
 			const qCard = e.target.closest('[data-open-question]');
 			if (qCard) {
-				openQuestionDetailModal(Number(qCard.dataset.openQuestion));
+				openQuestionDetailModal(Number(qCard.dataset.openQuestion), true);
 				return;
 			}
 
@@ -1420,6 +1513,7 @@
 			if (addCandBtn) {
 				const sid = Number(addCandBtn.dataset.addCandidateSpot);
 				if (!state.activeShiori) {
+					state.pendingCandidateSpotId = sid;
 					openCreateShioriModal();
 					return;
 				}
@@ -1451,6 +1545,7 @@
 
 			// しおり新規作成モーダル開く
 			if (e.target.id === 'ym-open-create-shiori-btn') {
+				state.pendingCandidateSpotId = 0;
 				openCreateShioriModal();
 				return;
 			}
@@ -1463,7 +1558,7 @@
 				if (res && res.plan) {
 					state.activeShiori = res.plan;
 					state.activeShioriDay = 1;
-					updateUrlParam('shiori', code);
+					updateUrlParam('shiori', code, true);
 					localStorage.setItem(STORAGE_KEYS.activeShioriCode, code);
 					renderActivePanel();
 				}
@@ -1607,11 +1702,21 @@
 			}
 		});
 
-		// 詳細モーダル内アクション（助っ人回答 / 解決済み切替 / 地図移動）
+		// 詳細モーダル内アクション（助っ人回答 / 解決済み切替 / 地図移動 / しおり候補追加）
 		document.getElementById('ym-q-detail-body').addEventListener('click', async e => {
 			const ansBtn = e.target.closest('[data-answer-question]');
 			if (ansBtn) {
 				openHelperAnswerModal(Number(ansBtn.dataset.answerQuestion));
+				return;
+			}
+			const shareQBtn = e.target.closest('[data-share-question]');
+			if (shareQBtn) {
+				const q = getQuestionById(Number(shareQBtn.dataset.shareQuestion));
+				if (q) {
+					const shareUrl = `${window.location.origin}${window.location.pathname}?q=${q.id}`;
+					const text = `【お助け募集】${q.title}\n${shareUrl}\n${ymConfig.hashtag}`;
+					window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+				}
 				return;
 			}
 			const toggleBtn = e.target.closest('[data-toggle-close-q]');
@@ -1628,11 +1733,35 @@
 						})
 					});
 					applyPayload(res.payload);
-					openQuestionDetailModal(qid);
+					openQuestionDetailModal(qid, false);
 					renderActivePanel();
 				} catch (err) {
 					alert(err.message);
 				}
+				return;
+			}
+			const addCandBtn = e.target.closest('[data-add-candidate-spot]');
+			if (addCandBtn) {
+				const sid = Number(addCandBtn.dataset.addCandidateSpot);
+				document.getElementById('ym-q-detail-modal').classList.remove('open');
+				updateUrlParam('q', null);
+				if (!state.activeShiori) {
+					state.pendingCandidateSpotId = sid;
+					openCreateShioriModal();
+					return;
+				}
+				state.activeShiori.items = state.activeShiori.items || [];
+				state.activeShiori.items.push({
+					item_type: 'candidate',
+					spot_id: sid,
+					day_number: state.activeShioriDay,
+					custom_time: '',
+					custom_title: '',
+					memo: ''
+				});
+				await persistActiveShiori();
+				renderActiveShioriDock();
+				alert('しおりの候補ストックに追加しました！');
 				return;
 			}
 			const focusBtn = e.target.closest('[data-focus-spot]');
@@ -1694,7 +1823,7 @@
 				refreshMainMapPins();
 				renderActivePanel();
 				if (document.getElementById('ym-q-detail-modal').classList.contains('open')) {
-					openQuestionDetailModal(q.id);
+					openQuestionDetailModal(q.id, false);
 				}
 			} catch (err) {
 				alert(err.message);
@@ -1713,6 +1842,8 @@
 						venue_id: Number(document.getElementById('ym-q-venue').value || 0),
 						category: catBtn ? catBtn.dataset.val : 'ramen',
 						time_slot: timeBtn ? timeBtn.dataset.val : 'before_live',
+						party_size: document.getElementById('ym-q-party').value,
+						transport: document.getElementById('ym-q-transport').value,
 						title: document.getElementById('ym-q-title').value.trim(),
 						body: document.getElementById('ym-q-body').value.trim(),
 						is_urgent: document.getElementById('ym-q-urgent').checked ? 1 : 0,
@@ -1730,7 +1861,10 @@
 			}
 		});
 
-		// しおり作成モーダル：会場変更・複数日程チェック連動
+		// しおり作成モーダル：タイトル手動入力検知・会場変更・複数日程チェック連動
+		document.getElementById('ym-shiori-title').addEventListener('input', e => {
+			e.target.dataset.autoTitle = '0';
+		});
 		document.getElementById('ym-shiori-venue').addEventListener('change', syncShioriDefaultDateFromVenue);
 		document.getElementById('ym-shiori-multiday-toggle').addEventListener('change', e => {
 			const isMulti = e.target.checked;
@@ -1761,6 +1895,19 @@
 				}
 			}
 
+			const initialItems = [];
+			if (state.pendingCandidateSpotId > 0) {
+				initialItems.push({
+					item_type: 'candidate',
+					spot_id: state.pendingCandidateSpotId,
+					day_number: 1,
+					custom_time: '',
+					custom_title: '',
+					memo: ''
+				});
+				state.pendingCandidateSpotId = 0;
+			}
+
 			try {
 				const res = await apiFetch('/shiori', {
 					method: 'POST',
@@ -1773,7 +1920,7 @@
 						start_date: startDate,
 						days_count: daysCount,
 						is_public: state.auth ? 1 : 0,
-						items: []
+						items: initialItems
 					})
 				});
 				if (res && res.plan) {
@@ -1781,7 +1928,7 @@
 					state.activeShiori = res.plan;
 					state.activeShioriDay = 1;
 					state.activeTab = 'plans';
-					updateUrlParam('shiori', res.plan.share_code);
+					updateUrlParam('shiori', res.plan.share_code, true);
 					localStorage.setItem(STORAGE_KEYS.activeShioriCode, res.plan.share_code);
 					document.getElementById('ym-create-shiori-modal').classList.remove('open');
 					syncTabButtons();
