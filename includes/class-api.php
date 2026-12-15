@@ -391,7 +391,6 @@ class YM_API {
 			'photo_name'           => $photo_name,
 			'photo_url'            => '',
 		);
-
 		set_transient( $cache_key, $detail, DAY_IN_SECONDS );
 
 		return $detail;
