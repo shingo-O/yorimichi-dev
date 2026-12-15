@@ -183,16 +183,61 @@
 		return r * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 	}
 
+	function getWeekdayDescriptions(item) {
+		if (!item) return [];
+		if (Array.isArray(item.weekday_descriptions) && item.weekday_descriptions.length) {
+			return item.weekday_descriptions;
+		}
+		if (item.extra && Array.isArray(item.extra.weekday_descriptions) && item.extra.weekday_descriptions.length) {
+			return item.extra.weekday_descriptions;
+		}
+		return [];
+	}
+
+	function getFullBusinessHoursText(item) {
+		if (!item) return '';
+		if (item.extra && item.extra.full_business_hours) {
+			return String(item.extra.full_business_hours).trim();
+		}
+		return String(item.business_hours || '').trim();
+	}
+
 	function isSpotOpenNow(spot) {
-		const hoursText = String(spot.business_hours || '').trim();
-		if (!hoursText) return true;
 		const dayNames = ['日曜日', '月曜日', '火曜日', '水曜日', '木曜日', '金曜日', '土曜日'];
+		const shortDayNames = ['日', '月', '火', '水', '木', '金', '土'];
 		const now = new Date();
 		const todayLabel = dayNames[now.getDay()];
+		const todayShort = shortDayNames[now.getDay()];
 		const currentMins = now.getHours() * 60 + now.getMinutes();
 
-		const lines = hoursText.split(/\r?\n|\s*\/\s*/);
-		let targetLine = lines.find(l => l.startsWith(todayLabel)) || hoursText;
+		const weekdays = getWeekdayDescriptions(spot);
+		let targetLine = '';
+
+		if (weekdays.length) {
+			targetLine = weekdays.find(l => String(l).startsWith(todayLabel)) || '';
+		} else {
+			const hoursText = getFullBusinessHoursText(spot);
+			if (!hoursText) return true;
+			const segments = hoursText.split(/\r?\n|\s*\/\s*/);
+			for (const seg of segments) {
+				if (seg.startsWith('定休:') || seg.startsWith('定休日:')) {
+					const closedPart = seg.replace(/^定休日?:\s*/, '');
+					if (closedPart.split(/[・,、\s]+/).includes(todayShort)) {
+						return false;
+					}
+				} else if (seg.startsWith('全日 ')) {
+					targetLine = seg;
+				} else if (seg.includes(':')) {
+					const daysPart = seg.split(':')[0];
+					if (daysPart.split(/[・,、\s]+/).includes(todayShort)) {
+						targetLine = seg;
+					}
+				}
+			}
+			if (!targetLine) targetLine = hoursText;
+		}
+
+		if (!targetLine) return true;
 		if (targetLine.includes('定休日')) return false;
 		if (targetLine.includes('24 時間営業') || targetLine.includes('24時間営業')) return true;
 
@@ -206,16 +251,44 @@
 		return checkMins >= openMins && checkMins <= closeMins;
 	}
 
+	function renderBusinessHoursHtml(item, compact = false) {
+		const fullText = getFullBusinessHoursText(item);
+		if (!fullText) return '';
+
+		const parts = fullText.split(/\s*\/\s*/).map(seg => {
+			const trimmed = seg.trim();
+			if (!trimmed) return '';
+			if (trimmed.startsWith('定休:') || trimmed.startsWith('定休日:') || trimmed.includes('定休日')) {
+				return `<span class="ym-hours-closed">${escapeHtml(trimmed)}</span>`;
+			}
+			return escapeHtml(trimmed);
+		}).filter(Boolean);
+
+		if (!parts.length) return '';
+
+		if (compact) {
+			return `<div style="font-size:11px; color:var(--ym-color-text-muted); margin:2px 0 4px;">営業: ${parts.join(' / ')}</div>`;
+		}
+
+		return `<div class="ym-hours-box">営業: ${parts.join(' / ')}</div>`;
+	}
+
 	function renderRatingHtml(item) {
 		const rating = Number(item && (item.rating || (item.extra && item.extra.rating) || 0));
 		if (!rating || isNaN(rating)) return '';
-		const count = Number(item.user_ratings_total || item.rating_count || (item.extra && item.extra.rating_count) || 0);
+		const count = Number(
+			item.user_rating_count ||
+			item.user_ratings_total ||
+			item.rating_count ||
+			(item.extra && (item.extra.user_rating_count || item.extra.rating_count)) ||
+			0
+		);
 		return `
-			<div class="ym-rating-row">
+			<span class="ym-rating-row">
 				<span class="ym-rating-star">★</span>
 				<span>${rating.toFixed(1)}</span>
 				${count > 0 ? `<span class="ym-rating-count">(${count}件)</span>` : ''}
-			</div>
+			</span>
 		`;
 	}
 
@@ -310,7 +383,7 @@
 
 	/**
 	 * Googleマップ標準風の立体ティアドロップ（雫型）マップピン生成
-	 * 文字バッジではなくアイコン型ピン（会場＝黒系 / スポット＝赤系 / 一時選択＝青系）
+	 * （会場＝黒系 / スポット＝赤系 / 一時選択＝青系）
 	 */
 	function createAdvMarkerPin(variant = '', tooltipTitle = '', onClickFn = null) {
 		const wrap = document.createElement('div');
@@ -763,14 +836,14 @@
 					<div class="ym-legend-box">
 						<strong style="font-size:12.5px;">地図ピンの色分けについて</strong>
 						<ul class="ym-legend-list">
-							<li class="ym-legend-item"><span class="ym-legend-dot is-venue"></span><span><strong>黒ピン：</strong>ライブ会場の位置</span></li>
+							<li class="ym-legend-item"><span class="ym-legend-dot is-venue"></span><span><strong>黒ピン：</strong>ライブ会場（タップで会場情報・日程表示）</span></li>
 							<li class="ym-legend-item"><span class="ym-legend-dot is-spot"></span><span><strong>赤ピン：</strong>みんなが登録・回答した寄り道スポット</span></li>
 							<li class="ym-legend-item"><span class="ym-legend-dot is-temp"></span><span><strong>青ピン：</strong>地図上の施設をタップして一時選択中の地点</span></li>
 						</ul>
 					</div>
 					<ul style="padding-left:18px; font-size:13px; line-height:1.7; color:var(--ym-color-text); margin-bottom:0;">
 						<li><strong>お助け募集：</strong>カードをタップするとその場で詳細と回答店舗一覧が開き、上の地図に回答店舗ピンが立ちます。助っ人ボタンから検索または地図タップですぐにおすすめ店を回答できます。</li>
-						<li><strong>みんなの寄り道：</strong>登録された店舗の一覧や営業時間、地図上のピンから詳細を確認し、そのまましおり候補に追加できます。</li>
+						<li><strong>みんなの寄り道：</strong>登録された店舗の一覧や営業時間・定休日、地図上のピンから詳細を確認し、そのまましおり候補に追加できます。</li>
 						<li><strong>旅のしおり：</strong>タイトル・会場・訪問日だけで専用URL付きのしおりを発行。日別カレンダーと全体一覧マトリクスを切り替えて予定を組めます。</li>
 						<li><strong>右下ボタンの移動：</strong>右下の「＋ お助け募集」ボタンは長押しすると画面内の好きな位置へ移動できます。</li>
 					</ul>
@@ -816,6 +889,44 @@
 		}
 	}
 
+	function showMainVenueDrawer(venue) {
+		const drawer = document.getElementById('ym-selected-spot-drawer');
+		if (!drawer || !venue) return;
+		clearMainPoiTempMarker();
+
+		const spotCount = state.spots.filter(s => Number(s.venue_id) === Number(venue.id)).length;
+		const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(venue.name)}`;
+		const dirUrl = venue.lat && venue.lng
+			? `https://www.google.com/maps/dir/?api=1&destination=${venue.lat},${venue.lng}&travelmode=transit`
+			: `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(venue.name)}`;
+
+		const isFilteredToThis = Number(state.selectedVenueId) === Number(venue.id);
+
+		drawer.innerHTML = `
+			<div class="ym-drawer-head">
+				<div style="min-width:0; flex:1;">
+					<div class="ym-badge-row" style="margin-bottom:4px;">
+						<span class="ym-status-badge ym-status-urgent">ライブ会場</span>
+						${venue.prefecture ? `<span class="ym-venue-badge">${escapeHtml(venue.prefecture)}</span>` : ''}
+						<span class="ym-venue-badge">周辺スポット ${spotCount}件</span>
+					</div>
+					<h3 class="ym-drawer-title">${escapeHtml(venue.name)}</h3>
+				</div>
+				<button type="button" class="ym-drawer-close" id="ym-close-spot-drawer">×</button>
+			</div>
+			<div class="ym-hours-box">
+				${venue.dates ? `<div><strong>開催日程:</strong> ${escapeHtml(formatDatesDots(venue.dates))}</div>` : ''}
+				<div><strong>開場 / 開演:</strong> ${escapeHtml(venue.open_time || '17:00')} 開場 / ${escapeHtml(venue.start_time || '18:00')} 開演</div>
+			</div>
+			<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+				<a href="${mapUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップで見る</a>
+				<a href="${dirUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップ経路</a>
+				${!isFilteredToThis ? `<button type="button" class="ym-btn-add-unified" style="padding:6px 10px; font-size:11.5px;" data-drawer-select-venue="${venue.id}">この会場に絞り込む</button>` : ''}
+			</div>
+		`;
+		drawer.classList.add('open');
+	}
+
 	function showMainSpotDrawer(spot) {
 		const drawer = document.getElementById('ym-selected-spot-drawer');
 		if (!drawer || !spot) return;
@@ -834,17 +945,19 @@
 
 		drawer.innerHTML = `
 			<div class="ym-drawer-head">
-				<div>
+				<div style="min-width:0; flex:1;">
 					<div class="ym-badge-row" style="margin-bottom:3px;">
 						<span class="ym-venue-badge">${cat.shortLabel}</span>
 						${v ? `<span class="ym-venue-badge">${escapeHtml(v.name)}</span>` : ''}
 					</div>
-					<h3 class="ym-drawer-title">${escapeHtml(spot.place_name)}</h3>
-					${renderRatingHtml(spot)}
+					<div class="ym-title-rating-row">
+						<h3 class="ym-drawer-title">${escapeHtml(spot.place_name)}</h3>
+						${renderRatingHtml(spot)}
+					</div>
 				</div>
 				<button type="button" class="ym-drawer-close" id="ym-close-spot-drawer">×</button>
 			</div>
-			${spot.business_hours ? `<div style="font-size:11px; color:var(--ym-color-text-muted); margin-bottom:4px;">営業: ${escapeHtml(spot.business_hours)}</div>` : ''}
+			${renderBusinessHoursHtml(spot, false)}
 			<p style="margin:0 0 6px; font-size:12.5px; color:var(--ym-color-text); line-height:1.45;">${escapeHtml(spot.comment)}</p>
 			${extraReportsHtml}
 			<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
@@ -867,14 +980,16 @@
 		const dirUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(detail.place_name)}&destination_place_id=${encodeURIComponent(detail.place_id || '')}&travelmode=walking`;
 		drawer.innerHTML = `
 			<div class="ym-drawer-head">
-				<div>
-					<h3 class="ym-drawer-title">${escapeHtml(detail.place_name)}</h3>
-					${renderRatingHtml(detail)}
+				<div style="min-width:0; flex:1;">
+					<div class="ym-title-rating-row">
+						<h3 class="ym-drawer-title">${escapeHtml(detail.place_name)}</h3>
+						${renderRatingHtml(detail)}
+					</div>
 				</div>
 				<button type="button" class="ym-drawer-close" id="ym-close-spot-drawer">×</button>
 			</div>
-			${detail.business_hours ? `<div style="font-size:11px; color:var(--ym-color-text-muted); margin-bottom:6px;">営業: ${escapeHtml(detail.business_hours)}</div>` : ''}
-			<div style="display:flex; gap:6px; flex-wrap:wrap;">
+			${renderBusinessHoursHtml(detail, false)}
+			<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
 				<a href="${mapUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップで見る</a>
 				<a href="${dirUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップ経路</a>
 				<button type="button" class="ym-btn-add-unified" style="padding:6px 10px; font-size:11.5px;" id="ym-drawer-register-poi">＋ ここを寄り道に登録</button>
@@ -978,21 +1093,29 @@
 			spotsToPin = getFilteredSpots();
 		}
 
-		if (targetVenue && targetVenue.lat) {
-			const vMarker = new AdvancedMarkerElement({
-				position: { lat: Number(targetVenue.lat), lng: Number(targetVenue.lng) },
-				map: state.mainMap,
-				title: targetVenue.name,
-				gmpClickable: true,
-				content: createAdvMarkerPin('is-venue', targetVenue.name, () => {
-					state.mainMap.panTo({ lat: Number(targetVenue.lat), lng: Number(targetVenue.lng) });
+		const venuesToPin = targetVenue ? [targetVenue] : state.venues;
+		venuesToPin.forEach(v => {
+			if (!v || !v.lat || !v.lng) return;
+			const openVenueDetail = () => {
+				state.mainMap.panTo({ lat: Number(v.lat), lng: Number(v.lng) });
+				if (state.mainMap.getZoom() < 14) {
 					state.mainMap.setZoom(15);
-				})
+				}
+				showMainVenueDrawer(v);
+			};
+			const vMarker = new AdvancedMarkerElement({
+				position: { lat: Number(v.lat), lng: Number(v.lng) },
+				map: state.mainMap,
+				title: v.name,
+				gmpClickable: true,
+				content: createAdvMarkerPin('is-venue', v.name, openVenueDetail)
 			});
+			vMarker.addListener('gmp-click', openVenueDetail);
 			state.mainMarkers.push(vMarker);
-			if (isQuestionFocusMode) {
-				state.mainMap.panTo({ lat: Number(targetVenue.lat), lng: Number(targetVenue.lng) });
-			}
+		});
+
+		if (targetVenue && targetVenue.lat && isQuestionFocusMode) {
+			state.mainMap.panTo({ lat: Number(targetVenue.lat), lng: Number(targetVenue.lng) });
 		}
 
 		spotsToPin.forEach(s => {
@@ -1095,10 +1218,13 @@
 						<div class="ym-spot-card-layout">
 							<div class="ym-spot-card-main">
 								<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:3px; flex-wrap:wrap;">
-									<strong style="font-size:13.5px;">[${escapeHtml(sCat.shortLabel)}] ${escapeHtml(spot.place_name)}</strong>
+									<div class="ym-title-rating-row" style="margin-bottom:0;">
+										<strong class="ym-answer-spot-name" style="font-size:13.5px;">[${escapeHtml(sCat.shortLabel)}] ${escapeHtml(spot.place_name)}</strong>
+										${renderRatingHtml(spot)}
+									</div>
 									<span style="font-size:11px; color:var(--ym-color-text-muted);">助っ人: ${escapeHtml(report.nickname || '名無しの遠征民')}</span>
 								</div>
-								${renderRatingHtml(spot)}
+								${renderBusinessHoursHtml(spot, true)}
 								<p style="margin:0 0 8px; font-size:12.5px; color:var(--ym-color-text);">${escapeHtml(report.comment)}</p>
 							</div>
 							${photoUrl ? `<div class="ym-spot-thumb-wrap"><img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(spot.place_name)}" class="ym-spot-thumb-img" loading="lazy"></div>` : ''}
@@ -1211,9 +1337,11 @@
 		}
 		cardEl.innerHTML = `
 			<div style="font-size:10.5px; font-weight:700; color:var(--ym-color-text); margin-bottom:2px;">[${escapeHtml(statusLabel)}]</div>
-			<div style="font-size:13.5px; font-weight:700; color:var(--ym-color-text);">${escapeHtml(placeData.place_name || '（上の検索欄に店名を入力してください）')}</div>
-			${renderRatingHtml(placeData)}
-			${placeData.business_hours ? `<div style="font-size:11px; color:var(--ym-color-text-muted); margin-top:2px;">営業: ${escapeHtml(placeData.business_hours)}</div>` : ''}
+			<div class="ym-title-rating-row" style="margin-bottom:2px;">
+				<span style="font-size:13.5px; font-weight:700; color:var(--ym-color-text);">${escapeHtml(placeData.place_name || '（上の検索欄に店名を入力してください）')}</span>
+				${renderRatingHtml(placeData)}
+			</div>
+			${renderBusinessHoursHtml(placeData, true)}
 		`;
 		cardEl.classList.add('open');
 	}
@@ -1381,6 +1509,7 @@
 					place_name: document.getElementById('ym-helper-place-search').value.trim(),
 					address: '',
 					business_hours: '',
+					weekday_descriptions: [],
 					google_place_id: ev.placeId,
 					lat: clickLat,
 					lng: clickLng
@@ -1397,8 +1526,9 @@
 						place_name: detail.place_name || '',
 						address: detail.address || '',
 						business_hours: detail.business_hours || '',
+						weekday_descriptions: detail.weekday_descriptions || [],
 						rating: detail.rating || 0,
-						user_ratings_total: detail.user_ratings_total || 0,
+						user_rating_count: detail.user_rating_count || detail.user_ratings_total || 0,
 						google_place_id: detail.place_id || ev.placeId,
 						lat,
 						lng
@@ -1423,6 +1553,7 @@
 					place_name: currentName,
 					address: '',
 					business_hours: '',
+					weekday_descriptions: [],
 					google_place_id: '',
 					lat: clickLat,
 					lng: clickLng
@@ -1529,8 +1660,9 @@
 					place_name: detail.place_name || chosen.main_text,
 					address: detail.address || chosen.secondary_text || '',
 					business_hours: detail.business_hours || '',
+					weekday_descriptions: detail.weekday_descriptions || [],
 					rating: detail.rating || 0,
-					user_ratings_total: detail.user_ratings_total || 0,
+					user_rating_count: detail.user_rating_count || detail.user_ratings_total || 0,
 					google_place_id: detail.place_id || chosen.place_id,
 					lat: Number(detail.lat || 0),
 					lng: Number(detail.lng || 0)
@@ -1544,6 +1676,7 @@
 					place_name: chosen.main_text,
 					address: chosen.secondary_text || '',
 					business_hours: '',
+					weekday_descriptions: [],
 					google_place_id: chosen.place_id,
 					lat: 0,
 					lng: 0
@@ -1557,9 +1690,10 @@
 			existing_spot_id: spot.id,
 			place_name: spot.place_name,
 			address: spot.address || '',
-			business_hours: spot.business_hours || '',
+			business_hours: getFullBusinessHoursText(spot),
+			weekday_descriptions: getWeekdayDescriptions(spot),
 			rating: spot.rating || 0,
-			user_ratings_total: spot.user_ratings_total || 0,
+			user_rating_count: spot.user_rating_count || spot.user_ratings_total || 0,
 			google_place_id: spot.google_place_id || '',
 			lat: Number(spot.lat || 0),
 			lng: Number(spot.lng || 0)
@@ -1615,8 +1749,11 @@
 									</div>
 									<span style="font-size:11px; color:var(--ym-color-text-muted);">予定 ${groups}組</span>
 								</div>
-								<h3 class="ym-card-title">${escapeHtml(s.place_name)}</h3>
-								${renderRatingHtml(s)}
+								<div class="ym-title-rating-row">
+									<h3 class="ym-card-title">${escapeHtml(s.place_name)}</h3>
+									${renderRatingHtml(s)}
+								</div>
+								${renderBusinessHoursHtml(s, false)}
 								<p class="ym-card-body">${escapeHtml(s.comment)}</p>
 								${staticTags.length ? `<div class="ym-static-tags-wrap">${staticTags.map(t => `<span class="ym-static-tag">${escapeHtml(t)}</span>`).join('')}</div>` : ''}
 							</div>
@@ -2151,6 +2288,24 @@
 				closeMainSpotDrawer();
 				return;
 			}
+			const selectVenueBtn = e.target.closest('[data-drawer-select-venue]');
+			if (selectVenueBtn) {
+				const vid = Number(selectVenueBtn.dataset.drawerSelectVenue || 0);
+				state.selectedVenueId = vid;
+				const venueSelect = document.getElementById('ym-venue-select');
+				if (venueSelect) venueSelect.value = String(vid);
+				const v = getVenueById(vid);
+				if (v) {
+					showMainVenueDrawer(v);
+					if (state.mainMap && v.lat && v.lng) {
+						state.mainMap.panTo({ lat: Number(v.lat), lng: Number(v.lng) });
+						state.mainMap.setZoom(14);
+					}
+				}
+				await refreshMainMapPins();
+				renderActivePanel();
+				return;
+			}
 			const addShioriBtn = e.target.closest('[data-drawer-add-shiori]');
 			if (addShioriBtn) {
 				const sid = Number(addShioriBtn.dataset.drawerAddShiori);
@@ -2194,6 +2349,9 @@
 					place_name: poi.place_name,
 					address: poi.address || '',
 					business_hours: poi.business_hours || '',
+					weekday_descriptions: poi.weekday_descriptions || [],
+					rating: poi.rating || 0,
+					user_rating_count: poi.user_rating_count || poi.user_ratings_total || 0,
 					google_place_id: poi.place_id || '',
 					lat: Number(poi.lat || 0),
 					lng: Number(poi.lng || 0)
@@ -2752,6 +2910,13 @@
 			const budget = document.getElementById('ym-helper-budget').value;
 			const typedName = document.getElementById('ym-helper-place-search').value.trim();
 			const placeName = typedName || (state.helperSelectedPlace ? state.helperSelectedPlace.place_name : '');
+			const selRating = state.helperSelectedPlace ? Number(state.helperSelectedPlace.rating || 0) : 0;
+			const selRatingCount = state.helperSelectedPlace
+				? Number(state.helperSelectedPlace.user_rating_count || state.helperSelectedPlace.user_ratings_total || 0)
+				: 0;
+			const selWeekdays = (state.helperSelectedPlace && Array.isArray(state.helperSelectedPlace.weekday_descriptions))
+				? state.helperSelectedPlace.weekday_descriptions
+				: [];
 
 			try {
 				const res = await apiFetch('/spots', {
@@ -2775,7 +2940,8 @@
 						extra: Object.assign(
 							{},
 							budget ? { budget } : {},
-							state.helperSelectedPlace && state.helperSelectedPlace.rating ? { rating: state.helperSelectedPlace.rating, rating_count: state.helperSelectedPlace.user_ratings_total || 0 } : {}
+							selRating ? { rating: selRating, user_rating_count: selRatingCount } : {},
+							selWeekdays.length ? { weekday_descriptions: selWeekdays } : {}
 						),
 						auth_username: state.auth ? state.auth.username : '',
 						auth_password: state.auth ? state.auth.password : ''
@@ -2946,6 +3112,14 @@
 				return;
 			}
 
+			const selRating = state.spotSelectedPlace ? Number(state.spotSelectedPlace.rating || 0) : 0;
+			const selRatingCount = state.spotSelectedPlace
+				? Number(state.spotSelectedPlace.user_rating_count || state.spotSelectedPlace.user_ratings_total || 0)
+				: 0;
+			const selWeekdays = (state.spotSelectedPlace && Array.isArray(state.spotSelectedPlace.weekday_descriptions))
+				? state.spotSelectedPlace.weekday_descriptions
+				: [];
+
 			try {
 				const res = await apiFetch('/spots', {
 					method: 'POST',
@@ -2959,9 +3133,11 @@
 						lat: state.spotSelectedPlace ? state.spotSelectedPlace.lat : 0,
 						lng: state.spotSelectedPlace ? state.spotSelectedPlace.lng : 0,
 						comment: comment || 'おすすめスポット',
-						extra: state.spotSelectedPlace && state.spotSelectedPlace.rating
-							? { rating: state.spotSelectedPlace.rating, rating_count: state.spotSelectedPlace.user_ratings_total || 0 }
-							: {},
+						extra: Object.assign(
+							{},
+							selRating ? { rating: selRating, user_rating_count: selRatingCount } : {},
+							selWeekdays.length ? { weekday_descriptions: selWeekdays } : {}
+						),
 						auth_username: state.auth ? state.auth.username : '',
 						auth_password: state.auth ? state.auth.password : ''
 					})

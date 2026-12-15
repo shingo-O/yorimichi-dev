@@ -160,6 +160,58 @@ class YM_API {
 	}
 
 	/**
+	 * Google Places API の weekdayDescriptions（全7曜日）から
+	 * 「営業曜日・営業時間」と「定休日」をすべて省略なく整形する
+	 */
+	private static function format_weekday_descriptions( array $descriptions ): string {
+		if ( empty( $descriptions ) ) {
+			return '';
+		}
+
+		$open_groups = array();
+		$closed_days = array();
+
+		foreach ( $descriptions as $line ) {
+			$line = trim( (string) $line );
+			if ( '' === $line ) {
+				continue;
+			}
+			$parts = preg_split( '/[:：]\s*/u', $line, 2 );
+			if ( count( $parts ) < 2 ) {
+				$open_groups[ $line ][] = '';
+				continue;
+			}
+			$day_raw   = trim( $parts[0] );
+			$hours_raw = trim( $parts[1] );
+			$day_short = preg_replace( '/曜日$/u', '', $day_raw );
+
+			if ( false !== mb_strpos( $hours_raw, '定休日' ) || 0 === strcasecmp( $hours_raw, 'Closed' ) ) {
+				$closed_days[] = $day_short;
+			} else {
+				$open_groups[ $hours_raw ][] = $day_short;
+			}
+		}
+
+		$segments = array();
+		foreach ( $open_groups as $hours => $days ) {
+			$days = array_values( array_filter( $days ) );
+			if ( empty( $days ) ) {
+				$segments[] = $hours;
+			} elseif ( 7 === count( $days ) ) {
+				$segments[] = '全日 ' . $hours;
+			} else {
+				$segments[] = implode( '・', $days ) . ': ' . $hours;
+			}
+		}
+
+		if ( ! empty( $closed_days ) ) {
+			$segments[] = '定休: ' . implode( '・', $closed_days );
+		}
+
+		return implode( ' / ', $segments );
+	}
+
+	/**
 	 * Places API (New): オートコンプリート候補取得
 	 */
 	public static function places_autocomplete( WP_REST_Request $request ) {
@@ -277,7 +329,7 @@ class YM_API {
 	 * Place ID から詳細データを取得（Transient 24時間キャッシュ）
 	 */
 	private static function get_place_detail_cached( string $place_id ) {
-		$cache_key = 'ym_place_v2_' . md5( $place_id );
+		$cache_key = 'ym_place_v3_' . md5( $place_id );
 		$cached    = get_transient( $cache_key );
 		if ( is_array( $cached ) ) {
 			return $cached;
@@ -314,9 +366,11 @@ class YM_API {
 			return new WP_Error( 'places_api_error', $msg, array( 'status' => $code ?: 500 ) );
 		}
 
-		$hours_str = '';
+		$weekday_list = array();
+		$hours_str    = '';
 		if ( ! empty( $json['regularOpeningHours']['weekdayDescriptions'] ) && is_array( $json['regularOpeningHours']['weekdayDescriptions'] ) ) {
-			$hours_str = implode( ' / ', array_slice( $json['regularOpeningHours']['weekdayDescriptions'], 0, 2 ) );
+			$weekday_list = array_values( array_map( 'strval', $json['regularOpeningHours']['weekdayDescriptions'] ) );
+			$hours_str    = self::format_weekday_descriptions( $weekday_list );
 		}
 
 		$photo_name = '';
@@ -325,16 +379,17 @@ class YM_API {
 		}
 
 		$detail = array(
-			'place_id'          => $json['id'] ?? $place_id,
-			'place_name'        => $json['displayName']['text'] ?? '',
-			'address'           => $json['formattedAddress'] ?? '',
-			'lat'               => (float) ( $json['location']['latitude'] ?? 0 ),
-			'lng'               => (float) ( $json['location']['longitude'] ?? 0 ),
-			'business_hours'    => $hours_str,
-			'rating'            => isset( $json['rating'] ) ? (float) $json['rating'] : null,
-			'user_rating_count' => isset( $json['userRatingCount'] ) ? (int) $json['userRatingCount'] : 0,
-			'photo_name'        => $photo_name,
-			'photo_url'         => '',
+			'place_id'             => $json['id'] ?? $place_id,
+			'place_name'           => $json['displayName']['text'] ?? '',
+			'address'              => $json['formattedAddress'] ?? '',
+			'lat'                  => (float) ( $json['location']['latitude'] ?? 0 ),
+			'lng'                  => (float) ( $json['location']['longitude'] ?? 0 ),
+			'business_hours'       => $hours_str,
+			'weekday_descriptions' => $weekday_list,
+			'rating'               => isset( $json['rating'] ) ? (float) $json['rating'] : null,
+			'user_rating_count'    => isset( $json['userRatingCount'] ) ? (int) $json['userRatingCount'] : 0,
+			'photo_name'           => $photo_name,
+			'photo_url'            => '',
 		);
 
 		set_transient( $cache_key, $detail, DAY_IN_SECONDS );
@@ -443,7 +498,7 @@ class YM_API {
 	}
 
 	/**
-	 * 店舗登録時に Place ID から星評価・レビュー件数・1枚目写真URLを補完して extra_data に格納
+	 * 店舗登録時に Place ID から星評価・レビュー件数・全曜日営業時間・1枚目写真URLを補完して extra_data に格納
 	 */
 	private static function enrich_spot_extra_from_place( string $place_id, array $extra_data ): array {
 		$clean_id = preg_replace( '#^places/#', '', trim( $place_id ) );
@@ -458,6 +513,12 @@ class YM_API {
 			}
 			if ( ! isset( $extra_data['user_rating_count'] ) && (int) $detail['user_rating_count'] > 0 ) {
 				$extra_data['user_rating_count'] = (int) $detail['user_rating_count'];
+			}
+			if ( ! empty( $detail['weekday_descriptions'] ) ) {
+				$extra_data['weekday_descriptions'] = $detail['weekday_descriptions'];
+			}
+			if ( ! empty( $detail['business_hours'] ) ) {
+				$extra_data['full_business_hours'] = $detail['business_hours'];
 			}
 			$photo_name = (string) ( $detail['photo_name'] ?? '' );
 			$photo_url  = self::fetch_and_cache_place_photo( $clean_id, $photo_name );
@@ -634,56 +695,6 @@ class YM_API {
 	public static function build_payload(): array {
 		global $wpdb;
 
-		$venue_posts = get_posts(
-			array(
-				'post_type'   => 'ym_venue',
-				'numberposts' => -1,
-				'orderby'     => 'menu_order ID',
-				'order'       => 'ASC',
-			)
-		);
-
-		$venues = array();
-		foreach ( $venue_posts as $vp ) {
-			$raw_dates   = get_post_meta( $vp->ID, '_ym_event_dates', true );
-			$event_dates = array_values( array_filter( array_map( 'trim', explode( ',', (string) $raw_dates ) ) ) );
-			$venues[]    = array(
-				'id'          => (int) $vp->ID,
-				'name'        => $vp->post_title,
-				'tour'        => get_post_meta( $vp->ID, '_ym_tour', true ) ?: 'アピクラ電機 2027',
-				'prefecture'  => get_post_meta( $vp->ID, '_ym_prefecture', true ),
-				'dates'       => get_post_meta( $vp->ID, '_ym_dates', true ),
-				'event_dates' => $event_dates,
-				'lat'         => (float) get_post_meta( $vp->ID, '_ym_lat', true ),
-				'lng'         => (float) get_post_meta( $vp->ID, '_ym_lng', true ),
-				'open_time'   => get_post_meta( $vp->ID, '_ym_open_time', true ) ?: '17:00',
-				'start_time'  => get_post_meta( $vp->ID, '_ym_start_time', true ) ?: '18:00',
-				'end_time'    => '20:30',
-				'badge_title' => $vp->post_title . ' 遠征マスター',
-			);
-		}
-
-		$blog_posts = get_posts(
-			array(
-				'post_type'   => 'ym_blog',
-				'numberposts' => -1,
-				'orderby'     => 'ID',
-				'order'       => 'DESC',
-			)
-		);
-
-		$blogs = array();
-		foreach ( $blog_posts as $bp ) {
-			$blogs[] = array(
-				'id'       => (int) $bp->ID,
-				'venue_id' => (int) get_post_meta( $bp->ID, '_ym_venue_id', true ),
-				'title'    => $bp->post_title,
-				'url'      => get_post_meta( $bp->ID, '_ym_blog_url', true ),
-				'author'   => get_post_meta( $bp->ID, '_ym_author', true ),
-				'is_admin' => (int) get_post_meta( $bp->ID, '_ym_is_admin', true ),
-			);
-		}
-
 		$t_questions = $wpdb->prefix . 'ym_questions';
 		$t_spots     = $wpdb->prefix . 'ym_spots';
 		$t_reports   = $wpdb->prefix . 'ym_spot_reports';
@@ -755,12 +766,14 @@ class YM_API {
 			);
 		}
 
-		$today = wp_date( 'Y-m-d' );
-		$spots = array();
+		$today          = wp_date( 'Y-m-d' );
+		$spots          = array();
+		$spots_by_venue = array();
 		foreach ( $spots_raw as $s ) {
 			$sid              = (int) $s['id'];
+			$vid              = (int) $s['venue_id'];
 			$s['id']          = $sid;
-			$s['venue_id']    = (int) $s['venue_id'];
+			$s['venue_id']    = $vid;
 			$s['lat']         = (float) $s['lat'];
 			$s['lng']         = (float) $s['lng'];
 			$s['likes_count'] = (int) $s['likes_count'];
@@ -775,14 +788,18 @@ class YM_API {
 			}
 			$s['categories'] = $cats;
 
-			// 写真・評価・レビュー数をトップレベルにも展開してフロントから即参照可能にする
+			// 写真・評価・レビュー数・全曜日営業時間をトップレベルにも展開
 			$photo_url = (string) ( $s['extra']['photo_url'] ?? '' );
 			if ( '' === $photo_url && ! empty( $s['google_place_id'] ) ) {
 				$photo_url = self::get_local_cached_photo_url( (string) $s['google_place_id'] );
 			}
-			$s['photo_url']         = $photo_url;
-			$s['rating']            = isset( $s['extra']['rating'] ) ? (float) $s['extra']['rating'] : null;
-			$s['user_rating_count'] = (int) ( $s['extra']['user_rating_count'] ?? 0 );
+			$s['photo_url']            = $photo_url;
+			$s['rating']               = isset( $s['extra']['rating'] ) ? (float) $s['extra']['rating'] : null;
+			$s['user_rating_count']    = (int) ( $s['extra']['user_rating_count'] ?? 0 );
+			$s['weekday_descriptions'] = ( ! empty( $s['extra']['weekday_descriptions'] ) && is_array( $s['extra']['weekday_descriptions'] ) ) ? $s['extra']['weekday_descriptions'] : array();
+			if ( ! empty( $s['extra']['full_business_hours'] ) ) {
+				$s['business_hours'] = (string) $s['extra']['full_business_hours'];
+			}
 
 			$s['crowd_today_count'] = ( $s['crowd_today_date'] === $today ) ? (int) $s['crowd_today_count'] : 0;
 			$s['reports']           = $reports_by_spot[ $sid ] ?? array();
@@ -791,6 +808,59 @@ class YM_API {
 				'slots'        => array(),
 			);
 			$spots[]                = $s;
+			$spots_by_venue[ $vid ] = ( $spots_by_venue[ $vid ] ?? 0 ) + 1;
+		}
+
+		$venue_posts = get_posts(
+			array(
+				'post_type'   => 'ym_venue',
+				'numberposts' => -1,
+				'orderby'     => 'menu_order ID',
+				'order'       => 'ASC',
+			)
+		);
+
+		$venues = array();
+		foreach ( $venue_posts as $vp ) {
+			$vid         = (int) $vp->ID;
+			$raw_dates   = get_post_meta( $vid, '_ym_event_dates', true );
+			$event_dates = array_values( array_filter( array_map( 'trim', explode( ',', (string) $raw_dates ) ) ) );
+			$venues[]    = array(
+				'id'          => $vid,
+				'name'        => $vp->post_title,
+				'tour'        => get_post_meta( $vid, '_ym_tour', true ) ?: 'アピクラ電機 2027',
+				'prefecture'  => get_post_meta( $vid, '_ym_prefecture', true ),
+				'dates'       => get_post_meta( $vid, '_ym_dates', true ),
+				'event_dates' => $event_dates,
+				'lat'         => (float) get_post_meta( $vid, '_ym_lat', true ),
+				'lng'         => (float) get_post_meta( $vid, '_ym_lng', true ),
+				'open_time'   => get_post_meta( $vid, '_ym_open_time', true ) ?: '17:00',
+				'start_time'  => get_post_meta( $vid, '_ym_start_time', true ) ?: '18:00',
+				'end_time'    => '20:30',
+				'spot_count'  => (int) ( $spots_by_venue[ $vid ] ?? 0 ),
+				'badge_title' => $vp->post_title . ' 遠征マスター',
+			);
+		}
+
+		$blog_posts = get_posts(
+			array(
+				'post_type'   => 'ym_blog',
+				'numberposts' => -1,
+				'orderby'     => 'ID',
+				'order'       => 'DESC',
+			)
+		);
+
+		$blogs = array();
+		foreach ( $blog_posts as $bp ) {
+			$blogs[] = array(
+				'id'       => (int) $bp->ID,
+				'venue_id' => (int) get_post_meta( $bp->ID, '_ym_venue_id', true ),
+				'title'    => $bp->post_title,
+				'url'      => get_post_meta( $bp->ID, '_ym_blog_url', true ),
+				'author'   => get_post_meta( $bp->ID, '_ym_author', true ),
+				'is_admin' => (int) get_post_meta( $bp->ID, '_ym_is_admin', true ),
+			);
 		}
 
 		$plans_raw = $wpdb->get_results(
@@ -936,7 +1006,7 @@ class YM_API {
 		$time_slot        = sanitize_key( $params['time_slot'] ?? 'anytime' );
 		$place_name       = mb_substr( sanitize_text_field( $params['place_name'] ?? '' ), 0, 120 );
 		$address          = mb_substr( sanitize_text_field( $params['address'] ?? '' ), 0, 200 );
-		$business_hours   = mb_substr( sanitize_text_field( $params['business_hours'] ?? '' ), 0, 200 );
+		$business_hours   = mb_substr( sanitize_text_field( $params['business_hours'] ?? '' ), 0, 250 );
 		$google_place_id  = preg_replace( '#^places/#', '', sanitize_text_field( $params['google_place_id'] ?? '' ) );
 		$lat              = (float) ( $params['lat'] ?? 0 );
 		$lng              = (float) ( $params['lng'] ?? 0 );
@@ -1027,7 +1097,9 @@ class YM_API {
 				'tags_json'  => wp_json_encode( $merged_tags ),
 				'extra_json' => ! empty( $merged_extra ) ? wp_json_encode( $merged_extra, JSON_UNESCAPED_UNICODE ) : null,
 			);
-			if ( '' !== $business_hours && empty( $target_spot['business_hours'] ) ) {
+			if ( ! empty( $merged_extra['full_business_hours'] ) ) {
+				$update_fields['business_hours'] = mb_substr( sanitize_text_field( (string) $merged_extra['full_business_hours'] ), 0, 250 );
+			} elseif ( '' !== $business_hours && empty( $target_spot['business_hours'] ) ) {
 				$update_fields['business_hours'] = $business_hours;
 			}
 			if ( 0.0 !== $lat && 0.0 !== $lng && 0.0 === (float) $target_spot['lat'] ) {
@@ -1051,9 +1123,12 @@ class YM_API {
 			);
 		}
 
-		// 新規スポット登録時は1回だけ星評価・レビュー件数・1枚目写真を補完してローカル保存
+		// 新規スポット登録時は1回だけ星評価・レビュー件数・全曜日営業時間・1枚目写真を補完してローカル保存
 		if ( '' !== $google_place_id ) {
 			$extra_data = self::enrich_spot_extra_from_place( $google_place_id, $extra_data );
+			if ( ! empty( $extra_data['full_business_hours'] ) ) {
+				$business_hours = mb_substr( sanitize_text_field( (string) $extra_data['full_business_hours'] ), 0, 250 );
+			}
 		}
 
 		$wpdb->insert(
@@ -1689,8 +1764,8 @@ class YM_API {
 			),
 		);
 
-		$t_spots       = $wpdb->prefix . 'ym_spots';
-		$inserted_cnt  = 0;
+		$t_spots      = $wpdb->prefix . 'ym_spots';
+		$inserted_cnt = 0;
 
 		foreach ( $presets as $preset ) {
 			$body = array(
@@ -1743,14 +1818,22 @@ class YM_API {
 					continue;
 				}
 
-				$hours_str = '';
+				$weekday_list = array();
+				$hours_str    = '';
 				if ( ! empty( $pl['regularOpeningHours']['weekdayDescriptions'] ) && is_array( $pl['regularOpeningHours']['weekdayDescriptions'] ) ) {
-					$hours_str = implode( ' / ', array_slice( $pl['regularOpeningHours']['weekdayDescriptions'], 0, 2 ) );
+					$weekday_list = array_values( array_map( 'strval', $pl['regularOpeningHours']['weekdayDescriptions'] ) );
+					$hours_str    = self::format_weekday_descriptions( $weekday_list );
 				}
 
 				$extra = array(
 					'categories' => array( $preset['category'] ),
 				);
+				if ( ! empty( $weekday_list ) ) {
+					$extra['weekday_descriptions'] = $weekday_list;
+				}
+				if ( '' !== $hours_str ) {
+					$extra['full_business_hours'] = $hours_str;
+				}
 				if ( isset( $pl['rating'] ) ) {
 					$extra['rating'] = (float) $pl['rating'];
 				}
@@ -1774,7 +1857,7 @@ class YM_API {
 						'extra_json'      => wp_json_encode( $extra, JSON_UNESCAPED_UNICODE ),
 						'place_name'      => mb_substr( sanitize_text_field( $pl['displayName']['text'] ?? '' ), 0, 120 ),
 						'address'         => mb_substr( sanitize_text_field( $pl['formattedAddress'] ?? '' ), 0, 200 ),
-						'business_hours'  => mb_substr( sanitize_text_field( $hours_str ), 0, 200 ),
+						'business_hours'  => mb_substr( sanitize_text_field( $hours_str ), 0, 250 ),
 						'google_place_id' => $pid,
 						'lat'             => (float) ( $pl['location']['latitude'] ?? 0 ),
 						'lng'             => (float) ( $pl['location']['longitude'] ?? 0 ),
