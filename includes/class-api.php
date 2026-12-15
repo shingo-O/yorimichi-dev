@@ -1952,4 +1952,67 @@ class YM_API {
 			'is_official' => $is_official,
 		);
 	}
+	/**
+	 * 過去に「月・火のみ」で保存されたスポットの営業時間を全曜日データで上書き修復する
+	 */
+	public static function repair_incomplete_spot_hours(): int {
+		global $wpdb;
+
+		// 古い2曜日キャッシュ（transient）を削除
+		$wpdb->query(
+			"DELETE FROM {$wpdb->options}
+			 WHERE option_name LIKE '\_transient\_ym\_place\_detail\_%'
+			    OR option_name LIKE '\_transient\_timeout\_ym\_place\_detail\_%'"
+		);
+
+		$spots_table = self::get_spots_table_name();
+		$rows        = $wpdb->get_results(
+			"SELECT id, google_place_id, business_hours, extra_json
+			 FROM {$spots_table}
+			 WHERE google_place_id != ''",
+			ARRAY_A
+		);
+
+		if ( ! is_array( $rows ) ) {
+			return 0;
+		}
+
+		$updated_count = 0;
+		foreach ( $rows as $row ) {
+			$extra = ! empty( $row['extra_json'] ) ? json_decode( (string) $row['extra_json'], true ) : array();
+			if ( ! is_array( $extra ) ) {
+				$extra = array();
+			}
+
+			$hours = (string) ( $row['business_hours'] ?? '' );
+			// すでに全曜日配列がある、または水〜日・全日・無休が含まれていればスキップ（API節約）
+			if ( ! empty( $extra['weekday_descriptions'] ) || preg_match( '/(水|木|金|土|日|全日|無休)/u', $hours ) ) {
+				continue;
+			}
+
+			$place_id = sanitize_text_field( (string) $row['google_place_id'] );
+			$extra    = self::enrich_spot_extra_from_place( $place_id, $extra );
+			$new_hour = ! empty( $extra['full_business_hours'] )
+				? mb_substr( sanitize_text_field( (string) $extra['full_business_hours'] ), 0, 200 )
+				: $hours;
+
+			$wpdb->update(
+				$spots_table,
+				array(
+					'business_hours' => $new_hour,
+					'extra_json'     => wp_json_encode( $extra, JSON_UNESCAPED_UNICODE ),
+				),
+				array( 'id' => (int) $row['id'] ),
+				array( '%s', '%s' ),
+				array( '%d' )
+			);
+			++$updated_count;
+		}
+
+		if ( $updated_count > 0 ) {
+			self::rebuild_snapshot_json();
+		}
+
+		return $updated_count;
+	}
 }

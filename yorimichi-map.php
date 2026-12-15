@@ -357,6 +357,10 @@ function ym_render_settings_page() {
 		YM_API::rebuild_snapshot_json();
 		echo '<div class="notice notice-success"><p>JSONキャッシュを再生成しました。</p></div>';
 	}
+	if ( isset( $_POST['ym_repair_hours'] ) && check_admin_referer( 'ym_repair_hours_action' ) ) {
+		$repaired = YM_API::repair_incomplete_spot_hours();
+		echo '<div class="notice notice-success"><p>' . esc_html( $repaired ) . '件のスポットの営業時間を全曜日データに修復しました。</p></div>';
+	}
 
 	// 通報管理アクション（非表示確定 / 通報解除・復元）
 	if ( isset( $_POST['ym_moderate_action'] ) && check_admin_referer( 'ym_moderate_action_nonce' ) ) {
@@ -827,6 +831,12 @@ function ym_render_settings_page() {
 			<?php wp_nonce_field( 'ym_rebuild_cache_action' ); ?>
 			<input type="hidden" name="ym_rebuild_cache" value="1">
 			<?php submit_button( '高速JSONキャッシュを手動再生成する', 'secondary' ); ?>
+		</form>
+
+		<form method="post" style="margin-top:8px;">
+			<?php wp_nonce_field( 'ym_repair_hours_action' ); ?>
+			<input type="hidden" name="ym_repair_hours" value="1">
+			<?php submit_button( '月・火のみの古い営業時間を一括修復する', 'secondary' ); ?>
 		</form>
 	</div>
 	<?php

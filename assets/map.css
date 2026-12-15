@@ -1474,3 +1474,17 @@ body.ym-fullscreen-body {
 	box-shadow: 0 3px 10px rgba(51, 51, 51, 0.22);
 	max-width: calc(100vw - 175px);
 }
+/* Googleマップ右下の「キーボード ショートカット」のみ非表示（著作権表記は維持） */
+#ym-google-map .gm-style-cc button[aria-label*="キーボード"],
+#ym-google-map .gm-style-cc button[aria-label*="Keyboard"],
+#ym-helper-google-map .gm-style-cc button[aria-label*="キーボード"],
+#ym-helper-google-map .gm-style-cc button[aria-label*="Keyboard"] {
+	display: none !important;
+}
+
+/* 現在地ボタンをコピーライト表記と被らない位置へ調整 */
+.ym-gps-float-btn,
+#ym-gps-btn {
+	right: 10px !important;
+	bottom: 26px !important;
+}
