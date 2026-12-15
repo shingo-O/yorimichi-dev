@@ -1952,7 +1952,7 @@ class YM_API {
 			'is_official' => $is_official,
 		);
 	}
-	/**
+/**
 	 * 過去に「月・火のみ」で保存されたスポットの営業時間を全曜日データで上書き修復する
 	 */
 	public static function repair_incomplete_spot_hours(): int {
@@ -1967,9 +1967,8 @@ class YM_API {
 
 		$spots_table = $wpdb->prefix . 'ym_spots';
 		$rows        = $wpdb->get_results(
-			"SELECT id, google_place_id, business_hours, extra_json
-			 FROM {$spots_table}
-			 WHERE google_place_id != ''",
+			"SELECT id, place_name, address, lat, lng, google_place_id, business_hours, extra_json
+			 FROM {$spots_table}",
 			ARRAY_A
 		);
 
@@ -1977,7 +1976,9 @@ class YM_API {
 			return 0;
 		}
 
+		$api_key       = trim( (string) get_option( 'ym_google_maps_api_key', '' ) );
 		$updated_count = 0;
+
 		foreach ( $rows as $row ) {
 			$extra = ! empty( $row['extra_json'] ) ? json_decode( (string) $row['extra_json'], true ) : array();
 			if ( ! is_array( $extra ) ) {
@@ -1985,28 +1986,116 @@ class YM_API {
 			}
 
 			$hours = (string) ( $row['business_hours'] ?? '' );
-			// すでに全曜日配列がある、または水〜日・全日・無休が含まれていればスキップ（API節約）
-			if ( ! empty( $extra['weekday_descriptions'] ) || preg_match( '/(水|木|金|土|日|全日|無休)/u', $hours ) ) {
+
+			// すでに3曜日以上の配列が保存済みならスキップ
+			if ( ! empty( $extra['weekday_descriptions'] ) && is_array( $extra['weekday_descriptions'] ) && count( $extra['weekday_descriptions'] ) >= 3 ) {
 				continue;
 			}
 
-			$place_id = sanitize_text_field( (string) $row['google_place_id'] );
-			$extra    = self::enrich_spot_extra_from_place( $place_id, $extra );
+			// 水〜日の曜日表記がすでに入っている場合のみスキップ（「定休日」の「日」には反応させない）
+			if ( preg_match( '/(水曜日|木曜日|金曜日|土曜日|日曜日|(?:水|木|金|土|日)(?:・|:|：)|全日|無休)/u', $hours ) ) {
+				continue;
+			}
+
+			$place_id = sanitize_text_field( (string) ( $row['google_place_id'] ?? '' ) );
+
+			// google_place_id が空の古いデータは、店名と座標から Places API で ID を補完検索する
+			if ( '' === $place_id && '' !== $api_key && '' !== trim( (string) $row['place_name'] ) ) {
+				$query_text = trim( (string) $row['place_name'] . ' ' . (string) $row['address'] );
+				$body_arr   = array(
+					'textQuery'      => $query_text,
+					'languageCode'   => 'ja',
+					'maxResultCount' => 1,
+				);
+				$lat        = (float) ( $row['lat'] ?? 0 );
+				$lng        = (float) ( $row['lng'] ?? 0 );
+				if ( 0.0 !== $lat && 0.0 !== $lng ) {
+					$body_arr['locationBias'] = array(
+						'circle' => array(
+							'center' => array(
+								'latitude'  => $lat,
+								'longitude' => $lng,
+							),
+							'radius' => 500.0,
+						),
+					);
+				}
+
+				$res = wp_remote_post(
+					'https://places.googleapis.com/v1/places:searchText',
+					array(
+						'timeout' => 10,
+						'headers' => array(
+							'Content-Type'     => 'application/json',
+							'X-Goog-Api-Key'   => $api_key,
+							'X-Goog-FieldMask' => 'places.id',
+							'Referer'          => home_url( '/' ),
+						),
+						'body'    => wp_json_encode( $body_arr ),
+					)
+				);
+
+				if ( ! is_wp_error( $res ) && 200 === wp_remote_retrieve_response_code( $res ) ) {
+					$search_json = json_decode( wp_remote_retrieve_body( $res ), true );
+					if ( ! empty( $search_json['places'][0]['id'] ) ) {
+						$place_id = sanitize_text_field( (string) $search_json['places'][0]['id'] );
+					}
+				}
+			}
+
+			if ( '' === $place_id ) {
+				continue;
+			}
+
+			$extra = self::enrich_spot_extra_from_place( $place_id, $extra );
+
+			// APIキーにリファラー制限がある場合でも確実に取得できるよう、未取得時はリファラー付きで直接再取得
+			if ( empty( $extra['weekday_descriptions'] ) && '' !== $api_key ) {
+				$detail_res = wp_remote_get(
+					'https://places.googleapis.com/v1/places/' . rawurlencode( $place_id ) . '?languageCode=ja',
+					array(
+						'timeout' => 10,
+						'headers' => array(
+							'X-Goog-Api-Key'   => $api_key,
+							'X-Goog-FieldMask' => 'id,regularOpeningHours.weekdayDescriptions,rating,userRatingCount',
+							'Referer'          => home_url( '/' ),
+						),
+					)
+				);
+				if ( ! is_wp_error( $detail_res ) && 200 === wp_remote_retrieve_response_code( $detail_res ) ) {
+					$d_json = json_decode( wp_remote_retrieve_body( $detail_res ), true );
+					if ( ! empty( $d_json['regularOpeningHours']['weekdayDescriptions'] ) && is_array( $d_json['regularOpeningHours']['weekdayDescriptions'] ) ) {
+						$w_list                        = array_values( array_map( 'strval', $d_json['regularOpeningHours']['weekdayDescriptions'] ) );
+						$extra['weekday_descriptions'] = $w_list;
+						$extra['full_business_hours']  = self::format_weekday_descriptions( $w_list );
+					}
+					if ( ! isset( $extra['rating'] ) && isset( $d_json['rating'] ) ) {
+						$extra['rating'] = (float) $d_json['rating'];
+					}
+					if ( ! isset( $extra['user_rating_count'] ) && isset( $d_json['userRatingCount'] ) ) {
+						$extra['user_rating_count'] = (int) $d_json['userRatingCount'];
+					}
+				}
+			}
+
 			$new_hour = ! empty( $extra['full_business_hours'] )
 				? mb_substr( sanitize_text_field( (string) $extra['full_business_hours'] ), 0, 200 )
 				: $hours;
 
-			$wpdb->update(
-				$spots_table,
-				array(
-					'business_hours' => $new_hour,
-					'extra_json'     => wp_json_encode( $extra, JSON_UNESCAPED_UNICODE ),
-				),
-				array( 'id' => (int) $row['id'] ),
-				array( '%s', '%s' ),
-				array( '%d' )
-			);
-			++$updated_count;
+			if ( $new_hour !== $hours || ! empty( $extra['weekday_descriptions'] ) || $place_id !== (string) ( $row['google_place_id'] ?? '' ) ) {
+				$wpdb->update(
+					$spots_table,
+					array(
+						'google_place_id' => $place_id,
+						'business_hours'  => $new_hour,
+						'extra_json'      => wp_json_encode( $extra, JSON_UNESCAPED_UNICODE ),
+					),
+					array( 'id' => (int) $row['id'] ),
+					array( '%s', '%s', '%s' ),
+					array( '%d' )
+				);
+				++$updated_count;
+			}
 		}
 
 		if ( $updated_count > 0 ) {
