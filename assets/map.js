@@ -266,11 +266,9 @@
 
 		if (!parts.length) return '';
 
-		if (compact) {
-			return `<div style="font-size:11px; color:var(--ym-color-text-muted); margin:2px 0 4px;">営業: ${parts.join(' / ')}</div>`;
-		}
-
-		return `<div class="ym-hours-box">営業: ${parts.join(' / ')}</div>`;
+		const fontSize = compact ? '11px' : '11.5px';
+		const margin = compact ? '2px 0 4px' : '3px 0 6px';
+		return `<div class="ym-hours-line" style="font-size:${fontSize}; color:var(--ym-color-text-muted); margin:${margin}; line-height:1.5;">営業: ${parts.join(' / ')}</div>`;
 	}
 
 	function renderRatingHtml(item) {

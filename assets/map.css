@@ -429,14 +429,15 @@ body.ym-fullscreen-body {
 }
 
 /* 営業曜日・時間＆定休日ボックス */
-.ym-hours-box {
+.ym-hours-box,
+.ym-hours-line {
 	font-size: 11.5px;
 	color: var(--ym-color-text-muted);
-	background: var(--ym-color-bg-base);
-	border: 1px solid var(--ym-color-border);
-	border-radius: 5px;
-	padding: 5px 8px;
-	margin: 4px 0 6px;
+	background: transparent;
+	border: none;
+	border-radius: 0;
+	padding: 0;
+	margin: 3px 0 6px;
 	line-height: 1.5;
 }
 
