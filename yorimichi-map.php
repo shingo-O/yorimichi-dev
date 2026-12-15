@@ -353,6 +353,19 @@ function ym_render_settings_page() {
 	global $wpdb;
 
 	// JSONキャッシュ手動再生成
+	// 地図アイコン詳細キャッシュ（transient）の全消去
+	if ( isset( $_POST['ym_clear_place_cache'] ) && check_admin_referer( 'ym_clear_place_cache_action' ) ) {
+		YM_API::clear_all_place_detail_transients();
+		echo '<div class="notice notice-success"><p>地図アイコン詳細キャッシュをすべて削除しました。</p></div>';
+	}
+
+	// 個別スポットの手動削除
+	if ( isset( $_POST['ym_delete_spot_id'] ) && check_admin_referer( 'ym_delete_spot_action' ) ) {
+		$del_id = absint( $_POST['ym_delete_spot_id'] );
+		if ( YM_API::delete_spot_completely( $del_id ) ) {
+			echo '<div class="notice notice-success"><p>スポット（ID: ' . esc_html( (string) $del_id ) . '）を削除し、マップデータを更新しました。</p></div>';
+		}
+	}
 	if ( isset( $_POST['ym_rebuild_cache'] ) && check_admin_referer( 'ym_rebuild_cache_action' ) ) {
 		YM_API::rebuild_snapshot_json();
 		echo '<div class="notice notice-success"><p>JSONキャッシュを再生成しました。</p></div>';
@@ -832,6 +845,67 @@ function ym_render_settings_page() {
 			<input type="hidden" name="ym_rebuild_cache" value="1">
 			<?php submit_button( '高速JSONキャッシュを手動再生成する', 'secondary' ); ?>
 		</form>
+		<form method="post" style="margin-top:8px;">
+			<?php wp_nonce_field( 'ym_clear_place_cache_action' ); ?>
+			<input type="hidden" name="ym_clear_place_cache" value="1">
+			<?php submit_button( '地図アイコン詳細キャッシュを全消去する', 'secondary' ); ?>
+		</form>
+
+		<hr style="margin:24px 0;">
+		<h2>登録済みスポット一覧（手動確認・削除）</h2>
+		<p class="description">営業時間が一部のみになっているデータやテストデータをここで確認して手動で削除できます。削除すると公開マップのJSONも自動更新されます。</p>
+		<?php $admin_spots = YM_API::get_admin_spots_list(); ?>
+		<p><strong>登録件数：<?php echo esc_html( (string) count( $admin_spots ) ); ?>件</strong></p>
+
+		<?php if ( empty( $admin_spots ) ) : ?>
+			<p>現在登録されているスポットはありません。</p>
+		<?php else : ?>
+			<table class="wp-list-table widefat fixed striped" style="margin-top:10px;">
+				<thead>
+					<tr>
+						<th style="width:55px;">ID</th>
+						<th style="width:170px;">会場</th>
+						<th style="width:200px;">スポット名・住所</th>
+						<th>営業時間（保存データ）</th>
+						<th style="width:130px;">曜日データ</th>
+						<th style="width:85px;">操作</th>
+					</tr>
+				</thead>
+				<tbody>
+					<?php foreach ( $admin_spots as $sp ) : ?>
+						<tr>
+							<td><?php echo esc_html( (string) $sp['id'] ); ?></td>
+							<td><?php echo esc_html( $sp['venue_name'] ); ?></td>
+							<td>
+								<strong><?php echo esc_html( $sp['place_name'] ); ?></strong>
+								<?php if ( '' !== $sp['address'] ) : ?>
+									<br><span style="font-size:12px;color:#666;"><?php echo esc_html( $sp['address'] ); ?></span>
+								<?php endif; ?>
+							</td>
+							<td style="font-size:12px;word-break:break-all;">
+								<?php echo '' !== $sp['business_hours'] ? esc_html( $sp['business_hours'] ) : '<span style="color:#999;">（未設定）</span>'; ?>
+							</td>
+							<td>
+								<?php if ( $sp['weekday_count'] >= 7 ) : ?>
+									<span style="display:inline-block;padding:2px 6px;background:#e6f4ea;color:#137333;border-radius:4px;font-size:12px;font-weight:bold;">全7曜日あり</span>
+								<?php elseif ( $sp['weekday_count'] > 0 ) : ?>
+									<span style="display:inline-block;padding:2px 6px;background:#fce8e6;color:#c5221f;border-radius:4px;font-size:12px;font-weight:bold;"><?php echo esc_html( (string) $sp['weekday_count'] ); ?>曜日のみ</span>
+								<?php else : ?>
+									<span style="display:inline-block;padding:2px 6px;background:#fef7e0;color:#b06000;border-radius:4px;font-size:12px;">配列なし</span>
+								<?php endif; ?>
+							</td>
+							<td>
+								<form method="post" onsubmit="return confirm('ID: <?php echo esc_js( (string) $sp['id'] ); ?>「<?php echo esc_js( $sp['place_name'] ); ?>」を完全に削除しますか？');">
+									<?php wp_nonce_field( 'ym_delete_spot_action' ); ?>
+									<input type="hidden" name="ym_delete_spot_id" value="<?php echo esc_attr( (string) $sp['id'] ); ?>">
+									<button type="submit" class="button button-small" style="color:#b32d2e;border-color:#b32d2e;">削除</button>
+								</form>
+							</td>
+						</tr>
+					<?php endforeach; ?>
+				</tbody>
+			</table>
+		<?php endif; ?>
 
 		<form method="post" style="margin-top:8px;">
 			<?php wp_nonce_field( 'ym_repair_hours_action' ); ?>

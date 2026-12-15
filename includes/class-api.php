@@ -2105,4 +2105,93 @@ class YM_API {
 
 		return $updated_count;
 	}
+/**
+	 * 【管理画面用】登録済みスポット一覧と営業時間データの状態を取得
+	 */
+	public static function get_admin_spots_list(): array {
+		global $wpdb;
+		$spots_table = $wpdb->prefix . 'ym_spots';
+		$rows        = $wpdb->get_results(
+			"SELECT id, venue_id, category, place_name, address, business_hours, google_place_id, extra_json, is_hidden, created_at
+			 FROM {$spots_table}
+			 ORDER BY id DESC",
+			ARRAY_A
+		);
+
+		if ( ! is_array( $rows ) ) {
+			return array();
+		}
+
+		$list = array();
+		foreach ( $rows as $row ) {
+			$extra = ! empty( $row['extra_json'] ) ? json_decode( (string) $row['extra_json'], true ) : array();
+			if ( ! is_array( $extra ) ) {
+				$extra = array();
+			}
+
+			$weekday_count = ( ! empty( $extra['weekday_descriptions'] ) && is_array( $extra['weekday_descriptions'] ) )
+				? count( $extra['weekday_descriptions'] )
+				: 0;
+
+			$hours_display = ! empty( $extra['full_business_hours'] )
+				? (string) $extra['full_business_hours']
+				: (string) ( $row['business_hours'] ?? '' );
+
+			$venue_id   = (int) ( $row['venue_id'] ?? 0 );
+			$venue_name = $venue_id > 0 ? get_the_title( $venue_id ) : '';
+
+			$list[] = array(
+				'id'              => (int) $row['id'],
+				'venue_id'        => $venue_id,
+				'venue_name'      => '' !== $venue_name ? $venue_name : '未指定',
+				'place_name'      => (string) ( $row['place_name'] ?? '' ),
+				'address'         => (string) ( $row['address'] ?? '' ),
+				'business_hours'  => $hours_display,
+				'weekday_count'   => $weekday_count,
+				'google_place_id' => (string) ( $row['google_place_id'] ?? '' ),
+				'is_hidden'       => (int) ( $row['is_hidden'] ?? 0 ),
+				'created_at'      => (string) ( $row['created_at'] ?? '' ),
+			);
+		}
+
+		return $list;
+	}
+
+	/**
+	 * 【管理画面用】指定スポットをDBから完全削除し、JSONキャッシュを再生成
+	 */
+	public static function delete_spot_completely( int $spot_id ): bool {
+		global $wpdb;
+		if ( $spot_id <= 0 ) {
+			return false;
+		}
+
+		$spots_table   = $wpdb->prefix . 'ym_spots';
+		$reports_table = $wpdb->prefix . 'ym_spot_reports';
+		$items_table   = $wpdb->prefix . 'ym_plan_items';
+
+		$deleted = $wpdb->delete( $spots_table, array( 'id' => $spot_id ), array( '%d' ) );
+		if ( false === $deleted ) {
+			return false;
+		}
+
+		$wpdb->delete( $reports_table, array( 'spot_id' => $spot_id ), array( '%d' ) );
+		$wpdb->delete( $items_table, array( 'spot_id' => $spot_id ), array( '%d' ) );
+
+		self::rebuild_snapshot_json();
+		return true;
+	}
+
+	/**
+	 * 【管理画面用】地図アイコンタップ時の詳細キャッシュ（transient）を全消去
+	 */
+	public static function clear_all_place_detail_transients(): int {
+		global $wpdb;
+		$deleted = $wpdb->query(
+			"DELETE FROM {$wpdb->options}
+			 WHERE option_name LIKE '\_transient\_ym\_place\_%'
+			    OR option_name LIKE '\_transient\_timeout\_ym\_place\_%'"
+		);
+		return is_numeric( $deleted ) ? (int) $deleted : 0;
+	}
 }
