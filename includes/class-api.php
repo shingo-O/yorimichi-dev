@@ -1965,7 +1965,7 @@ class YM_API {
 			    OR option_name LIKE '\_transient\_timeout\_ym\_place\_detail\_%'"
 		);
 
-		$spots_table = self::get_spots_table_name();
+		$spots_table = $wpdb->prefix . 'ym_spots';
 		$rows        = $wpdb->get_results(
 			"SELECT id, google_place_id, business_hours, extra_json
 			 FROM {$spots_table}
