@@ -329,7 +329,7 @@ class YM_API {
 	 * Place ID から詳細データを取得（Transient 24時間キャッシュ）
 	 */
 	private static function get_place_detail_cached( string $place_id ) {
-		$cache_key = 'ym_place_v3_' . md5( $place_id );
+		$cache_key = 'ym_place_v4_' . md5( $place_id );
 		$cached    = get_transient( $cache_key );
 		if ( is_array( $cached ) ) {
 			return $cached;
@@ -1957,11 +1957,13 @@ class YM_API {
 	public static function repair_incomplete_spot_hours(): int {
 		global $wpdb;
 
-		// 古い2曜日キャッシュ（transient）を削除
+		// 古いキャッシュ（transient）を削除
 		$wpdb->query(
 			"DELETE FROM {$wpdb->options}
-			 WHERE option_name LIKE '\_transient\_ym\_place\_detail\_%'
-			    OR option_name LIKE '\_transient\_timeout\_ym\_place\_detail\_%'"
+			 WHERE option_name LIKE '\_transient\_ym\_place\_v3\_%'
+			    OR option_name LIKE '\_transient\_timeout\_ym\_place\_v3\_%'
+			    OR option_name LIKE '\_transient\_ym\_place\_v4\_%'
+			    OR option_name LIKE '\_transient\_timeout\_ym\_place\_v4\_%'"
 		);
 
 		$spots_table = $wpdb->prefix . 'ym_spots';
