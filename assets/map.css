@@ -217,6 +217,45 @@ body.ym-fullscreen-body {
 	cursor: pointer;
 }
 
+/* AdvancedMarkerElement 用カスタムピンバッジ */
+.ym-adv-marker {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	background: #ffffff;
+	color: #1a1a1a;
+	border: 2px solid #1a1a1a;
+	border-radius: 999px;
+	padding: 3px 7px;
+	font-size: 13px;
+	font-weight: 800;
+	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+	cursor: pointer;
+	line-height: 1;
+	white-space: nowrap;
+}
+
+.ym-adv-marker.is-venue {
+	background: #1a1a1a;
+	color: #ffffff;
+	border-color: #ffffff;
+	font-size: 14px;
+	padding: 4px 8px;
+}
+
+.ym-adv-marker.is-answered {
+	background: #2563eb;
+	color: #ffffff;
+	border-color: #ffffff;
+}
+
+.ym-adv-marker.is-selected {
+	background: #dc2626;
+	color: #ffffff;
+	border-color: #ffffff;
+	transform: scale(1.1);
+}
+
 /* 3タブ */
 .ym-tabs {
 	display: grid;
@@ -690,6 +729,61 @@ body.ym-fullscreen-body {
 	background: #1a1a1a;
 	color: #ffffff;
 	border-color: #1a1a1a;
+}
+
+/* Places API (New) オートコンプリート候補リスト */
+.ym-search-wrap {
+	position: relative;
+}
+
+.ym-autocomplete-dropdown {
+	display: none;
+	margin-top: 4px;
+	background: #ffffff;
+	border: 1px solid #1a1a1a;
+	border-radius: 8px;
+	box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
+	max-height: 220px;
+	overflow-y: auto;
+	z-index: 20;
+}
+
+.ym-autocomplete-dropdown.open {
+	display: block;
+}
+
+.ym-autocomplete-item {
+	display: block;
+	width: 100%;
+	text-align: left;
+	background: #ffffff;
+	border: none;
+	border-bottom: 1px solid #f1f5f9;
+	padding: 9px 11px;
+	cursor: pointer;
+}
+
+.ym-autocomplete-item:last-child {
+	border-bottom: none;
+}
+
+.ym-autocomplete-item:hover,
+.ym-autocomplete-item:active {
+	background: #f1f5f9;
+}
+
+.ym-autocomplete-main {
+	display: block;
+	font-size: 13px;
+	font-weight: 700;
+	color: #1a1a1a;
+}
+
+.ym-autocomplete-sub {
+	display: block;
+	font-size: 11px;
+	color: #64748b;
+	margin-top: 2px;
 }
 
 .ym-helper-details {
