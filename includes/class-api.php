@@ -20,6 +20,26 @@ class YM_API {
 
 		register_rest_route(
 			$ns,
+			'/places/autocomplete',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'places_autocomplete' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/places/details',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( __CLASS__, 'places_details' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			$ns,
 			'/questions',
 			array(
 				'methods'             => 'POST',
@@ -127,6 +147,157 @@ class YM_API {
 				'permission_callback' => '__return_true',
 			)
 		);
+	}
+
+	/**
+	 * Places API (New): オートコンプリート候補取得
+	 */
+	public static function places_autocomplete( WP_REST_Request $request ) {
+		$api_key = get_option( 'ym_google_maps_api_key', '' );
+		if ( '' === $api_key ) {
+			return new WP_Error( 'no_api_key', 'Google Maps APIキーが未設定です。', array( 'status' => 400 ) );
+		}
+
+		$params = $request->get_json_params() ?: array();
+		$input  = mb_substr( sanitize_text_field( $params['input'] ?? '' ), 0, 80 );
+		$lat    = (float) ( $params['lat'] ?? 0 );
+		$lng    = (float) ( $params['lng'] ?? 0 );
+
+		if ( '' === $input ) {
+			return rest_ensure_response( array( 'suggestions' => array() ) );
+		}
+
+		$body = array(
+			'input'               => $input,
+			'languageCode'        => 'ja',
+			'includedRegionCodes' => array( 'jp' ),
+		);
+
+		if ( 0.0 !== $lat && 0.0 !== $lng ) {
+			$body['locationBias'] = array(
+				'circle' => array(
+					'center' => array(
+						'latitude'  => $lat,
+						'longitude' => $lng,
+					),
+					'radius' => 5000.0,
+				),
+			);
+		}
+
+		$response = wp_remote_post(
+			'https://places.googleapis.com/v1/places:autocomplete',
+			array(
+				'timeout' => 10,
+				'headers' => array(
+					'Content-Type'     => 'application/json',
+					'X-Goog-Api-Key'   => $api_key,
+					'X-Goog-FieldMask' => 'suggestions.placePrediction.placeId,suggestions.placePrediction.text,suggestions.placePrediction.structuredFormat',
+					'Referer'          => home_url( '/' ),
+				),
+				'body'    => wp_json_encode( $body, JSON_UNESCAPED_UNICODE ),
+			)
+		);
+
+		if ( is_wp_error( $response ) ) {
+			return new WP_Error( 'places_http_error', $response->get_error_message(), array( 'status' => 502 ) );
+		}
+
+		$code = wp_remote_retrieve_response_code( $response );
+		$json = json_decode( wp_remote_retrieve_body( $response ), true );
+
+		if ( $code >= 400 || ! is_array( $json ) ) {
+			$msg = $json['error']['message'] ?? 'Places API (New) 候補取得エラー';
+			return new WP_Error( 'places_api_error', $msg, array( 'status' => $code ?: 500 ) );
+		}
+
+		$results = array();
+		foreach ( ( $json['suggestions'] ?? array() ) as $item ) {
+			if ( empty( $item['placePrediction'] ) ) {
+				continue;
+			}
+			$pred      = $item['placePrediction'];
+			$place_id  = preg_replace( '#^places/#', '', (string) ( $pred['placeId'] ?? '' ) );
+			$main_text = $pred['structuredFormat']['mainText']['text'] ?? ( $pred['text']['text'] ?? '' );
+			$sub_text  = $pred['structuredFormat']['secondaryText']['text'] ?? '';
+
+			if ( '' !== $place_id && '' !== $main_text ) {
+				$results[] = array(
+					'place_id'       => $place_id,
+					'main_text'      => $main_text,
+					'secondary_text' => $sub_text,
+				);
+			}
+		}
+
+		return rest_ensure_response( array( 'suggestions' => array_slice( $results, 0, 6 ) ) );
+	}
+
+	/**
+	 * Places API (New): Place ID から店舗詳細・座標を取得（24時間キャッシュ付き）
+	 */
+	public static function places_details( WP_REST_Request $request ) {
+		$api_key = get_option( 'ym_google_maps_api_key', '' );
+		if ( '' === $api_key ) {
+			return new WP_Error( 'no_api_key', 'Google Maps APIキーが未設定です。', array( 'status' => 400 ) );
+		}
+
+		$raw_id   = sanitize_text_field( (string) $request->get_param( 'place_id' ) );
+		$place_id = preg_replace( '#^places/#', '', $raw_id );
+
+		if ( '' === $place_id ) {
+			return new WP_Error( 'invalid_place_id', 'place_id が指定されていません。', array( 'status' => 400 ) );
+		}
+
+		$cache_key = 'ym_place_v1_' . md5( $place_id );
+		$cached    = get_transient( $cache_key );
+		if ( is_array( $cached ) ) {
+			return rest_ensure_response( $cached );
+		}
+
+		$url      = 'https://places.googleapis.com/v1/places/' . rawurlencode( $place_id ) . '?languageCode=ja';
+		$response = wp_remote_get(
+			$url,
+			array(
+				'timeout' => 10,
+				'headers' => array(
+					'Content-Type'     => 'application/json',
+					'X-Goog-Api-Key'   => $api_key,
+					'X-Goog-FieldMask' => 'id,displayName,formattedAddress,location,regularOpeningHours',
+					'Referer'          => home_url( '/' ),
+				),
+			)
+		);
+
+		if ( is_wp_error( $response ) ) {
+			return new WP_Error( 'places_http_error', $response->get_error_message(), array( 'status' => 502 ) );
+		}
+
+		$code = wp_remote_retrieve_response_code( $response );
+		$json = json_decode( wp_remote_retrieve_body( $response ), true );
+
+		if ( $code >= 400 || ! is_array( $json ) ) {
+			$msg = $json['error']['message'] ?? 'Places API (New) 詳細取得エラー';
+			return new WP_Error( 'places_api_error', $msg, array( 'status' => $code ?: 500 ) );
+		}
+
+		$hours_str = '';
+		if ( ! empty( $json['regularOpeningHours']['weekdayDescriptions'] ) && is_array( $json['regularOpeningHours']['weekdayDescriptions'] ) ) {
+			$hours_str = implode( ' / ', array_slice( $json['regularOpeningHours']['weekdayDescriptions'], 0, 2 ) );
+		}
+
+		$detail = array(
+			'place_id'       => $json['id'] ?? $place_id,
+			'place_name'     => $json['displayName']['text'] ?? '',
+			'address'        => $json['formattedAddress'] ?? '',
+			'lat'            => (float) ( $json['location']['latitude'] ?? 0 ),
+			'lng'            => (float) ( $json['location']['longitude'] ?? 0 ),
+			'business_hours' => $hours_str,
+		);
+
+		set_transient( $cache_key, $detail, DAY_IN_SECONDS );
+
+		return rest_ensure_response( $detail );
 	}
 
 	public static function get_cache_paths(): array {
@@ -466,10 +637,6 @@ class YM_API {
 		);
 	}
 
-	/**
-	 * 「解決済みにする」「再開する」の権限ロック
-	 * 管理者（manage_options / is_official）またはログイン中の作成者本人のみ許可
-	 */
 	public static function toggle_close_question( WP_REST_Request $request ) {
 		global $wpdb;
 		$qid    = absint( $request['id'] );
@@ -585,6 +752,16 @@ class YM_API {
 			);
 			if ( '' !== $business_hours && empty( $target_spot['business_hours'] ) ) {
 				$update_fields['business_hours'] = $business_hours;
+			}
+			if ( 0.0 !== $lat && 0.0 !== $lng && 0.0 === (float) $target_spot['lat'] ) {
+				$update_fields['lat'] = $lat;
+				$update_fields['lng'] = $lng;
+			}
+			if ( '' !== $address && empty( $target_spot['address'] ) ) {
+				$update_fields['address'] = $address;
+			}
+			if ( '' !== $google_place_id && empty( $target_spot['google_place_id'] ) ) {
+				$update_fields['google_place_id'] = $google_place_id;
 			}
 			$wpdb->update( $t_spots, $update_fields, array( 'id' => $sid ) );
 

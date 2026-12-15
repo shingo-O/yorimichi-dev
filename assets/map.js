@@ -80,14 +80,12 @@
 		dragPayload: null,
 		mainMap: null,
 		mainMarkers: [],
-		infoWindow: null,
 		helperMap: null,
 		helperMarkers: [],
 		helperSelectionMarker: null,
 		helperSelectedPlace: null,
 		helperQuestionId: 0,
-		spotSelectedPlace: null,
-		placesSessionToken: null
+		spotSelectedPlace: null
 	};
 
 	function loadSavedAuth() {
@@ -222,9 +220,6 @@
 		return upcoming || state.venues[0].id;
 	}
 
-	/**
-	 * loading=async で読み込まれる Google Maps JS API の準備完了を安全に待機
-	 */
 	function waitForGoogleMaps(timeoutMs = 10000) {
 		return new Promise(resolve => {
 			if (window.google && window.google.maps && typeof window.google.maps.importLibrary === 'function') {
@@ -244,10 +239,16 @@
 		});
 	}
 
-	function createAdvMarkerBadge(text, variant = '') {
+	function createAdvMarkerBadge(text, variant = '', onClickFn = null) {
 		const el = document.createElement('div');
 		el.className = 'ym-adv-marker' + (variant ? ' ' + variant : '');
 		el.textContent = text;
+		if (typeof onClickFn === 'function') {
+			el.addEventListener('click', ev => {
+				ev.stopPropagation();
+				onClickFn();
+			});
+		}
 		return el;
 	}
 
@@ -364,6 +365,9 @@
 							<button type="button" id="ym-gps-btn" class="ym-gps-float-btn">📍 現在地</button>
 						</div>
 
+						<!-- メイン地図タップ時に開く地点詳細カード -->
+						<div id="ym-selected-spot-drawer" class="ym-selected-spot-drawer"></div>
+
 						<nav class="ym-tabs">
 							<button type="button" class="ym-tab-btn active" data-tab="questions">お助け募集</button>
 							<button type="button" class="ym-tab-btn" data-tab="spots">みんなの寄り道</button>
@@ -398,7 +402,7 @@
 				</div>
 			</div>
 
-			<!-- 2. 「助っ人としてお店を教える」Googleマップ主役化モーダル（Places API New対応） -->
+			<!-- 2. 「助っ人としてお店を教える」Googleマップ主役化モーダル（Places API New REST対応） -->
 			<div id="ym-helper-modal" class="ym-modal-backdrop">
 				<div class="ym-modal">
 					<div class="ym-modal-header">
@@ -413,11 +417,13 @@
 					<div style="font-size:11px; color:#64748b; margin-bottom:4px;">地図上のスポット・ピンをタップするか、下の検索窓・候補からお店を選択</div>
 					<div id="ym-helper-pin-strip" class="ym-helper-pin-strip"></div>
 
+					<!-- 選択した地点の詳細プレビューカード -->
+					<div id="ym-helper-place-card" class="ym-helper-place-card"></div>
+
 					<form id="ym-helper-form">
 						<div class="ym-form-group ym-search-wrap">
 							<input type="text" id="ym-helper-place-search" class="ym-input" autocomplete="off" placeholder="店名を入力して検索（例：ラーメン 〇〇）" required>
 							<div id="ym-helper-autocomplete-list" class="ym-autocomplete-dropdown"></div>
-							<div id="ym-helper-selected-badge" style="margin-top:5px; font-size:12px; font-weight:700; color:#047857;"></div>
 						</div>
 
 						<div class="ym-form-group">
@@ -657,6 +663,75 @@
 		});
 	}
 
+	/**
+	 * メイン地図のピン／施設タップ時に地点詳細カードを地図直下に表示
+	 */
+	function showMainSpotDrawer(spot) {
+		const drawer = document.getElementById('ym-selected-spot-drawer');
+		if (!drawer || !spot) return;
+
+		const cat = CATEGORIES[spot.category] || CATEGORIES.other;
+		const v = getVenueById(spot.venue_id);
+		const dirUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(spot.place_name)}&destination_place_id=${encodeURIComponent(spot.google_place_id || '')}&travelmode=walking`;
+		const reports = spot.reports || [];
+		const extraReportsHtml = reports.length
+			? `<div style="margin-top:6px; padding-top:6px; border-top:1px dashed #e2e8f0; font-size:11.5px; color:#334155;">
+				${reports.slice(0, 3).map(r => `<div style="margin-bottom:3px;">💬 ${escapeHtml(r.comment)} <span style="color:#64748b;">(${escapeHtml(r.nickname || '遠征民')})</span></div>`).join('')}
+			   </div>`
+			: '';
+
+		drawer.innerHTML = `
+			<div class="ym-drawer-head">
+				<div>
+					<div class="ym-badge-row" style="margin-bottom:3px;">
+						<span class="ym-venue-badge">${cat.icon} ${cat.shortLabel}</span>
+						${v ? `<span class="ym-venue-badge">${escapeHtml(v.name)}</span>` : ''}
+					</div>
+					<h3 class="ym-drawer-title">${escapeHtml(spot.place_name)}</h3>
+				</div>
+				<button type="button" class="ym-drawer-close" id="ym-close-spot-drawer">×</button>
+			</div>
+			${spot.address ? `<div style="font-size:11px; color:#64748b; margin-bottom:3px;">📍 ${escapeHtml(spot.address)}</div>` : ''}
+			${spot.business_hours ? `<div style="font-size:11px; color:#475569; margin-bottom:4px;">🕒 ${escapeHtml(spot.business_hours)}</div>` : ''}
+			<p style="margin:0 0 6px; font-size:12.5px; color:#1a1a1a; line-height:1.45;">${escapeHtml(spot.comment)}</p>
+			${extraReportsHtml}
+			<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+				<a href="${dirUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップ経路 ↗</a>
+				<button type="button" class="ym-btn-add-unified" style="padding:6px 10px; font-size:11.5px;" data-drawer-add-shiori="${spot.id}">＋ しおり候補へ</button>
+				<button type="button" class="ym-btn-secondary" data-drawer-like-spot="${spot.id}">👍 ${spot.likes_count || 0}</button>
+			</div>
+		`;
+		drawer.classList.add('open');
+	}
+
+	function showMainPoiDrawer(detail) {
+		const drawer = document.getElementById('ym-selected-spot-drawer');
+		if (!drawer || !detail) return;
+		const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(detail.place_name)}&query_place_id=${encodeURIComponent(detail.place_id || '')}`;
+		drawer.innerHTML = `
+			<div class="ym-drawer-head">
+				<div>
+					<span class="ym-venue-badge" style="margin-bottom:3px; display:inline-block;">Googleマップ地点</span>
+					<h3 class="ym-drawer-title">${escapeHtml(detail.place_name)}</h3>
+				</div>
+				<button type="button" class="ym-drawer-close" id="ym-close-spot-drawer">×</button>
+			</div>
+			${detail.address ? `<div style="font-size:11px; color:#64748b; margin-bottom:4px;">📍 ${escapeHtml(detail.address)}</div>` : ''}
+			${detail.business_hours ? `<div style="font-size:11px; color:#475569; margin-bottom:6px;">🕒 ${escapeHtml(detail.business_hours)}</div>` : ''}
+			<div style="display:flex; gap:6px; flex-wrap:wrap;">
+				<a href="${mapUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップで見る ↗</a>
+				<button type="button" class="ym-btn-add-unified" style="padding:6px 10px; font-size:11.5px;" id="ym-drawer-register-poi">＋ ここを寄り道に登録</button>
+			</div>
+		`;
+		drawer._poiDetail = detail;
+		drawer.classList.add('open');
+	}
+
+	function closeMainSpotDrawer() {
+		const drawer = document.getElementById('ym-selected-spot-drawer');
+		if (drawer) drawer.classList.remove('open');
+	}
+
 	async function initMainGoogleMap() {
 		const mapEl = document.getElementById('ym-google-map');
 		if (!mapEl) return;
@@ -677,9 +752,31 @@
 			mapTypeControl: false,
 			streetViewControl: false,
 			fullscreenControl: false,
-			clickableIcons: false
+			clickableIcons: true
 		});
-		state.infoWindow = new google.maps.InfoWindow();
+
+		// メイン地図上の施設アイコン（POI）タップ時にも Places API (New) 経由で地点詳細を表示
+		state.mainMap.addListener('click', async ev => {
+			if (!ev.placeId) {
+				closeMainSpotDrawer();
+				return;
+			}
+			ev.stop();
+			const existing = state.spots.find(s => s.google_place_id && s.google_place_id === ev.placeId);
+			if (existing) {
+				showMainSpotDrawer(existing);
+				return;
+			}
+			try {
+				const detail = await apiFetch(`/places/details?place_id=${encodeURIComponent(ev.placeId)}`, { method: 'GET' });
+				if (detail && detail.place_name) {
+					showMainPoiDrawer(detail);
+				}
+			} catch (err) {
+				console.error(err);
+			}
+		});
+
 		await refreshMainMapPins();
 	}
 
@@ -700,7 +797,11 @@
 				position: { lat: Number(venue.lat), lng: Number(venue.lng) },
 				map: state.mainMap,
 				title: venue.name,
-				content: createAdvMarkerBadge('⚡ 会場', 'is-venue')
+				gmpClickable: true,
+				content: createAdvMarkerBadge('⚡ 会場', 'is-venue', () => {
+					state.mainMap.panTo({ lat: Number(venue.lat), lng: Number(venue.lng) });
+					state.mainMap.setZoom(15);
+				})
 			});
 			state.mainMarkers.push(vMarker);
 		}
@@ -709,23 +810,18 @@
 		filtered.forEach(s => {
 			if (!s.lat || !s.lng) return;
 			const cat = CATEGORIES[s.category] || CATEGORIES.other;
+			const openSpotDetail = () => {
+				state.mainMap.panTo({ lat: Number(s.lat), lng: Number(s.lng) });
+				showMainSpotDrawer(s);
+			};
 			const marker = new AdvancedMarkerElement({
 				position: { lat: Number(s.lat), lng: Number(s.lng) },
 				map: state.mainMap,
 				title: s.place_name,
-				content: createAdvMarkerBadge(cat.icon)
+				gmpClickable: true,
+				content: createAdvMarkerBadge(cat.icon, '', openSpotDetail)
 			});
-			marker.addListener('gmp-click', () => {
-				const dirUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(s.place_name)}&destination_place_id=${encodeURIComponent(s.google_place_id || '')}&travelmode=walking`;
-				state.infoWindow.setContent(`
-					<div style="max-width:220px; font-family:sans-serif;">
-						<div style="font-weight:800; font-size:13px; margin-bottom:4px;">${escapeHtml(s.place_name)}</div>
-						<div style="font-size:11.5px; color:#334155; margin-bottom:8px;">${escapeHtml(s.comment)}</div>
-						<a href="${dirUrl}" target="_blank" rel="noopener" style="display:block; text-align:center; background:#1a1a1a; color:#fff; text-decoration:none; padding:7px 10px; border-radius:6px; font-size:11.5px; font-weight:700;">Googleマップで経路を見る ↗</a>
-					</div>
-				`);
-				state.infoWindow.open({ anchor: marker, map: state.mainMap });
-			});
+			marker.addListener('gmp-click', openSpotDetail);
 			state.mainMarkers.push(marker);
 		});
 	}
@@ -788,7 +884,7 @@
 			if (mode === 'many_answers') return ansB - ansA;
 			if (mode === 'newest') return b.id - a.id;
 			if (a.is_closed !== b.is_closed) return a.is_closed - b.is_closed;
-			if (a.is_urgent !== b.is_urgent) return b.is_urgent - a.is_urgent;
+			if (a.is_urgent !== b.is_urgent) return a.is_urgent - b.is_urgent;
 			return b.id - a.id;
 		});
 
@@ -931,8 +1027,25 @@
 	}
 
 	/**
-	 * 「助っ人としてお店を教える」モーダル（Places API New + AdvancedMarkerElement 対応）
+	 * ミニマップ下で「選択中の地点詳細カード」を更新表示
 	 */
+	function renderHelperSelectedPlaceCard(placeData, statusLabel = '選択中の地点') {
+		const cardEl = document.getElementById('ym-helper-place-card');
+		if (!cardEl) return;
+		if (!placeData) {
+			cardEl.classList.remove('open');
+			cardEl.innerHTML = '';
+			return;
+		}
+		cardEl.innerHTML = `
+			<div style="font-size:10.5px; font-weight:800; color:#047857; margin-bottom:2px;">📍 ${escapeHtml(statusLabel)}</div>
+			<div style="font-size:13.5px; font-weight:800; color:#1a1a1a;">${escapeHtml(placeData.place_name || '（下の欄に店名を入力してください）')}</div>
+			${placeData.address ? `<div style="font-size:11px; color:#64748b; margin-top:2px;">${escapeHtml(placeData.address)}</div>` : ''}
+			${placeData.business_hours ? `<div style="font-size:11px; color:#475569; margin-top:2px;">🕒 ${escapeHtml(placeData.business_hours)}</div>` : ''}
+		`;
+		cardEl.classList.add('open');
+	}
+
 	function openHelperAnswerModal(questionId) {
 		const q = getQuestionById(questionId);
 		if (!q) return;
@@ -947,7 +1060,7 @@
 		`;
 
 		document.getElementById('ym-helper-form').reset();
-		document.getElementById('ym-helper-selected-badge').textContent = '';
+		renderHelperSelectedPlaceCard(null);
 		const acList = document.getElementById('ym-helper-autocomplete-list');
 		if (acList) {
 			acList.innerHTML = '';
@@ -980,6 +1093,8 @@
 
 	async function setHelperSelectionMarker(lat, lng, title) {
 		if (!state.helperMap || !lat || !lng) return;
+		const ready = await waitForGoogleMaps(3000);
+		if (!ready) return;
 		const { AdvancedMarkerElement } = await google.maps.importLibrary('marker');
 		if (state.helperSelectionMarker) {
 			state.helperSelectionMarker.map = null;
@@ -988,7 +1103,7 @@
 			position: { lat: Number(lat), lng: Number(lng) },
 			map: state.helperMap,
 			title: title || '選択中の地点',
-			content: createAdvMarkerBadge('選択中', 'is-selected')
+			content: createAdvMarkerBadge('📍 選択中', 'is-selected')
 		});
 		state.helperMap.panTo({ lat: Number(lat), lng: Number(lng) });
 	}
@@ -1004,7 +1119,6 @@
 
 		const { Map } = await google.maps.importLibrary('maps');
 		const { AdvancedMarkerElement } = await google.maps.importLibrary('marker');
-		const { Place } = await google.maps.importLibrary('places');
 
 		const center = venue && venue.lat ? { lat: Number(venue.lat), lng: Number(venue.lng) } : { lat: 35.6812, lng: 139.7671 };
 		state.helperMap = new Map(mapEl, {
@@ -1038,66 +1152,89 @@
 		pinCandidates.forEach(s => {
 			if (!s.lat || !s.lng) return;
 			const isAns = existingAnswerIds.has(Number(s.id));
+			const pickFn = () => selectExistingSpotForHelper(s);
 			const marker = new AdvancedMarkerElement({
 				position: { lat: Number(s.lat), lng: Number(s.lng) },
 				map: state.helperMap,
 				title: s.place_name,
-				content: createAdvMarkerBadge(isAns ? '★ 回答済' : '📍 登録済', isAns ? 'is-answered' : '')
+				gmpClickable: true,
+				content: createAdvMarkerBadge(isAns ? '★ 回答済' : '📍 登録済', isAns ? 'is-answered' : '', pickFn)
 			});
-			marker.addListener('gmp-click', () => selectExistingSpotForHelper(s));
+			marker.addListener('gmp-click', pickFn);
 			state.helperMarkers.push(marker);
 		});
 
-		// 地図上のスポット（POI）および任意地点タップに対応（Places API New の Place クラス使用）
+		// ミニマップタップ処理（Places API New REST プロキシ使用 ＋ 即時ピン立て保証）
 		state.helperMap.addListener('click', async ev => {
+			const clickLat = ev.latLng ? ev.latLng.lat() : 0;
+			const clickLng = ev.latLng ? ev.latLng.lng() : 0;
+
 			if (ev.placeId) {
 				ev.stop();
-				const badgeEl = document.getElementById('ym-helper-selected-badge');
-				badgeEl.textContent = '店舗情報を取得中...';
+				document.querySelectorAll('.ym-helper-pin-chip').forEach(c => c.classList.remove('active'));
+
+				// まずタップ座標に即座にピンを立てる
+				state.helperSelectedPlace = {
+					existing_spot_id: 0,
+					place_name: document.getElementById('ym-helper-place-search').value.trim(),
+					address: '',
+					business_hours: '',
+					google_place_id: ev.placeId,
+					lat: clickLat,
+					lng: clickLng
+				};
+				renderHelperSelectedPlaceCard({ place_name: '店舗情報を取得中...', address: '' }, '地図から選択中');
+				await setHelperSelectionMarker(clickLat, clickLng, '店舗情報を取得中...');
+
 				try {
-					const place = new Place({ id: ev.placeId, requestedLanguage: 'ja' });
-					await place.fetchFields({ fields: ['id', 'displayName', 'formattedAddress', 'location'] });
-					const lat = place.location ? place.location.lat() : (ev.latLng ? ev.latLng.lat() : 0);
-					const lng = place.location ? place.location.lng() : (ev.latLng ? ev.latLng.lng() : 0);
-					const name = place.displayName || '';
+					const detail = await apiFetch(`/places/details?place_id=${encodeURIComponent(ev.placeId)}`, { method: 'GET' });
+					const lat = detail.lat || clickLat;
+					const lng = detail.lng || clickLng;
 					state.helperSelectedPlace = {
 						existing_spot_id: 0,
-						place_name: name,
-						address: place.formattedAddress || '',
-						google_place_id: place.id || ev.placeId,
+						place_name: detail.place_name || '',
+						address: detail.address || '',
+						business_hours: detail.business_hours || '',
+						google_place_id: detail.place_id || ev.placeId,
 						lat,
 						lng
 					};
-					document.getElementById('ym-helper-place-search').value = name;
-					badgeEl.textContent = `地図から選択中：${name}`;
-					document.querySelectorAll('.ym-helper-pin-chip').forEach(c => c.classList.remove('active'));
-					await setHelperSelectionMarker(lat, lng, name);
+					document.getElementById('ym-helper-place-search').value = state.helperSelectedPlace.place_name;
+					if (detail.business_hours && !document.getElementById('ym-helper-hours').value) {
+						document.getElementById('ym-helper-hours').value = detail.business_hours;
+					}
+					renderHelperSelectedPlaceCard(state.helperSelectedPlace, '地図から選択中');
+					await setHelperSelectionMarker(lat, lng, state.helperSelectedPlace.place_name);
 				} catch (err) {
 					console.error(err);
-					badgeEl.textContent = '※店舗詳細を取得できませんでした。検索窓から店名を入力してください。';
+					renderHelperSelectedPlaceCard(
+						{ place_name: '指定地点（上の欄に店名を入力してください）', address: '' },
+						'地図の座標を取得しました'
+					);
 				}
 			} else if (ev.latLng) {
-				// POIアイコンがない場所をタップした場合でも座標を保持して選択可能にする
-				const lat = ev.latLng.lat();
-				const lng = ev.latLng.lng();
 				const currentName = document.getElementById('ym-helper-place-search').value.trim();
 				state.helperSelectedPlace = {
 					existing_spot_id: 0,
 					place_name: currentName,
 					address: '',
+					business_hours: '',
 					google_place_id: '',
-					lat,
-					lng
+					lat: clickLat,
+					lng: clickLng
 				};
-				document.getElementById('ym-helper-selected-badge').textContent = '地図の指定地点を選択中（上の欄に店名を入力してください）';
 				document.querySelectorAll('.ym-helper-pin-chip').forEach(c => c.classList.remove('active'));
-				await setHelperSelectionMarker(lat, lng, currentName || '指定地点');
+				renderHelperSelectedPlaceCard(
+					{ place_name: currentName || '指定地点（上の検索欄に店名を入力してください）', address: `緯度 ${clickLat.toFixed(5)}, 経度 ${clickLng.toFixed(5)}` },
+					'地図上の位置を指定しました'
+				);
+				await setHelperSelectionMarker(clickLat, clickLng, currentName || '指定地点');
 			}
 		});
 	}
 
 	/**
-	 * Places API (New) の AutocompleteSuggestion を使った検索バー候補表示のセットアップ
+	 * Places API (New) REST エンドポイントを使ったオートコンプリート候補表示
 	 */
 	function bindPlacesAutocompleteInput(inputId, listId, getBiasVenueFn, onSelectPlaceFn) {
 		const inputEl = document.getElementById(inputId);
@@ -1129,60 +1266,38 @@
 				listEl.classList.remove('open');
 				return;
 			}
-			debounceTimer = setTimeout(() => fetchSuggestions(query), 260);
+			debounceTimer = setTimeout(() => fetchSuggestions(query), 280);
 		}
 
 		async function fetchSuggestions(query) {
-			const ready = await waitForGoogleMaps(2000);
-			if (!ready) return;
-
 			try {
-				const { AutocompleteSuggestion, AutocompleteSessionToken } = await google.maps.importLibrary('places');
-				if (!state.placesSessionToken) {
-					state.placesSessionToken = new AutocompleteSessionToken();
-				}
-
 				const venue = getBiasVenueFn();
-				const request = {
-					input: query,
-					sessionToken: state.placesSessionToken,
-					includedRegionCodes: ['jp'],
-					requestedLanguage: 'ja'
-				};
-				if (venue && venue.lat && venue.lng) {
-					request.locationBias = {
-						center: { lat: Number(venue.lat), lng: Number(venue.lng) },
-						radius: 5000
-					};
-				}
-
-				const { suggestions } = await AutocompleteSuggestion.fetchAutocompleteSuggestions(request);
-				if (!suggestions || !suggestions.length) {
+				const res = await apiFetch('/places/autocomplete', {
+					method: 'POST',
+					body: JSON.stringify({
+						input: query,
+						lat: venue && venue.lat ? Number(venue.lat) : 0,
+						lng: venue && venue.lng ? Number(venue.lng) : 0
+					})
+				});
+				const suggestions = (res && res.suggestions) ? res.suggestions : [];
+				if (!suggestions.length) {
 					listEl.innerHTML = '';
 					listEl.classList.remove('open');
 					return;
 				}
 
-				listEl.innerHTML = suggestions
-					.filter(s => s.placePrediction)
-					.slice(0, 6)
-					.map((s, idx) => {
-						const pred = s.placePrediction;
-						const mainText = pred.mainText ? pred.mainText.toString() : (pred.text ? pred.text.toString() : '');
-						const subText = pred.secondaryText ? pred.secondaryText.toString() : '';
-						return `
-							<button type="button" class="ym-autocomplete-item" data-ac-idx="${idx}">
-								<span class="ym-autocomplete-main">${escapeHtml(mainText)}</span>
-								${subText ? `<span class="ym-autocomplete-sub">${escapeHtml(subText)}</span>` : ''}
-							</button>
-						`;
-					})
-					.join('');
+				listEl.innerHTML = suggestions.map((s, idx) => `
+					<button type="button" class="ym-autocomplete-item" data-ac-idx="${idx}">
+						<span class="ym-autocomplete-main">${escapeHtml(s.main_text)}</span>
+						${s.secondary_text ? `<span class="ym-autocomplete-sub">${escapeHtml(s.secondary_text)}</span>` : ''}
+					</button>
+				`).join('');
 
-				listEl._suggestions = suggestions.filter(s => s.placePrediction).slice(0, 6);
+				listEl._suggestions = suggestions;
 				listEl.classList.add('open');
 			} catch (err) {
-				console.error('AutocompleteSuggestion error:', err);
+				console.error('Places autocomplete error:', err);
 			}
 		}
 
@@ -1191,26 +1306,35 @@
 			if (!itemBtn || !listEl._suggestions) return;
 			const idx = Number(itemBtn.dataset.acIdx);
 			const chosen = listEl._suggestions[idx];
-			if (!chosen || !chosen.placePrediction) return;
+			if (!chosen) return;
 
 			listEl.classList.remove('open');
-			try {
-				const place = chosen.placePrediction.toPlace();
-				await place.fetchFields({ fields: ['id', 'displayName', 'formattedAddress', 'location'] });
-				state.placesSessionToken = null; // セッション完了
+			inputEl.value = chosen.main_text;
 
+			try {
+				const detail = await apiFetch(`/places/details?place_id=${encodeURIComponent(chosen.place_id)}`, { method: 'GET' });
 				const placeData = {
 					existing_spot_id: 0,
-					place_name: place.displayName || inputEl.value.trim(),
-					address: place.formattedAddress || '',
-					google_place_id: place.id || '',
-					lat: place.location ? place.location.lat() : 0,
-					lng: place.location ? place.location.lng() : 0
+					place_name: detail.place_name || chosen.main_text,
+					address: detail.address || chosen.secondary_text || '',
+					business_hours: detail.business_hours || '',
+					google_place_id: detail.place_id || chosen.place_id,
+					lat: Number(detail.lat || 0),
+					lng: Number(detail.lng || 0)
 				};
 				inputEl.value = placeData.place_name;
 				await onSelectPlaceFn(placeData);
 			} catch (err) {
-				console.error('Place fetchFields error:', err);
+				console.error('Places details error:', err);
+				await onSelectPlaceFn({
+					existing_spot_id: 0,
+					place_name: chosen.main_text,
+					address: chosen.secondary_text || '',
+					business_hours: '',
+					google_place_id: chosen.place_id,
+					lat: 0,
+					lng: 0
+				});
 			}
 		});
 	}
@@ -1220,12 +1344,13 @@
 			existing_spot_id: spot.id,
 			place_name: spot.place_name,
 			address: spot.address || '',
+			business_hours: spot.business_hours || '',
 			google_place_id: spot.google_place_id || '',
 			lat: Number(spot.lat || 0),
 			lng: Number(spot.lng || 0)
 		};
 		document.getElementById('ym-helper-place-search').value = spot.place_name;
-		document.getElementById('ym-helper-selected-badge').textContent = `登録済み店舗を選択中：${spot.place_name}`;
+		renderHelperSelectedPlaceCard(state.helperSelectedPlace, '登録済みスポットを選択中');
 		const acList = document.getElementById('ym-helper-autocomplete-list');
 		if (acList) acList.classList.remove('open');
 
@@ -1523,7 +1648,7 @@
 	}
 
 	function bindGlobalEvents() {
-		// Places API (New) オートコンプリートのバインド（助っ人モーダル & スポット登録モーダル）
+		// Places API (New) REST 経由のオートコンプリートバインド
 		bindPlacesAutocompleteInput(
 			'ym-helper-place-search',
 			'ym-helper-autocomplete-list',
@@ -1533,7 +1658,10 @@
 			},
 			async placeData => {
 				state.helperSelectedPlace = placeData;
-				document.getElementById('ym-helper-selected-badge').textContent = `選択中：${placeData.place_name}`;
+				if (placeData.business_hours && !document.getElementById('ym-helper-hours').value) {
+					document.getElementById('ym-helper-hours').value = placeData.business_hours;
+				}
+				renderHelperSelectedPlaceCard(placeData, '検索候補から選択中');
 				document.querySelectorAll('.ym-helper-pin-chip').forEach(c => c.classList.remove('active'));
 				if (placeData.lat && placeData.lng) {
 					await setHelperSelectionMarker(placeData.lat, placeData.lng, placeData.place_name);
@@ -1555,7 +1683,70 @@
 			}
 		);
 
-		// ブラウザの戻る／進む操作とURLパラメータ（?q= / ?shiori=）同期
+		// メイン地図下の詳細ドロワー内イベント
+		document.getElementById('ym-selected-spot-drawer').addEventListener('click', async e => {
+			if (e.target.id === 'ym-close-spot-drawer') {
+				closeMainSpotDrawer();
+				return;
+			}
+			const addShioriBtn = e.target.closest('[data-drawer-add-shiori]');
+			if (addShioriBtn) {
+				const sid = Number(addShioriBtn.dataset.drawerAddShiori);
+				if (!state.activeShiori) {
+					state.pendingCandidateSpotId = sid;
+					openCreateShioriModal();
+					return;
+				}
+				state.activeShiori.items = state.activeShiori.items || [];
+				state.activeShiori.items.push({
+					item_type: 'candidate',
+					spot_id: sid,
+					day_number: state.activeShioriDay,
+					custom_time: '',
+					custom_title: '',
+					memo: ''
+				});
+				await persistActiveShiori();
+				renderActiveShioriDock();
+				alert('しおりの候補ストックに追加しました！');
+				return;
+			}
+			const likeBtn = e.target.closest('[data-drawer-like-spot]');
+			if (likeBtn) {
+				const sid = Number(likeBtn.dataset.drawerLikeSpot);
+				const res = await apiFetch(`/spots/${sid}/like`, { method: 'POST' });
+				const sp = getSpotById(sid);
+				if (sp && res) {
+					sp.likes_count = res.likes_count;
+					showMainSpotDrawer(sp);
+				}
+				renderActivePanel();
+				return;
+			}
+			if (e.target.id === 'ym-drawer-register-poi') {
+				const drawer = document.getElementById('ym-selected-spot-drawer');
+				const poi = drawer ? drawer._poiDetail : null;
+				if (!poi) return;
+				state.spotSelectedPlace = {
+					existing_spot_id: 0,
+					place_name: poi.place_name,
+					address: poi.address || '',
+					business_hours: poi.business_hours || '',
+					google_place_id: poi.place_id || '',
+					lat: Number(poi.lat || 0),
+					lng: Number(poi.lng || 0)
+				};
+				document.getElementById('ym-spot-mode').value = 'public_spot';
+				document.getElementById('ym-spot-modal-title').textContent = 'おすすめ地点を登録する';
+				document.getElementById('ym-spot-name').value = poi.place_name;
+				document.getElementById('ym-spot-selected-badge').textContent = `地図データ取得済み：${poi.place_name}`;
+				if (state.selectedVenueId > 0) {
+					document.getElementById('ym-spot-venue').value = String(state.selectedVenueId);
+				}
+				document.getElementById('ym-spot-modal').classList.add('open');
+			}
+		});
+
 		window.addEventListener('popstate', () => {
 			const params = new URLSearchParams(window.location.search);
 			const qId = Number(params.get('q') || 0);
@@ -1566,9 +1757,9 @@
 			}
 		});
 
-		// 会場変更
 		document.getElementById('ym-venue-select').addEventListener('change', async e => {
 			state.selectedVenueId = Number(e.target.value || 0);
+			closeMainSpotDrawer();
 			const v = getVenueById(state.selectedVenueId);
 			if (state.mainMap && v && v.lat) {
 				state.mainMap.panTo({ lat: Number(v.lat), lng: Number(v.lng) });
@@ -1578,7 +1769,6 @@
 			renderActivePanel();
 		});
 
-		// 種類・時間チップ
 		document.getElementById('ym-cat-filter-row').addEventListener('click', async e => {
 			const btn = e.target.closest('[data-filter-cat]');
 			if (!btn) return;
@@ -1599,7 +1789,6 @@
 			renderActivePanel();
 		});
 
-		// 3タブ切り替え
 		document.querySelector('.ym-tabs').addEventListener('click', e => {
 			const btn = e.target.closest('.ym-tab-btn');
 			if (!btn) return;
@@ -1609,7 +1798,6 @@
 			renderActiveShioriDock();
 		});
 
-		// GPS現在地
 		document.getElementById('ym-gps-btn').addEventListener('click', () => {
 			if (!navigator.geolocation || !state.mainMap) return;
 			navigator.geolocation.getCurrentPosition(pos => {
@@ -1618,7 +1806,6 @@
 			});
 		});
 
-		// ヘッダーボタン
 		document.getElementById('ym-open-help-btn').addEventListener('click', () => {
 			document.getElementById('ym-help-modal').classList.add('open');
 		});
@@ -1626,7 +1813,6 @@
 			document.getElementById('ym-auth-modal').classList.add('open');
 		});
 
-		// 右下FAB
 		document.getElementById('ym-fab-question').addEventListener('click', () => {
 			if (state.selectedVenueId > 0) {
 				document.getElementById('ym-q-venue').value = String(state.selectedVenueId);
@@ -1649,7 +1835,6 @@
 			document.getElementById('ym-spot-modal').classList.add('open');
 		});
 
-		// モーダル閉じる
 		document.body.addEventListener('click', e => {
 			const closeBtn = e.target.closest('[data-close-modal]');
 			if (closeBtn) {
@@ -1661,7 +1846,6 @@
 			}
 		});
 
-		// プッシュボタングループ選択共通
 		['ym-helper-cat-grid', 'ym-q-cat-grid', 'ym-q-time-grid', 'ym-spot-cat-grid'].forEach(gridId => {
 			const el = document.getElementById(gridId);
 			if (!el) return;
@@ -1678,7 +1862,6 @@
 			if (btn) btn.classList.toggle('selected');
 		});
 
-		// パネル内の動的イベント委譲
 		document.getElementById('ym-panel-content').addEventListener('click', async e => {
 			if (e.target.id === 'ym-sort-questions' || e.target.id === 'ym-sort-spots') return;
 
@@ -1710,9 +1893,12 @@
 			const focusBtn = e.target.closest('[data-focus-spot]');
 			if (focusBtn) {
 				const s = getSpotById(Number(focusBtn.dataset.focusSpot));
-				if (s && state.mainMap && s.lat && s.lng) {
-					state.mainMap.panTo({ lat: Number(s.lat), lng: Number(s.lng) });
-					state.mainMap.setZoom(16);
+				if (s) {
+					showMainSpotDrawer(s);
+					if (state.mainMap && s.lat && s.lng) {
+						state.mainMap.panTo({ lat: Number(s.lat), lng: Number(s.lng) });
+						state.mainMap.setZoom(16);
+					}
 				}
 				return;
 			}
@@ -1967,9 +2153,12 @@
 				const s = getSpotById(Number(focusBtn.dataset.focusSpot));
 				document.getElementById('ym-q-detail-modal').classList.remove('open');
 				updateUrlParam('q', null);
-				if (s && state.mainMap && s.lat && s.lng) {
-					state.mainMap.panTo({ lat: Number(s.lat), lng: Number(s.lng) });
-					state.mainMap.setZoom(16);
+				if (s) {
+					showMainSpotDrawer(s);
+					if (state.mainMap && s.lat && s.lng) {
+						state.mainMap.panTo({ lat: Number(s.lat), lng: Number(s.lng) });
+						state.mainMap.setZoom(16);
+					}
 				}
 			}
 		});
@@ -1989,7 +2178,7 @@
 			const tags = Array.from(document.querySelectorAll('#ym-helper-tags-grid .ym-push-btn.selected')).map(b => b.dataset.tag);
 			const budget = document.getElementById('ym-helper-budget').value;
 			const typedName = document.getElementById('ym-helper-place-search').value.trim();
-			const placeName = (state.helperSelectedPlace && state.helperSelectedPlace.place_name) ? state.helperSelectedPlace.place_name : typedName;
+			const placeName = typedName || (state.helperSelectedPlace ? state.helperSelectedPlace.place_name : '');
 
 			try {
 				const res = await apiFetch('/spots', {
@@ -2165,8 +2354,9 @@
 					body: JSON.stringify({
 						venue_id: venueId,
 						category: catBtn ? catBtn.dataset.val : 'ramen',
-						place_name: state.spotSelectedPlace ? state.spotSelectedPlace.place_name : name,
+						place_name: name || (state.spotSelectedPlace ? state.spotSelectedPlace.place_name : ''),
 						address: state.spotSelectedPlace ? state.spotSelectedPlace.address : '',
+						business_hours: state.spotSelectedPlace ? state.spotSelectedPlace.business_hours : '',
 						google_place_id: state.spotSelectedPlace ? state.spotSelectedPlace.google_place_id : '',
 						lat: state.spotSelectedPlace ? state.spotSelectedPlace.lat : 0,
 						lng: state.spotSelectedPlace ? state.spotSelectedPlace.lng : 0,

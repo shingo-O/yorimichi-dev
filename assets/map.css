@@ -217,8 +217,49 @@ body.ym-fullscreen-body {
 	cursor: pointer;
 }
 
+/* メイン地図タップ時に表示される地点詳細ドロワーカード */
+.ym-selected-spot-drawer {
+	display: none;
+	background: #ffffff;
+	border-bottom: 2px solid #1a1a1a;
+	padding: 10px 12px;
+	box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+}
+
+.ym-selected-spot-drawer.open {
+	display: block;
+}
+
+.ym-drawer-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 4px;
+}
+
+.ym-drawer-title {
+	margin: 0;
+	font-size: 14.5px;
+	font-weight: 800;
+	color: #1a1a1a;
+}
+
+.ym-drawer-close {
+	background: #f1f5f9;
+	border: none;
+	border-radius: 4px;
+	width: 26px;
+	height: 26px;
+	font-size: 15px;
+	font-weight: 700;
+	cursor: pointer;
+	flex-shrink: 0;
+}
+
 /* AdvancedMarkerElement 用カスタムピンバッジ */
 .ym-adv-marker {
+	pointer-events: auto;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -226,7 +267,7 @@ body.ym-fullscreen-body {
 	color: #1a1a1a;
 	border: 2px solid #1a1a1a;
 	border-radius: 999px;
-	padding: 3px 7px;
+	padding: 4px 8px;
 	font-size: 13px;
 	font-weight: 800;
 	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
@@ -239,7 +280,7 @@ body.ym-fullscreen-body {
 	background: #1a1a1a;
 	color: #ffffff;
 	border-color: #ffffff;
-	font-size: 14px;
+	font-size: 13px;
 	padding: 4px 8px;
 }
 
@@ -253,7 +294,7 @@ body.ym-fullscreen-body {
 	background: #dc2626;
 	color: #ffffff;
 	border-color: #ffffff;
-	transform: scale(1.1);
+	transform: scale(1.12);
 }
 
 /* 3タブ */
@@ -700,6 +741,20 @@ body.ym-fullscreen-body {
 	height: 100%;
 }
 
+/* ミニマップで選択した店舗の詳細プレビューカード */
+.ym-helper-place-card {
+	display: none;
+	background: #f8fafc;
+	border: 1px solid #1a1a1a;
+	border-radius: 8px;
+	padding: 8px 10px;
+	margin-bottom: 8px;
+}
+
+.ym-helper-place-card.open {
+	display: block;
+}
+
 .ym-helper-pin-strip {
 	display: flex;
 	gap: 6px;
@@ -861,7 +916,6 @@ body.ym-fullscreen-body {
 	border-color: #1a1a1a;
 }
 
-/* 候補ストックエリア */
 .ym-candidate-box {
 	background: #f8fafc;
 	border: 1px dashed #94a3b8;
@@ -897,7 +951,6 @@ body.ym-fullscreen-body {
 	box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
 }
 
-/* 1日の時間軸カレンダー */
 .ym-time-calendar {
 	border: 1px solid #e2e8f0;
 	border-radius: 8px;
@@ -983,7 +1036,6 @@ body.ym-fullscreen-body {
 	font-weight: 800;
 }
 
-/* 編集中のしおり復帰ミニバー */
 .ym-active-shiori-dock {
 	position: fixed;
 	left: 12px;
