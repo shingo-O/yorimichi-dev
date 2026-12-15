@@ -5,7 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class YM_DB {
 
-	const DB_VERSION = '1.2.1';
+	const DB_VERSION = '1.2.2';
 
 	public static function activate() {
 		self::create_tables();
@@ -287,5 +287,274 @@ class YM_DB {
 		if ( file_exists( $snapshot_path ) ) {
 			@unlink( $snapshot_path );
 		}
+	}
+
+	/**
+	 * テスト用：実在する会場周辺のチェーン店・ファミレス・ファストフードを複数会場へ一括登録
+	 */
+	public static function seed_test_chain_spots(): int {
+		global $wpdb;
+		$table = $wpdb->prefix . 'ym_spots';
+		$now   = current_time( 'mysql' );
+
+		$venues = get_posts(
+			array(
+				'post_type'   => 'ym_venue',
+				'numberposts' => -1,
+				'post_status' => 'publish',
+			)
+		);
+
+		$find_venue_id = static function ( string $keyword ) use ( $venues ): int {
+			foreach ( $venues as $v ) {
+				if ( false !== mb_strpos( $v->post_title, $keyword ) ) {
+					return (int) $v->ID;
+				}
+			}
+			return ! empty( $venues ) ? (int) $venues[0]->ID : 0;
+		};
+
+		$samples = array(
+			// 1. 広島文化学園HBGホール
+			array(
+				'venue_kw'       => '広島文化学園',
+				'spot_type'      => 'local',
+				'category'       => 'food',
+				'time_slot'      => 'after_live',
+				'place_name'     => 'マクドナルド 広島本通店',
+				'address'        => '広島県広島市中区本通8-26',
+				'business_hours' => '06:30〜23:00',
+				'lat'            => 34.3932100,
+				'lng'            => 132.4593500,
+				'comment'        => '本通商店街内の大型店。23時頃まで営業しているので終演後にサクッと食べて帰るのに便利。',
+			),
+			array(
+				'venue_kw'       => '広島文化学園',
+				'spot_type'      => 'local',
+				'category'       => 'food',
+				'time_slot'      => 'after_live',
+				'place_name'     => 'ガスト 広島大手町店',
+				'address'        => '広島県広島市中区大手町2-7-7',
+				'business_hours' => '07:00〜翌02:00',
+				'lat'            => 34.3924800,
+				'lng'            => 132.4551200,
+				'comment'        => 'ホールから徒歩圏内のファミレス。深夜まで開いているので終演後の感想戦・打ち上げに安心。',
+			),
+			array(
+				'venue_kw'       => '広島文化学園',
+				'spot_type'      => 'past',
+				'category'       => 'cafe',
+				'time_slot'      => 'before_live',
+				'place_name'     => 'コメダ珈琲店 広島大手町店',
+				'address'        => '広島県広島市中区大手町2-1-4',
+				'business_hours' => '07:00〜22:00',
+				'lat'            => 34.3936500,
+				'lng'            => 132.4554200,
+				'comment'        => 'ゆったり座れて電源席もあるため、物販終了後から開場までの時間つぶしやスマホ充電に最適。',
+			),
+			array(
+				'venue_kw'       => '広島文化学園',
+				'spot_type'      => 'yorimichi',
+				'category'       => 'cafe',
+				'time_slot'      => 'before_live',
+				'place_name'     => 'ドトールコーヒーショップ 広島本通店',
+				'address'        => '広島県広島市中区本通7-29',
+				'business_hours' => '07:30〜21:00',
+				'lat'            => 34.3931800,
+				'lng'            => 132.4586100,
+				'comment'        => '商店街沿いで立ち寄りやすく、開演前の休憩やコーヒー補給に使いやすい定番カフェ。',
+			),
+
+			// 2. 東京ガーデンシアター
+			array(
+				'venue_kw'       => '東京ガーデンシアター',
+				'spot_type'      => 'local',
+				'category'       => 'food',
+				'time_slot'      => 'anytime',
+				'place_name'     => 'サイゼリヤ 有明ガーデン店',
+				'address'        => '東京都江東区有明2-1-8 有明ガーデン 5F',
+				'business_hours' => '11:00〜23:00',
+				'lat'            => 35.6373500,
+				'lng'            => 139.7924800,
+				'comment'        => '会場隣接の有明ガーデン5F。公演日は混み合うので開演前の早め利用がおすすめ。',
+			),
+			array(
+				'venue_kw'       => '東京ガーデンシアター',
+				'spot_type'      => 'yorimichi',
+				'category'       => 'food',
+				'time_slot'      => 'before_live',
+				'place_name'     => 'マクドナルド 有明ガーデン店',
+				'address'        => '東京都江東区有明2-1-8 有明ガーデン 5F',
+				'business_hours' => '10:00〜21:00',
+				'lat'            => 35.6371800,
+				'lng'            => 139.7921500,
+				'comment'        => '有明ガーデン内のフードコートエリア。開演直前の軽食にサクッと使えて便利。',
+			),
+			array(
+				'venue_kw'       => '東京ガーデンシアター',
+				'spot_type'      => 'past',
+				'category'       => 'cafe',
+				'time_slot'      => 'before_live',
+				'place_name'     => 'タリーズコーヒー 有明ガーデン店',
+				'address'        => '東京都江東区有明2-1-8 有明ガーデン 2F',
+				'business_hours' => '08:00〜21:00',
+				'lat'            => 35.6369200,
+				'lng'            => 139.7928200,
+				'comment'        => '施設内の落ち着いたカフェ。開場待ちの休憩スポットとして使い勝手が良い。',
+			),
+			array(
+				'venue_kw'       => '東京ガーデンシアター',
+				'spot_type'      => 'local',
+				'category'       => 'food',
+				'time_slot'      => 'after_live',
+				'place_name'     => 'デニーズ 有明店',
+				'address'        => '東京都江東区有明3-7-2',
+				'business_hours' => '24時間営業',
+				'lat'            => 35.6321800,
+				'lng'            => 139.7939500,
+				'comment'        => '国際展示場駅・有明駅エリアの24時間営業ファミレス。終演後の避難先として心強い。',
+			),
+
+			// 3. SGCホール有明
+			array(
+				'venue_kw'       => 'SGCホール有明',
+				'spot_type'      => 'local',
+				'category'       => 'food',
+				'time_slot'      => 'after_live',
+				'place_name'     => 'デニーズ 有明店（SGCホール徒歩圏）',
+				'address'        => '東京都江東区有明3-7-2',
+				'business_hours' => '24時間営業',
+				'lat'            => 35.6321800,
+				'lng'            => 139.7939500,
+				'comment'        => 'SGCホール有明からも徒歩圏内の24時間ファミレス。終演後にゆっくり余韻に浸れます。',
+			),
+			array(
+				'venue_kw'       => 'SGCホール有明',
+				'spot_type'      => 'yorimichi',
+				'category'       => 'cafe',
+				'time_slot'      => 'before_live',
+				'place_name'     => 'プロント 有明セントラルタワー店',
+				'address'        => '東京都江東区有明3-7-18 有明セントラルタワー 2F',
+				'business_hours' => '07:30〜22:00',
+				'lat'            => 35.6317500,
+				'lng'            => 139.7926500,
+				'comment'        => '国際展示場駅すぐそば。昼はカフェ、夜はサカバ営業なので開演前も終演後も使える。',
+			),
+
+			// 4. なら100年会館 大ホール
+			array(
+				'venue_kw'       => 'なら100年会館',
+				'spot_type'      => 'past',
+				'category'       => 'cafe',
+				'time_slot'      => 'before_live',
+				'place_name'     => 'スターバックス コーヒー JR奈良駅旧駅舎店',
+				'address'        => '奈良県奈良市三条本町1-1 ビエラ奈良',
+				'business_hours' => '07:00〜22:00',
+				'lat'            => 34.6808900,
+				'lng'            => 135.8191500,
+				'comment'        => 'JR奈良駅すぐ目の前のレトロな旧駅舎店舗。会場へ行く前の休憩にぴったり。',
+			),
+			array(
+				'venue_kw'       => 'なら100年会館',
+				'spot_type'      => 'local',
+				'category'       => 'food',
+				'time_slot'      => 'after_live',
+				'place_name'     => 'サイゼリヤ JR奈良駅前店',
+				'address'        => '奈良県奈良市三条本町1-1 ビエラ奈良 2F',
+				'business_hours' => '10:00〜23:00',
+				'lat'            => 34.6805500,
+				'lng'            => 135.8188500,
+				'comment'        => 'JR奈良駅直結のビエラ奈良2F。雨の日でも濡れずに移動でき、終演後の食事にも使える。',
+			),
+			array(
+				'venue_kw'       => 'なら100年会館',
+				'spot_type'      => 'yorimichi',
+				'category'       => 'food',
+				'time_slot'      => 'before_live',
+				'place_name'     => 'マクドナルド JR奈良駅前店',
+				'address'        => '奈良県奈良市三条本町1-1',
+				'business_hours' => '06:30〜23:00',
+				'lat'            => 34.6812200,
+				'lng'            => 135.8194800,
+				'comment'        => '駅ロータリー横で分かりやすく、開演直前の軽食や時間調整に便利。',
+			),
+
+			// 5. いわき芸術文化交流館アリオス
+			array(
+				'venue_kw'       => 'アリオス',
+				'spot_type'      => 'local',
+				'category'       => 'cafe',
+				'time_slot'      => 'before_live',
+				'place_name'     => 'スターバックス コーヒー いわきラトブ店',
+				'address'        => '福島県いわき市平字田町120 ラトブ 1F',
+				'business_hours' => '07:00〜22:00',
+				'lat'            => 37.0576500,
+				'lng'            => 140.8919500,
+				'comment'        => 'いわき駅南口すぐの商業施設ラトブ1F。遠征の待ち合わせや開演前の休憩に使いやすい。',
+			),
+		);
+
+		$inserted = 0;
+		foreach ( $samples as $item ) {
+			$venue_id = $find_venue_id( $item['venue_kw'] );
+			if ( $venue_id <= 0 ) {
+				continue;
+			}
+
+			// 重複登録チェック（同じ会場・同じ店名）
+			$exists = (int) $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT COUNT(*) FROM {$table} WHERE venue_id = %d AND place_name = %s",
+					$venue_id,
+					$item['place_name']
+				)
+			);
+			if ( $exists > 0 ) {
+				continue;
+			}
+
+			$res = $wpdb->insert(
+				$table,
+				array(
+					'venue_id'        => $venue_id,
+					'spot_type'       => $item['spot_type'],
+					'category'        => $item['category'],
+					'time_slot'       => $item['time_slot'],
+					'place_name'      => $item['place_name'],
+					'address'         => $item['address'],
+					'business_hours'  => $item['business_hours'],
+					'google_place_id' => '',
+					'lat'             => $item['lat'],
+					'lng'             => $item['lng'],
+					'comment'         => $item['comment'],
+					'nickname'        => 'テスト遠征民',
+					'likes_count'     => 1,
+					'is_hidden'       => 0,
+					'created_at'      => $now,
+				),
+				array( '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%f', '%f', '%s', '%s', '%d', '%d', '%s' )
+			);
+
+			if ( false !== $res ) {
+				++$inserted;
+			}
+		}
+
+		return $inserted;
+	}
+
+	/**
+	 * テスト用チェーン店データの一括削除
+	 */
+	public static function delete_test_chain_spots(): int {
+		global $wpdb;
+		$table = $wpdb->prefix . 'ym_spots';
+		$rows  = $wpdb->query(
+			$wpdb->prepare(
+				"DELETE FROM {$table} WHERE nickname = %s",
+				'テスト遠征民'
+			)
+		);
+		return ( false !== $rows ) ? (int) $rows : 0;
 	}
 }

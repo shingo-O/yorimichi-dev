@@ -9,15 +9,19 @@
 	--ym-color-bg-card: #fafafa;
 	--ym-color-bg-sub: #e9e9e9;
 	--ym-color-btn-normal: #f0f0f0;
+	--ym-color-btn-hover: #e4e4e4;
 	--ym-color-border: #dddddd;
 	--ym-color-border-strong: #cccccc;
 
-	/* 主要ボタン（確定・投稿・選択中） */
-	--ym-btn-primary-bg: #333333;
-	--ym-btn-primary-text: #f7f7f7;
-	--ym-btn-primary-hover: #4a4a4a;
+	/* タブ・フィルターの選択状態 */
+	--ym-active-bg: #333333;
+	--ym-active-text: #f7f7f7;
 
-	/* 地図ピン・評価等の識別用例外カラー */
+	/* 「使い方」ボタン専用ブルー */
+	--ym-help-blue: #2563eb;
+	--ym-help-blue-hover: #1d4ed8;
+
+	/* 地図ピン・評価等の識別用カラー */
 	--ym-pin-venue: #222222;
 	--ym-pin-spot: #dc2626;
 	--ym-pin-temp: #2563eb;
@@ -63,7 +67,6 @@ body.ym-fullscreen-body {
 	overflow-anchor: none;
 }
 
-/* フォーム要素も親テーマ（Cocoon）のフォントを継承 */
 .ym-app-shell button,
 .ym-app-shell input,
 .ym-app-shell select,
@@ -112,9 +115,8 @@ body.ym-fullscreen-body {
 	flex-shrink: 0;
 }
 
-/* 通常ボタン配色に統一 */
-.ym-auth-header-btn,
-.ym-help-btn {
+/* ログインボタン（統一グレー） */
+.ym-auth-header-btn {
 	background: var(--ym-color-btn-normal);
 	color: var(--ym-color-text);
 	border: 1px solid var(--ym-color-border-strong);
@@ -128,14 +130,33 @@ body.ym-fullscreen-body {
 	transition: background 0.15s;
 }
 
-.ym-auth-header-btn:hover,
-.ym-help-btn:hover {
-	background: var(--ym-color-bg-sub);
+.ym-auth-header-btn:hover {
+	background: var(--ym-color-btn-hover);
 }
 
 .ym-auth-header-btn.logged-in {
 	background: var(--ym-color-bg-sub);
 	border-color: var(--ym-color-text);
+}
+
+/* 使い方ボタン（青） */
+.ym-help-btn {
+	background: var(--ym-help-blue);
+	color: #ffffff;
+	border: 1px solid var(--ym-help-blue);
+	border-radius: 6px;
+	padding: 6px 11px;
+	font-size: 11.5px;
+	font-weight: 700;
+	cursor: pointer;
+	white-space: nowrap;
+	line-height: 1.2;
+	transition: background 0.15s;
+}
+
+.ym-help-btn:hover {
+	background: var(--ym-help-blue-hover);
+	color: #ffffff;
 }
 
 /* ==========================================================================
@@ -230,13 +251,13 @@ body.ym-fullscreen-body {
 }
 
 .ym-filter-chip:hover {
-	background: var(--ym-color-bg-sub);
+	background: var(--ym-color-btn-hover);
 }
 
 .ym-filter-chip.active {
-	background: var(--ym-btn-primary-bg);
-	color: var(--ym-btn-primary-text);
-	border-color: var(--ym-btn-primary-bg);
+	background: var(--ym-active-bg);
+	color: var(--ym-active-text);
+	border-color: var(--ym-active-bg);
 }
 
 /* ==========================================================================
@@ -245,7 +266,7 @@ body.ym-fullscreen-body {
 .ym-map-wrap {
 	position: relative;
 	width: 100%;
-	height: 225px;
+	height: 230px;
 	margin: 0;
 	padding: 0;
 	background: var(--ym-color-bg-sub);
@@ -259,11 +280,11 @@ body.ym-fullscreen-body {
 	display: block;
 }
 
-/* Googleマップ公式UI準拠：角丸正方形ターゲットアイコンボタン */
+/* Googleマップ右下の利用規約・ロゴと被らないよう bottom: 26px に配置 */
 .ym-gps-float-btn {
 	position: absolute;
 	right: 10px;
-	bottom: 10px;
+	bottom: 26px;
 	z-index: 10;
 	width: 38px;
 	height: 38px;
@@ -275,7 +296,7 @@ body.ym-fullscreen-body {
 	color: var(--ym-color-text);
 	border: 1px solid var(--ym-color-border-strong);
 	border-radius: 8px;
-	box-shadow: 0 2px 6px rgba(51, 51, 51, 0.14);
+	box-shadow: 0 2px 6px rgba(51, 51, 51, 0.16);
 	cursor: pointer;
 	transition: background 0.15s;
 }
@@ -369,7 +390,7 @@ body.ym-fullscreen-body {
 }
 
 .ym-drawer-close:hover {
-	background: var(--ym-color-bg-sub);
+	background: var(--ym-color-btn-hover);
 }
 
 /* Googleレビュー星評価表示 */
@@ -393,56 +414,40 @@ body.ym-fullscreen-body {
 }
 
 /* ==========================================================================
-   地図ピン（3色識別：会場＝黒系 / 登録済スポット＝赤系 / POI仮ピン＝青系）
+   地図ピン（Googleマップ標準風ティアドロップピン・3色識別）
    ========================================================================== */
-.ym-adv-marker {
+.ym-map-pin-wrap {
 	pointer-events: auto;
+	cursor: pointer;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	background: var(--ym-pin-spot);
-	color: #ffffff;
-	border: 2px solid #ffffff;
-	border-radius: 999px;
-	min-width: 22px;
-	height: 22px;
-	padding: 0 6px;
-	font-size: 11px;
-	font-weight: 700;
-	box-shadow: 0 2px 5px rgba(0, 0, 0, 0.28);
-	cursor: pointer;
-	line-height: 1;
-	white-space: nowrap;
-	box-sizing: border-box;
+	width: 28px;
+	height: 36px;
+	filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+	transition: transform 0.12s ease;
 }
 
-/* 会場ピン（最前面・ダークトーン） */
-.ym-adv-marker.is-venue {
-	background: var(--ym-pin-venue);
-	color: #ffffff;
-	border: 2.5px solid #ffffff;
-	min-width: 26px;
-	height: 26px;
-	padding: 0 8px;
-	font-size: 11.5px;
+.ym-map-pin-wrap:hover {
+	transform: scale(1.1);
+}
+
+.ym-map-pin-wrap.is-venue {
+	width: 34px;
+	height: 44px;
 	z-index: 30;
 }
 
-/* 回答関連ピン */
-.ym-adv-marker.is-answered {
-	background: var(--ym-pin-spot);
-	color: #ffffff;
-	border-color: #ffffff;
+.ym-map-pin-wrap.is-poi-temp {
+	width: 32px;
+	height: 42px;
+	z-index: 25;
 }
 
-/* 地図タップ一時選択ピン（POI仮ピン・第3の色） */
-.ym-adv-marker.is-poi-temp,
-.ym-adv-marker.is-selected {
-	background: var(--ym-pin-temp);
-	color: #ffffff;
-	border-color: #ffffff;
-	transform: scale(1.12);
-	z-index: 25;
+.ym-map-pin-svg {
+	width: 100%;
+	height: 100%;
+	display: block;
 }
 
 /* 「使い方」モーダル内のピン凡例 */
@@ -530,7 +535,7 @@ body.ym-fullscreen-body {
 }
 
 /* ==========================================================================
-   メインパネル＆カード一覧（バウンド防止・2パターンボタン統一）
+   メインパネル＆カード一覧（全ボタンを同一グレー配色で統一）
    ========================================================================== */
 .ym-panel {
 	flex: 1 0 auto;
@@ -568,32 +573,8 @@ body.ym-fullscreen-body {
 	font-weight: 600;
 }
 
-/* 主要ボタン（背景 #333333 / 文字 #f7f7f7） */
-.ym-btn-add-unified {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	gap: 4px;
-	background: var(--ym-btn-primary-bg);
-	color: var(--ym-btn-primary-text);
-	border: 1px solid var(--ym-btn-primary-bg);
-	border-radius: 6px;
-	padding: 7px 13px;
-	font-size: 12px;
-	font-weight: 700;
-	cursor: pointer;
-	text-decoration: none;
-	line-height: 1.25;
-	box-sizing: border-box;
-	transition: background 0.15s;
-}
-
-.ym-btn-add-unified:hover {
-	background: var(--ym-btn-primary-hover);
-	color: var(--ym-btn-primary-text);
-}
-
-/* 通常ボタン（背景 #f0f0f0 / 文字 #333333 / 枠線 #cccccc） */
+/* アクションボタン完全統一（すべてグレー背景 #f0f0f0 / 枠線 #cccccc / 文字 #333333） */
+.ym-btn-add-unified,
 .ym-btn-secondary {
 	display: inline-flex;
 	align-items: center;
@@ -613,8 +594,9 @@ body.ym-fullscreen-body {
 	transition: background 0.15s;
 }
 
+.ym-btn-add-unified:hover,
 .ym-btn-secondary:hover {
-	background: var(--ym-color-bg-sub);
+	background: var(--ym-color-btn-hover);
 	color: var(--ym-color-text);
 }
 
@@ -716,9 +698,9 @@ body.ym-fullscreen-body {
 }
 
 .ym-status-urgent {
-	background: var(--ym-btn-primary-bg);
-	color: var(--ym-btn-primary-text);
-	border: 1px solid var(--ym-btn-primary-bg);
+	background: var(--ym-active-bg);
+	color: var(--ym-active-text);
+	border: 1px solid var(--ym-active-bg);
 }
 
 .ym-status-closed {
@@ -835,7 +817,7 @@ body.ym-fullscreen-body {
 }
 
 /* ==========================================================================
-   右下フローティングボタン（長押しドラッグ移動・しおりバー干渉回避）
+   右下フローティングボタン（2つとも統一グレー配色・長押しドラッグ移動）
    ========================================================================== */
 .ym-fab-stack {
 	position: fixed;
@@ -859,36 +841,23 @@ body.ym-fullscreen-body {
 	opacity: 0.92;
 }
 
-.ym-fab-primary {
-	background: var(--ym-btn-primary-bg);
-	color: var(--ym-btn-primary-text);
-	border: 1px solid var(--ym-btn-primary-bg);
-	border-radius: 999px;
-	padding: 10px 16px;
-	font-size: 12.5px;
-	font-weight: 700;
-	box-shadow: 0 3px 10px rgba(51, 51, 51, 0.2);
-	cursor: pointer;
-}
-
-.ym-fab-primary:hover {
-	background: var(--ym-btn-primary-hover);
-}
-
+.ym-fab-primary,
 .ym-fab-secondary {
 	background: var(--ym-color-btn-normal);
 	color: var(--ym-color-text);
 	border: 1px solid var(--ym-color-border-strong);
 	border-radius: 999px;
-	padding: 9px 15px;
+	padding: 10px 15px;
 	font-size: 12px;
 	font-weight: 700;
-	box-shadow: 0 3px 10px rgba(51, 51, 51, 0.12);
+	box-shadow: 0 3px 10px rgba(51, 51, 51, 0.14);
 	cursor: pointer;
+	transition: background 0.15s;
 }
 
+.ym-fab-primary:hover,
 .ym-fab-secondary:hover {
-	background: var(--ym-color-bg-sub);
+	background: var(--ym-color-btn-hover);
 }
 
 /* ==========================================================================
@@ -969,7 +938,7 @@ body.ym-fullscreen-body {
 }
 
 .ym-close-btn:hover {
-	background: var(--ym-color-bg-sub);
+	background: var(--ym-color-btn-hover);
 }
 
 .ym-form-group {
@@ -1010,30 +979,30 @@ body.ym-fullscreen-body {
 }
 
 .ym-push-btn:hover {
-	background: var(--ym-color-bg-sub);
+	background: var(--ym-color-btn-hover);
 }
 
 .ym-push-btn.selected {
-	background: var(--ym-btn-primary-bg);
-	color: var(--ym-btn-primary-text);
-	border-color: var(--ym-btn-primary-bg);
+	background: var(--ym-active-bg);
+	color: var(--ym-active-text);
+	border-color: var(--ym-active-bg);
 }
 
-/* 助っ人回答画面：カテゴリー固定（ロック）＆ご当地重複選択 */
 .ym-push-btn.is-locked,
 .ym-push-btn:disabled {
-	background: var(--ym-btn-primary-bg);
-	color: var(--ym-btn-primary-text);
-	border-color: var(--ym-btn-primary-bg);
+	background: var(--ym-active-bg);
+	color: var(--ym-active-text);
+	border-color: var(--ym-active-bg);
 	opacity: 0.88;
 	cursor: not-allowed;
 }
 
+/* フォーム送信ボタン（統一グレー配色） */
 .ym-submit-btn {
 	width: 100%;
-	background: var(--ym-btn-primary-bg);
-	color: var(--ym-btn-primary-text);
-	border: 1px solid var(--ym-btn-primary-bg);
+	background: var(--ym-color-btn-normal);
+	color: var(--ym-color-text);
+	border: 1px solid var(--ym-color-border-strong);
 	border-radius: 6px;
 	padding: 11px;
 	font-size: 13.5px;
@@ -1043,7 +1012,7 @@ body.ym-fullscreen-body {
 }
 
 .ym-submit-btn:hover {
-	background: var(--ym-btn-primary-hover);
+	background: var(--ym-color-btn-hover);
 }
 
 /* ==========================================================================
@@ -1072,7 +1041,6 @@ body.ym-fullscreen-body {
 	line-height: 1.45;
 }
 
-/* 募集条件ボックス（募集文のすぐ下に明示） */
 .ym-helper-conditions-box {
 	display: flex;
 	flex-wrap: wrap;
@@ -1081,7 +1049,6 @@ body.ym-fullscreen-body {
 	border-top: 1px dashed var(--ym-color-border-strong);
 }
 
-/* 地図の上部に配置する検索バー */
 .ym-helper-search-bar {
 	display: flex;
 	align-items: center;
@@ -1113,7 +1080,6 @@ body.ym-fullscreen-body {
 	height: 100%;
 }
 
-/* ミニマップで選択した店舗の詳細プレビューカード */
 .ym-helper-place-card {
 	display: none;
 	background: var(--ym-color-bg-base);
@@ -1148,7 +1114,7 @@ body.ym-fullscreen-body {
 }
 
 .ym-helper-pin-chip:hover {
-	background: var(--ym-color-bg-sub);
+	background: var(--ym-color-btn-hover);
 }
 
 .ym-helper-pin-chip.is-existing-answer {
@@ -1158,12 +1124,11 @@ body.ym-fullscreen-body {
 }
 
 .ym-helper-pin-chip.active {
-	background: var(--ym-btn-primary-bg);
-	color: var(--ym-btn-primary-text);
-	border-color: var(--ym-btn-primary-bg);
+	background: var(--ym-active-bg);
+	color: var(--ym-active-text);
+	border-color: var(--ym-active-bg);
 }
 
-/* Places API (New) オートコンプリート候補リスト */
 .ym-search-wrap {
 	position: relative;
 }
@@ -1275,16 +1240,15 @@ body.ym-fullscreen-body {
 }
 
 .ym-day-tab:hover {
-	background: var(--ym-color-bg-sub);
+	background: var(--ym-color-btn-hover);
 }
 
 .ym-day-tab.active {
-	background: var(--ym-btn-primary-bg);
-	color: var(--ym-btn-primary-text);
-	border-color: var(--ym-btn-primary-bg);
+	background: var(--ym-active-bg);
+	color: var(--ym-active-text);
+	border-color: var(--ym-active-bg);
 }
 
-/* 縦＝時間 × 横＝日にち 全体一覧マトリクスビュー */
 .ym-shiori-matrix-wrap {
 	width: 100%;
 	overflow-x: auto;
@@ -1423,8 +1387,8 @@ body.ym-fullscreen-body {
 .ym-cal-live-badge {
 	font-size: 9.5px;
 	font-weight: 700;
-	background: var(--ym-btn-primary-bg);
-	color: var(--ym-btn-primary-text);
+	background: var(--ym-active-bg);
+	color: var(--ym-active-text);
 	border-radius: 3px;
 	padding: 1px 4px;
 }
@@ -1466,8 +1430,8 @@ body.ym-fullscreen-body {
 	left: 12px;
 	bottom: 16px;
 	z-index: 44;
-	background: var(--ym-btn-primary-bg);
-	color: var(--ym-btn-primary-text);
+	background: var(--ym-active-bg);
+	color: var(--ym-active-text);
 	border-radius: 6px;
 	padding: 8px 12px;
 	font-size: 12px;

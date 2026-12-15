@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Yorimichi Map
  * Description: ずとまよ遠征民のための寄り道共有マップ＆遠征記ハブプラグイン
- * Version: 1.2.1
+ * Version: 1.2.2
  * Author: O
  * Requires PHP: 8.0
  */
@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'YM_VERSION', '1.2.1' );
+define( 'YM_VERSION', '1.2.2' );
 define( 'YM_PATH', plugin_dir_path( __FILE__ ) );
 define( 'YM_URL', plugin_dir_url( __FILE__ ) );
 
@@ -193,10 +193,164 @@ function ym_register_settings() {
 	register_setting( 'ym_settings_group', 'ym_ng_words', 'sanitize_textarea_field' );
 }
 
+/**
+ * 管理画面用：投稿データの編集・削除処理
+ */
+function ym_handle_admin_content_post() {
+	global $wpdb;
+
+	// 1. テスト用チェーン店一括投入（5会場・14件）
+	if ( isset( $_POST['ym_seed_test_chains'] ) && check_admin_referer( 'ym_seed_test_chains_nonce' ) ) {
+		$count = YM_DB::seed_test_chain_spots();
+		YM_API::rebuild_snapshot_json();
+		echo '<div class="notice notice-success"><p>テスト用チェーン店・ファストフードを ' . esc_html( (string) $count ) . ' 件一括登録しました（すでに登録済みの店舗はスキップ）。</p></div>';
+	}
+
+	// 2. テスト用チェーン店一括削除
+	if ( isset( $_POST['ym_delete_test_chains'] ) && check_admin_referer( 'ym_delete_test_chains_nonce' ) ) {
+		$deleted = YM_DB::delete_test_chain_spots();
+		YM_API::rebuild_snapshot_json();
+		echo '<div class="notice notice-success"><p>テスト用チェーン店データ ' . esc_html( (string) $deleted ) . ' 件を一括削除しました。</p></div>';
+	}
+
+	// 3. お助け募集の編集・削除
+	if ( isset( $_POST['ym_admin_edit_question'] ) && check_admin_referer( 'ym_admin_content_nonce' ) ) {
+		$id     = absint( $_POST['item_id'] ?? 0 );
+		$subact = sanitize_key( $_POST['sub_action'] ?? 'save' );
+		$table  = $wpdb->prefix . 'ym_questions';
+		if ( $id > 0 ) {
+			if ( 'delete' === $subact ) {
+				$wpdb->delete( $table, array( 'id' => $id ), array( '%d' ) );
+				$wpdb->delete( $wpdb->prefix . 'ym_spot_reports', array( 'question_id' => $id ), array( '%d' ) );
+				echo '<div class="notice notice-success"><p>お助け募集（ID:' . esc_html( (string) $id ) . '）を削除しました。</p></div>';
+			} else {
+				$wpdb->update(
+					$table,
+					array(
+						'venue_id'  => absint( $_POST['venue_id'] ?? 0 ),
+						'category'  => sanitize_key( $_POST['category'] ?? 'food' ),
+						'time_slot' => sanitize_key( $_POST['time_slot'] ?? 'before_live' ),
+						'title'     => sanitize_text_field( wp_unslash( $_POST['title'] ?? '' ) ),
+						'body'      => sanitize_textarea_field( wp_unslash( $_POST['body'] ?? '' ) ),
+						'nickname'  => sanitize_text_field( wp_unslash( $_POST['nickname'] ?? '名無しの遠征民' ) ),
+						'is_closed' => isset( $_POST['is_closed'] ) ? 1 : 0,
+						'is_hidden' => isset( $_POST['is_hidden'] ) ? 1 : 0,
+					),
+					array( 'id' => $id ),
+					array( '%d', '%s', '%s', '%s', '%s', '%s', '%d', '%d' ),
+					array( '%d' )
+				);
+				echo '<div class="notice notice-success"><p>お助け募集（ID:' . esc_html( (string) $id ) . '）を更新しました。</p></div>';
+			}
+			YM_API::rebuild_snapshot_json();
+		}
+	}
+
+	// 4. 寄り道スポットの編集・削除
+	if ( isset( $_POST['ym_admin_edit_spot'] ) && check_admin_referer( 'ym_admin_content_nonce' ) ) {
+		$id     = absint( $_POST['item_id'] ?? 0 );
+		$subact = sanitize_key( $_POST['sub_action'] ?? 'save' );
+		$table  = $wpdb->prefix . 'ym_spots';
+		if ( $id > 0 ) {
+			if ( 'delete' === $subact ) {
+				$wpdb->delete( $table, array( 'id' => $id ), array( '%d' ) );
+				$wpdb->delete( $wpdb->prefix . 'ym_spot_reports', array( 'spot_id' => $id ), array( '%d' ) );
+				echo '<div class="notice notice-success"><p>寄り道スポット（ID:' . esc_html( (string) $id ) . '）を削除しました。</p></div>';
+			} else {
+				$wpdb->update(
+					$table,
+					array(
+						'venue_id'       => absint( $_POST['venue_id'] ?? 0 ),
+						'spot_type'      => sanitize_key( $_POST['spot_type'] ?? 'yorimichi' ),
+						'category'       => sanitize_key( $_POST['category'] ?? 'food' ),
+						'time_slot'      => sanitize_key( $_POST['time_slot'] ?? 'anytime' ),
+						'place_name'     => sanitize_text_field( wp_unslash( $_POST['place_name'] ?? '' ) ),
+						'address'        => sanitize_text_field( wp_unslash( $_POST['address'] ?? '' ) ),
+						'business_hours' => sanitize_text_field( wp_unslash( $_POST['business_hours'] ?? '' ) ),
+						'lat'            => (float) ( $_POST['lat'] ?? 0 ),
+						'lng'            => (float) ( $_POST['lng'] ?? 0 ),
+						'comment'        => sanitize_textarea_field( wp_unslash( $_POST['comment'] ?? '' ) ),
+						'nickname'       => sanitize_text_field( wp_unslash( $_POST['nickname'] ?? '名無しの遠征民' ) ),
+						'is_hidden'      => isset( $_POST['is_hidden'] ) ? 1 : 0,
+					),
+					array( 'id' => $id ),
+					array( '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%f', '%f', '%s', '%s', '%d' ),
+					array( '%d' )
+				);
+				echo '<div class="notice notice-success"><p>寄り道スポット（ID:' . esc_html( (string) $id ) . '）を更新しました。</p></div>';
+			}
+			YM_API::rebuild_snapshot_json();
+		}
+	}
+
+	// 5. コメント・回答の編集・削除
+	if ( isset( $_POST['ym_admin_edit_report'] ) && check_admin_referer( 'ym_admin_content_nonce' ) ) {
+		$id     = absint( $_POST['item_id'] ?? 0 );
+		$subact = sanitize_key( $_POST['sub_action'] ?? 'save' );
+		$table  = $wpdb->prefix . 'ym_spot_reports';
+		if ( $id > 0 ) {
+			if ( 'delete' === $subact ) {
+				$wpdb->delete( $table, array( 'id' => $id ), array( '%d' ) );
+				echo '<div class="notice notice-success"><p>コメント・回答（ID:' . esc_html( (string) $id ) . '）を削除しました。</p></div>';
+			} else {
+				$wpdb->update(
+					$table,
+					array(
+						'comment'   => sanitize_textarea_field( wp_unslash( $_POST['comment'] ?? '' ) ),
+						'nickname'  => sanitize_text_field( wp_unslash( $_POST['nickname'] ?? '名無しの遠征民' ) ),
+						'is_hidden' => isset( $_POST['is_hidden'] ) ? 1 : 0,
+					),
+					array( 'id' => $id ),
+					array( '%s', '%s', '%d' ),
+					array( '%d' )
+				);
+				echo '<div class="notice notice-success"><p>コメント・回答（ID:' . esc_html( (string) $id ) . '）を更新しました。</p></div>';
+			}
+			YM_API::rebuild_snapshot_json();
+		}
+	}
+
+	// 6. 旅のしおりの編集・削除
+	if ( isset( $_POST['ym_admin_edit_plan'] ) && check_admin_referer( 'ym_admin_content_nonce' ) ) {
+		$id     = absint( $_POST['item_id'] ?? 0 );
+		$subact = sanitize_key( $_POST['sub_action'] ?? 'save' );
+		$table  = $wpdb->prefix . 'ym_plans';
+		if ( $id > 0 ) {
+			if ( 'delete' === $subact ) {
+				$wpdb->delete( $table, array( 'id' => $id ), array( '%d' ) );
+				$wpdb->delete( $wpdb->prefix . 'ym_plan_items', array( 'plan_id' => $id ), array( '%d' ) );
+				echo '<div class="notice notice-success"><p>旅のしおり（ID:' . esc_html( (string) $id ) . '）を削除しました。</p></div>';
+			} else {
+				$wpdb->update(
+					$table,
+					array(
+						'venue_id'       => absint( $_POST['venue_id'] ?? 0 ),
+						'title'          => sanitize_text_field( wp_unslash( $_POST['title'] ?? '' ) ),
+						'start_date'     => sanitize_text_field( wp_unslash( $_POST['start_date'] ?? '' ) ),
+						'days_count'     => max( 1, min( 7, absint( $_POST['days_count'] ?? 1 ) ) ),
+						'owner_username' => sanitize_text_field( wp_unslash( $_POST['owner_username'] ?? 'ゲスト遠征民' ) ),
+						'note'           => sanitize_textarea_field( wp_unslash( $_POST['note'] ?? '' ) ),
+						'is_public'      => isset( $_POST['is_public'] ) ? 1 : 0,
+						'is_hidden'      => isset( $_POST['is_hidden'] ) ? 1 : 0,
+						'updated_at'     => current_time( 'mysql' ),
+					),
+					array( 'id' => $id ),
+					array( '%d', '%s', '%s', '%d', '%s', '%s', '%d', '%d', '%s' ),
+					array( '%d' )
+				);
+				echo '<div class="notice notice-success"><p>旅のしおり（ID:' . esc_html( (string) $id ) . '）を更新しました。</p></div>';
+			}
+			YM_API::rebuild_snapshot_json();
+		}
+	}
+}
+
 function ym_render_settings_page() {
 	if ( ! current_user_can( 'manage_options' ) ) {
 		return;
 	}
+
+	global $wpdb;
 
 	// JSONキャッシュ手動再生成
 	if ( isset( $_POST['ym_rebuild_cache'] ) && check_admin_referer( 'ym_rebuild_cache_action' ) ) {
@@ -217,7 +371,7 @@ function ym_render_settings_page() {
 		}
 	}
 
-	// チェーン店・コンビニ自動種まき補助ツール
+	// Google Places API を使った会場別種まき補助ツール
 	if ( isset( $_POST['ym_seed_chain_spots'] ) && check_admin_referer( 'ym_seed_chain_nonce' ) ) {
 		$seed_venue_id = absint( $_POST['seed_venue_id'] ?? 0 );
 		$seed_result   = YM_API::seed_chain_spots_for_venue( $seed_venue_id );
@@ -227,6 +381,9 @@ function ym_render_settings_page() {
 			echo '<div class="notice notice-success"><p>選択した会場の周辺から ' . esc_html( (string) $seed_result ) . ' 件の定番チェーン店・コンビニを初期データとして追加しました。</p></div>';
 		}
 	}
+
+	// テストデータ一括投入・全投稿編集の処理
+	ym_handle_admin_content_post();
 
 	$venues = get_posts(
 		array(
@@ -244,9 +401,36 @@ function ym_render_settings_page() {
 		'report'   => 'コメント・回答',
 		'plan'     => '公開しおり',
 	);
+
+	// 編集用データ取得（各最新100件）
+	$all_questions = $wpdb->get_results( "SELECT * FROM {$wpdb->prefix}ym_questions ORDER BY id DESC LIMIT 100", ARRAY_A );
+	$all_spots     = $wpdb->get_results( "SELECT * FROM {$wpdb->prefix}ym_spots ORDER BY id DESC LIMIT 100", ARRAY_A );
+	$all_reports   = $wpdb->get_results( "SELECT * FROM {$wpdb->prefix}ym_spot_reports ORDER BY id DESC LIMIT 100", ARRAY_A );
+	$all_plans     = $wpdb->get_results( "SELECT * FROM {$wpdb->prefix}ym_plans ORDER BY id DESC LIMIT 100", ARRAY_A );
+
+	$cat_options = array(
+		'ramen'       => 'ラーメン・麺類',
+		'local_food'  => '名物・ご当地',
+		'cafe'        => 'カフェ・喫茶',
+		'food'        => 'ご飯・ファミレス・居酒屋',
+		'sightseeing' => '観光・暇つぶし',
+		'other'       => 'その他',
+	);
+	$slot_options = array(
+		'anytime'     => '終日・いつでも',
+		'before_live' => '開演前（昼〜夕方）',
+		'after_live'  => '終演後（夜）',
+	);
+	$spot_type_options = array(
+		'yorimichi' => '今回の寄り道',
+		'past'      => '過去遠征の推し店',
+		'local'     => '地元民のおすすめ',
+	);
+
+	$active_tab = sanitize_key( $_GET['ym_tab'] ?? 'spots' );
 	?>
 	<div class="wrap">
-		<h1>アピクラ 寄り道お助け隊 設定</h1>
+		<h1>アピクラ 寄り道お助け隊 設定・データ管理</h1>
 		<p>固定ページにショートコード <code>[yorimichi_map]</code> を貼り付けるとマップが表示されます。</p>
 
 		<form method="post" action="options.php">
@@ -276,8 +460,8 @@ function ym_render_settings_page() {
 				<tr>
 					<th>NGワード設定</th>
 					<td>
-						<textarea name="ym_ng_words" rows="6" class="large-text" placeholder="1行に1ワード、またはカンマ区切りで入力してください"><?php echo esc_textarea( get_option( 'ym_ng_words', '' ) ); ?></textarea>
-						<p class="description">ここに登録した単語を含む投稿（お助け募集・スポット登録・コメント・しおり）は送信時に自動ブロックされます（全角・半角・大文字小文字を区別せず判定）。</p>
+						<textarea name="ym_ng_words" rows="4" class="large-text" placeholder="1行に1ワード、またはカンマ区切りで入力してください"><?php echo esc_textarea( get_option( 'ym_ng_words', '' ) ); ?></textarea>
+						<p class="description">ここに登録した単語を含む投稿は送信時に自動ブロックされます（全角・半角・大文字小文字を区別せず判定）。</p>
 					</td>
 				</tr>
 			</table>
@@ -285,6 +469,300 @@ function ym_render_settings_page() {
 		</form>
 
 		<hr>
+
+		<h2>初期データ種まき・テストデータ一括投入ツール</h2>
+		<div style="background:#fff; border:1px solid #ccd0d4; padding:16px; border-radius:6px; margin-bottom:20px;">
+			<h3 style="margin-top:0;">A. テスト用チェーン店・ファストフード一括投入（APIキー不要・5会場14店舗）</h3>
+			<p class="description">広島文化学園HBGホール・東京ガーデンシアター・SGCホール有明・なら100年会館・いわきアリオスの5会場周辺に、実在するマクドナルド・ガスト・コメダ・サイゼリヤ・スタバ・ドトール・タリーズ・デニーズ等（14店舗）を一括登録します。</p>
+			<div style="display:flex; gap:12px; align-items:center; margin-top:10px; flex-wrap:wrap;">
+				<form method="post">
+					<?php wp_nonce_field( 'ym_seed_test_chains_nonce' ); ?>
+					<input type="hidden" name="ym_seed_test_chains" value="1">
+					<?php submit_button( 'テスト用チェーン店（5会場・14店舗）を一括登録する', 'primary', 'submit', false ); ?>
+				</form>
+				<form method="post" onsubmit="return confirm('投稿者が「テスト遠征民」のスポットを一括削除しますか？');">
+					<?php wp_nonce_field( 'ym_delete_test_chains_nonce' ); ?>
+					<input type="hidden" name="ym_delete_test_chains" value="1">
+					<?php submit_button( 'テスト用チェーン店を一括削除する', 'delete', 'submit', false ); ?>
+				</form>
+			</div>
+
+			<hr style="margin:16px 0;">
+
+			<h3 style="margin-top:0;">B. Google Places API を使った会場別自動種まき</h3>
+			<p class="description">選択した会場の周辺（半径1.2km圏内）から、定番カフェ・ファミレス・コンビニを最大3件ずつ検索し、店舗写真キャッシュ付きで自動登録します。</p>
+			<form method="post" style="margin-top: 10px;">
+				<?php wp_nonce_field( 'ym_seed_chain_nonce' ); ?>
+				<input type="hidden" name="ym_seed_chain_spots" value="1">
+				<select name="seed_venue_id" required>
+					<option value="">-- 種まき対象の会場を選択してください --</option>
+					<?php foreach ( $venues as $v ) : ?>
+						<option value="<?php echo esc_attr( (string) $v->ID ); ?>">
+							<?php echo esc_html( $v->post_title . '（' . get_post_meta( $v->ID, '_ym_dates', true ) . '）' ); ?>
+						</option>
+					<?php endforeach; ?>
+				</select>
+				<?php submit_button( '周辺チェーン店・コンビニを一括種まきする', 'secondary', 'submit', false ); ?>
+			</form>
+		</div>
+
+		<hr>
+
+		<h2 id="ym-all-posts">全投稿データの編集・公開管理</h2>
+		<p class="description">すべての「寄り道スポット」「お助け募集」「コメント・回答」「旅のしおり」の内容編集・表示切替・削除が行えます。</p>
+
+		<nav class="nav-tab-wrapper" style="margin-bottom:16px;">
+			<a href="<?php echo esc_url( add_query_arg( 'ym_tab', 'spots' ) . '#ym-all-posts' ); ?>" class="nav-tab <?php echo 'spots' === $active_tab ? 'nav-tab-active' : ''; ?>">
+				寄り道スポット（<?php echo count( $all_spots ); ?>）
+			</a>
+			<a href="<?php echo esc_url( add_query_arg( 'ym_tab', 'questions' ) . '#ym-all-posts' ); ?>" class="nav-tab <?php echo 'questions' === $active_tab ? 'nav-tab-active' : ''; ?>">
+				お助け募集（<?php echo count( $all_questions ); ?>）
+			</a>
+			<a href="<?php echo esc_url( add_query_arg( 'ym_tab', 'reports' ) . '#ym-all-posts' ); ?>" class="nav-tab <?php echo 'reports' === $active_tab ? 'nav-tab-active' : ''; ?>">
+				コメント・回答（<?php echo count( $all_reports ); ?>）
+			</a>
+			<a href="<?php echo esc_url( add_query_arg( 'ym_tab', 'plans' ) . '#ym-all-posts' ); ?>" class="nav-tab <?php echo 'plans' === $active_tab ? 'nav-tab-active' : ''; ?>">
+				旅のしおり（<?php echo count( $all_plans ); ?>）
+			</a>
+		</nav>
+
+		<?php if ( 'spots' === $active_tab ) : ?>
+			<table class="widefat striped">
+				<thead>
+					<tr>
+						<th style="width:50px;">ID</th>
+						<th style="width:220px;">会場 / 種別 / カテゴリ / 時間</th>
+						<th style="width:240px;">店名 / 住所 / 営業時間 / 座標</th>
+						<th>メモ / 投稿者 / 状態</th>
+						<th style="width:130px;">操作</th>
+					</tr>
+				</thead>
+				<tbody>
+					<?php if ( empty( $all_spots ) ) : ?>
+						<tr><td colspan="5">登録されているスポットはありません。</td></tr>
+					<?php else : ?>
+						<?php foreach ( $all_spots as $s ) : ?>
+							<tr>
+								<form method="post">
+									<?php wp_nonce_field( 'ym_admin_content_nonce' ); ?>
+									<input type="hidden" name="ym_admin_edit_spot" value="1">
+									<input type="hidden" name="item_id" value="<?php echo esc_attr( (string) $s['id'] ); ?>">
+									<td><strong><?php echo esc_html( (string) $s['id'] ); ?></strong></td>
+									<td>
+										<select name="venue_id" style="width:100%; margin-bottom:4px;">
+											<?php foreach ( $venues as $v ) : ?>
+												<option value="<?php echo esc_attr( (string) $v->ID ); ?>" <?php selected( (int) $s['venue_id'], (int) $v->ID ); ?>>
+													<?php echo esc_html( $v->post_title ); ?>
+												</option>
+											<?php endforeach; ?>
+										</select>
+										<select name="spot_type" style="width:100%; margin-bottom:4px;">
+											<?php foreach ( $spot_type_options as $k => $label ) : ?>
+												<option value="<?php echo esc_attr( $k ); ?>" <?php selected( $s['spot_type'], $k ); ?>><?php echo esc_html( $label ); ?></option>
+											<?php endforeach; ?>
+										</select>
+										<select name="category" style="width:49%;">
+											<?php foreach ( $cat_options as $k => $label ) : ?>
+												<option value="<?php echo esc_attr( $k ); ?>" <?php selected( $s['category'], $k ); ?>><?php echo esc_html( $label ); ?></option>
+											<?php endforeach; ?>
+										</select>
+										<select name="time_slot" style="width:49%;">
+											<?php foreach ( $slot_options as $k => $label ) : ?>
+												<option value="<?php echo esc_attr( $k ); ?>" <?php selected( $s['time_slot'], $k ); ?>><?php echo esc_html( $label ); ?></option>
+											<?php endforeach; ?>
+										</select>
+									</td>
+									<td>
+										<input type="text" name="place_name" value="<?php echo esc_attr( $s['place_name'] ); ?>" style="width:100%; font-weight:bold; margin-bottom:4px;" placeholder="店名">
+										<input type="text" name="address" value="<?php echo esc_attr( $s['address'] ); ?>" style="width:100%; margin-bottom:4px;" placeholder="住所">
+										<input type="text" name="business_hours" value="<?php echo esc_attr( $s['business_hours'] ); ?>" style="width:100%; margin-bottom:4px;" placeholder="営業時間">
+										<div style="display:flex; gap:4px;">
+											<input type="text" name="lat" value="<?php echo esc_attr( (string) $s['lat'] ); ?>" style="width:50%;" placeholder="緯度">
+											<input type="text" name="lng" value="<?php echo esc_attr( (string) $s['lng'] ); ?>" style="width:50%;" placeholder="経度">
+										</div>
+									</td>
+									<td>
+										<textarea name="comment" rows="3" style="width:100%; margin-bottom:4px;"><?php echo esc_textarea( $s['comment'] ); ?></textarea>
+										<div style="display:flex; gap:12px; align-items:center;">
+											<label>投稿者: <input type="text" name="nickname" value="<?php echo esc_attr( $s['nickname'] ); ?>" style="width:140px;"></label>
+											<label><input type="checkbox" name="is_hidden" value="1" <?php checked( (int) $s['is_hidden'], 1 ); ?>> 非表示にする</label>
+											<span style="color:#666;">👍 <?php echo esc_html( (string) $s['likes_count'] ); ?></span>
+										</div>
+									</td>
+									<td>
+										<button type="submit" name="sub_action" value="save" class="button button-primary" style="width:100%; margin-bottom:6px;">更新保存</button>
+										<button type="submit" name="sub_action" value="delete" class="button" style="width:100%; color:#b91c1c;" onclick="return confirm('このスポットを完全に削除しますか？');">削除</button>
+									</td>
+								</form>
+							</tr>
+						<?php endforeach; ?>
+					<?php endif; ?>
+				</tbody>
+			</table>
+
+		<?php elseif ( 'questions' === $active_tab ) : ?>
+			<table class="widefat striped">
+				<thead>
+					<tr>
+						<th style="width:50px;">ID</th>
+						<th style="width:210px;">会場 / カテゴリ / 時間</th>
+						<th>タイトル・本文・投稿者・状態</th>
+						<th style="width:130px;">操作</th>
+					</tr>
+				</thead>
+				<tbody>
+					<?php if ( empty( $all_questions ) ) : ?>
+						<tr><td colspan="4">登録されているお助け募集はありません。</td></tr>
+					<?php else : ?>
+						<?php foreach ( $all_questions as $q ) : ?>
+							<tr>
+								<form method="post">
+									<?php wp_nonce_field( 'ym_admin_content_nonce' ); ?>
+									<input type="hidden" name="ym_admin_edit_question" value="1">
+									<input type="hidden" name="item_id" value="<?php echo esc_attr( (string) $q['id'] ); ?>">
+									<td><strong><?php echo esc_html( (string) $q['id'] ); ?></strong></td>
+									<td>
+										<select name="venue_id" style="width:100%; margin-bottom:4px;">
+											<?php foreach ( $venues as $v ) : ?>
+												<option value="<?php echo esc_attr( (string) $v->ID ); ?>" <?php selected( (int) $q['venue_id'], (int) $v->ID ); ?>>
+													<?php echo esc_html( $v->post_title ); ?>
+												</option>
+											<?php endforeach; ?>
+										</select>
+										<select name="category" style="width:100%; margin-bottom:4px;">
+											<?php foreach ( $cat_options as $k => $label ) : ?>
+												<option value="<?php echo esc_attr( $k ); ?>" <?php selected( $q['category'], $k ); ?>><?php echo esc_html( $label ); ?></option>
+											<?php endforeach; ?>
+										</select>
+										<select name="time_slot" style="width:100%;">
+											<?php foreach ( $slot_options as $k => $label ) : ?>
+												<option value="<?php echo esc_attr( $k ); ?>" <?php selected( $q['time_slot'], $k ); ?>><?php echo esc_html( $label ); ?></option>
+											<?php endforeach; ?>
+										</select>
+									</td>
+									<td>
+										<input type="text" name="title" value="<?php echo esc_attr( $q['title'] ); ?>" style="width:100%; font-weight:bold; margin-bottom:4px;" placeholder="募集タイトル">
+										<textarea name="body" rows="2" style="width:100%; margin-bottom:4px;"><?php echo esc_textarea( $q['body'] ); ?></textarea>
+										<div style="display:flex; gap:14px; align-items:center;">
+											<label>投稿者: <input type="text" name="nickname" value="<?php echo esc_attr( $q['nickname'] ); ?>" style="width:140px;"></label>
+											<label><input type="checkbox" name="is_closed" value="1" <?php checked( (int) $q['is_closed'], 1 ); ?>> 解決済み</label>
+											<label><input type="checkbox" name="is_hidden" value="1" <?php checked( (int) $q['is_hidden'], 1 ); ?>> 非表示にする</label>
+										</div>
+									</td>
+									<td>
+										<button type="submit" name="sub_action" value="save" class="button button-primary" style="width:100%; margin-bottom:6px;">更新保存</button>
+										<button type="submit" name="sub_action" value="delete" class="button" style="width:100%; color:#b91c1c;" onclick="return confirm('このお助け募集を削除しますか？');">削除</button>
+									</td>
+								</form>
+							</tr>
+						<?php endforeach; ?>
+					<?php endif; ?>
+				</tbody>
+			</table>
+
+		<?php elseif ( 'reports' === $active_tab ) : ?>
+			<table class="widefat striped">
+				<thead>
+					<tr>
+						<th style="width:50px;">ID</th>
+						<th style="width:160px;">紐づき先</th>
+						<th>コメント・回答内容 / 投稿者 / 状態</th>
+						<th style="width:130px;">操作</th>
+					</tr>
+				</thead>
+				<tbody>
+					<?php if ( empty( $all_reports ) ) : ?>
+						<tr><td colspan="4">登録されているコメント・回答はありません。</td></tr>
+					<?php else : ?>
+						<?php foreach ( $all_reports as $r ) : ?>
+							<tr>
+								<form method="post">
+									<?php wp_nonce_field( 'ym_admin_content_nonce' ); ?>
+									<input type="hidden" name="ym_admin_edit_report" value="1">
+									<input type="hidden" name="item_id" value="<?php echo esc_attr( (string) $r['id'] ); ?>">
+									<td><strong><?php echo esc_html( (string) $r['id'] ); ?></strong></td>
+									<td>
+										Spot ID: <?php echo esc_html( (string) $r['spot_id'] ); ?><br>
+										<?php if ( (int) $r['question_id'] > 0 ) : ?>
+											Question ID: <?php echo esc_html( (string) $r['question_id'] ); ?>
+										<?php endif; ?>
+									</td>
+									<td>
+										<textarea name="comment" rows="2" style="width:100%; margin-bottom:4px;"><?php echo esc_textarea( $r['comment'] ); ?></textarea>
+										<div style="display:flex; gap:14px; align-items:center;">
+											<label>投稿者: <input type="text" name="nickname" value="<?php echo esc_attr( $r['nickname'] ); ?>" style="width:140px;"></label>
+											<label><input type="checkbox" name="is_hidden" value="1" <?php checked( (int) $r['is_hidden'], 1 ); ?>> 非表示にする</label>
+										</div>
+									</td>
+									<td>
+										<button type="submit" name="sub_action" value="save" class="button button-primary" style="width:100%; margin-bottom:6px;">更新保存</button>
+										<button type="submit" name="sub_action" value="delete" class="button" style="width:100%; color:#b91c1c;" onclick="return confirm('このコメントを削除しますか？');">削除</button>
+									</td>
+								</form>
+							</tr>
+						<?php endforeach; ?>
+					<?php endif; ?>
+				</tbody>
+			</table>
+
+		<?php elseif ( 'plans' === $active_tab ) : ?>
+			<table class="widefat striped">
+				<thead>
+					<tr>
+						<th style="width:50px;">ID</th>
+						<th style="width:210px;">会場 / コード / 日程</th>
+						<th>しおりタイトル・メモ・作成者・公開状態</th>
+						<th style="width:130px;">操作</th>
+					</tr>
+				</thead>
+				<tbody>
+					<?php if ( empty( $all_plans ) ) : ?>
+						<tr><td colspan="4">登録されている旅のしおりはありません。</td></tr>
+					<?php else : ?>
+						<?php foreach ( $all_plans as $p ) : ?>
+							<tr>
+								<form method="post">
+									<?php wp_nonce_field( 'ym_admin_content_nonce' ); ?>
+									<input type="hidden" name="ym_admin_edit_plan" value="1">
+									<input type="hidden" name="item_id" value="<?php echo esc_attr( (string) $p['id'] ); ?>">
+									<td><strong><?php echo esc_html( (string) $p['id'] ); ?></strong></td>
+									<td>
+										<select name="venue_id" style="width:100%; margin-bottom:4px;">
+											<option value="0">-- 未指定 --</option>
+											<?php foreach ( $venues as $v ) : ?>
+												<option value="<?php echo esc_attr( (string) $v->ID ); ?>" <?php selected( (int) $p['venue_id'], (int) $v->ID ); ?>>
+													<?php echo esc_html( $v->post_title ); ?>
+												</option>
+											<?php endforeach; ?>
+										</select>
+										<div style="margin-bottom:4px;">コード: <code><?php echo esc_html( $p['share_code'] ); ?></code></div>
+										<div style="display:flex; gap:4px;">
+											<input type="text" name="start_date" value="<?php echo esc_attr( $p['start_date'] ); ?>" style="width:65%;" placeholder="YYYY-MM-DD">
+											<input type="number" name="days_count" value="<?php echo esc_attr( (string) $p['days_count'] ); ?>" min="1" max="7" style="width:35%;">
+										</div>
+									</td>
+									<td>
+										<input type="text" name="title" value="<?php echo esc_attr( $p['title'] ); ?>" style="width:100%; font-weight:bold; margin-bottom:4px;" placeholder="しおりタイトル">
+										<textarea name="note" rows="2" style="width:100%; margin-bottom:4px;" placeholder="メモ・概要"><?php echo esc_textarea( (string) $p['note'] ); ?></textarea>
+										<div style="display:flex; gap:14px; align-items:center;">
+											<label>作成者: <input type="text" name="owner_username" value="<?php echo esc_attr( $p['owner_username'] ); ?>" style="width:140px;"></label>
+											<label><input type="checkbox" name="is_public" value="1" <?php checked( (int) $p['is_public'], 1 ); ?>> みんなに公開</label>
+											<label><input type="checkbox" name="is_hidden" value="1" <?php checked( (int) $p['is_hidden'], 1 ); ?>> 非表示にする</label>
+										</div>
+									</td>
+									<td>
+										<button type="submit" name="sub_action" value="save" class="button button-primary" style="width:100%; margin-bottom:6px;">更新保存</button>
+										<button type="submit" name="sub_action" value="delete" class="button" style="width:100%; color:#b91c1c;" onclick="return confirm('このしおりを削除しますか？');">削除</button>
+									</td>
+								</form>
+							</tr>
+						<?php endforeach; ?>
+					<?php endif; ?>
+				</tbody>
+			</table>
+		<?php endif; ?>
+
+		<hr style="margin-top: 24px;">
 
 		<h2>通報管理一覧</h2>
 		<p class="description">ユーザーから通報された投稿内容とステータスの一覧です（3件以上の通報で自動一時非表示になります）。ここから「非表示確定」または「通報解除（復元）」が行えます。</p>
@@ -341,24 +819,6 @@ function ym_render_settings_page() {
 				</tbody>
 			</table>
 		<?php endif; ?>
-
-		<hr style="margin-top: 24px;">
-
-		<h2>初期データ種まき補助ツール（チェーン店・イートインコンビニ自動登録）</h2>
-		<p class="description">選択した会場の周辺（半径1.2km圏内）から、定番カフェ・ファミレス・コンビニを最大3件ずつ検索し、店舗写真キャッシュ付きで自動登録します（すでに同じPlace IDで登録済みの店舗はスキップされます）。</p>
-		<form method="post" style="margin-top: 10px;">
-			<?php wp_nonce_field( 'ym_seed_chain_nonce' ); ?>
-			<input type="hidden" name="ym_seed_chain_spots" value="1">
-			<select name="seed_venue_id" required>
-				<option value="">-- 種まき対象の会場を選択してください --</option>
-				<?php foreach ( $venues as $v ) : ?>
-					<option value="<?php echo esc_attr( (string) $v->ID ); ?>">
-						<?php echo esc_html( $v->post_title . '（' . get_post_meta( $v->ID, '_ym_dates', true ) . '）' ); ?>
-					</option>
-				<?php endforeach; ?>
-			</select>
-			<?php submit_button( '周辺チェーン店・コンビニを一括種まきする', 'secondary', 'submit', false ); ?>
-		</form>
 
 		<hr style="margin-top: 24px;">
 

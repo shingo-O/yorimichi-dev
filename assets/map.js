@@ -86,7 +86,7 @@
 		auth: loadSavedJson(STORAGE_KEYS.auth, null),
 		activeShiori: null,
 		activeShioriDay: 1,
-		shioriViewMode: 'day', // 'day' | 'matrix'
+		shioriViewMode: 'day',
 		pendingCandidateSpotId: 0,
 		selectedCandidateIndex: null,
 		dragPayload: null,
@@ -308,17 +308,39 @@
 		});
 	}
 
-	function createAdvMarkerBadge(text, variant = '', onClickFn = null) {
-		const el = document.createElement('div');
-		el.className = 'ym-adv-marker' + (variant ? ' ' + variant : '');
-		el.textContent = text;
+	/**
+	 * Googleマップ標準風の立体ティアドロップ（雫型）マップピン生成
+	 * 文字バッジではなくアイコン型ピン（会場＝黒系 / スポット＝赤系 / 一時選択＝青系）
+	 */
+	function createAdvMarkerPin(variant = '', tooltipTitle = '', onClickFn = null) {
+		const wrap = document.createElement('div');
+		wrap.className = 'ym-map-pin-wrap' + (variant ? ' ' + variant : '');
+		if (tooltipTitle) {
+			wrap.title = tooltipTitle;
+		}
+
+		let fillColor = '#dc2626'; // 登録済スポット（赤）
+		if (variant === 'is-venue') {
+			fillColor = '#222222'; // ライブ会場（黒）
+		} else if (variant === 'is-poi-temp') {
+			fillColor = '#2563eb'; // 一時選択ピン（青）
+		}
+
+		wrap.innerHTML = `
+			<svg class="ym-map-pin-svg" viewBox="0 0 28 36" aria-hidden="true">
+				<path d="M14 1C7.373 1 2 6.373 2 13c0 8.5 12 21.5 12 21.5S26 21.5 26 13c0-6.627-5.373-12-12-12z"
+					  fill="${fillColor}" stroke="#ffffff" stroke-width="2"/>
+				<circle cx="14" cy="13" r="4.5" fill="#ffffff"/>
+			</svg>
+		`;
+
 		if (typeof onClickFn === 'function') {
-			el.addEventListener('click', ev => {
+			wrap.addEventListener('click', ev => {
 				ev.stopPropagation();
 				onClickFn();
 			});
 		}
-		return el;
+		return wrap;
 	}
 
 	function createCurrentLocationBadge() {
@@ -741,9 +763,9 @@
 					<div class="ym-legend-box">
 						<strong style="font-size:12.5px;">地図ピンの色分けについて</strong>
 						<ul class="ym-legend-list">
-							<li class="ym-legend-item"><span class="ym-legend-dot is-venue"></span><span><strong>黒系ピン：</strong>ライブ会場の位置</span></li>
-							<li class="ym-legend-item"><span class="ym-legend-dot is-spot"></span><span><strong>赤系ピン：</strong>みんなが登録・回答した寄り道スポット</span></li>
-							<li class="ym-legend-item"><span class="ym-legend-dot is-temp"></span><span><strong>青系ピン：</strong>地図上の施設をタップして一時選択中の地点</span></li>
+							<li class="ym-legend-item"><span class="ym-legend-dot is-venue"></span><span><strong>黒ピン：</strong>ライブ会場の位置</span></li>
+							<li class="ym-legend-item"><span class="ym-legend-dot is-spot"></span><span><strong>赤ピン：</strong>みんなが登録・回答した寄り道スポット</span></li>
+							<li class="ym-legend-item"><span class="ym-legend-dot is-temp"></span><span><strong>青ピン：</strong>地図上の施設をタップして一時選択中の地点</span></li>
 						</ul>
 					</div>
 					<ul style="padding-left:18px; font-size:13px; line-height:1.7; color:var(--ym-color-text); margin-bottom:0;">
@@ -783,7 +805,7 @@
 			position: { lat: Number(lat), lng: Number(lng) },
 			map: state.mainMap,
 			title: title || '選択中の地点',
-			content: createAdvMarkerBadge('選択中', 'is-poi-temp')
+			content: createAdvMarkerPin('is-poi-temp', title || '選択中の地点')
 		});
 	}
 
@@ -801,6 +823,7 @@
 
 		const cat = CATEGORIES[spot.category] || CATEGORIES.other;
 		const v = getVenueById(spot.venue_id);
+		const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(spot.place_name)}&query_place_id=${encodeURIComponent(spot.google_place_id || '')}`;
 		const dirUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(spot.place_name)}&destination_place_id=${encodeURIComponent(spot.google_place_id || '')}&travelmode=walking`;
 		const reports = spot.reports || [];
 		const extraReportsHtml = reports.length
@@ -821,11 +844,11 @@
 				</div>
 				<button type="button" class="ym-drawer-close" id="ym-close-spot-drawer">×</button>
 			</div>
-			${spot.address ? `<div style="font-size:11px; color:var(--ym-color-text-muted); margin-bottom:3px;">住所: ${escapeHtml(spot.address)}</div>` : ''}
 			${spot.business_hours ? `<div style="font-size:11px; color:var(--ym-color-text-muted); margin-bottom:4px;">営業: ${escapeHtml(spot.business_hours)}</div>` : ''}
 			<p style="margin:0 0 6px; font-size:12.5px; color:var(--ym-color-text); line-height:1.45;">${escapeHtml(spot.comment)}</p>
 			${extraReportsHtml}
 			<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+				<a href="${mapUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップで見る</a>
 				<a href="${dirUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップ経路</a>
 				<button type="button" class="ym-btn-add-unified" style="padding:6px 10px; font-size:11.5px;" data-drawer-add-shiori="${spot.id}">＋ しおり候補へ</button>
 				<button type="button" class="ym-btn-secondary" data-drawer-like-spot="${spot.id}">助かった ${spot.likes_count || 0}</button>
@@ -841,19 +864,19 @@
 			await setMainPoiTempMarker(detail.lat, detail.lng, detail.place_name);
 		}
 		const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(detail.place_name)}&query_place_id=${encodeURIComponent(detail.place_id || '')}`;
+		const dirUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(detail.place_name)}&destination_place_id=${encodeURIComponent(detail.place_id || '')}&travelmode=walking`;
 		drawer.innerHTML = `
 			<div class="ym-drawer-head">
 				<div>
-					<span class="ym-venue-badge" style="margin-bottom:3px; display:inline-block;">Googleマップ地点（未登録）</span>
 					<h3 class="ym-drawer-title">${escapeHtml(detail.place_name)}</h3>
 					${renderRatingHtml(detail)}
 				</div>
 				<button type="button" class="ym-drawer-close" id="ym-close-spot-drawer">×</button>
 			</div>
-			${detail.address ? `<div style="font-size:11px; color:var(--ym-color-text-muted); margin-bottom:4px;">住所: ${escapeHtml(detail.address)}</div>` : ''}
 			${detail.business_hours ? `<div style="font-size:11px; color:var(--ym-color-text-muted); margin-bottom:6px;">営業: ${escapeHtml(detail.business_hours)}</div>` : ''}
 			<div style="display:flex; gap:6px; flex-wrap:wrap;">
 				<a href="${mapUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップで見る</a>
+				<a href="${dirUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップ経路</a>
 				<button type="button" class="ym-btn-add-unified" style="padding:6px 10px; font-size:11.5px;" id="ym-drawer-register-poi">＋ ここを寄り道に登録</button>
 			</div>
 		`;
@@ -885,6 +908,7 @@
 			zoom: v ? 14 : 6,
 			mapId: 'DEMO_MAP_ID',
 			gestureHandling: 'greedy',
+			keyboardShortcuts: false,
 			mapTypeControl: false,
 			streetViewControl: false,
 			fullscreenControl: false,
@@ -933,7 +957,6 @@
 		});
 		state.mainMarkers = [];
 
-		// お助け募集タブで特定カードを展開中の場合は「対象会場ピン ＋ 回答店舗ピン」を表示
 		let targetVenue = getVenueById(state.selectedVenueId);
 		let spotsToPin = [];
 		let isQuestionFocusMode = false;
@@ -961,7 +984,7 @@
 				map: state.mainMap,
 				title: targetVenue.name,
 				gmpClickable: true,
-				content: createAdvMarkerBadge('会場', 'is-venue', () => {
+				content: createAdvMarkerPin('is-venue', targetVenue.name, () => {
 					state.mainMap.panTo({ lat: Number(targetVenue.lat), lng: Number(targetVenue.lng) });
 					state.mainMap.setZoom(15);
 				})
@@ -974,7 +997,6 @@
 
 		spotsToPin.forEach(s => {
 			if (!s.lat || !s.lng) return;
-			const cat = CATEGORIES[s.category] || CATEGORIES.other;
 			const openSpotDetail = () => {
 				state.mainMap.panTo({ lat: Number(s.lat), lng: Number(s.lng) });
 				showMainSpotDrawer(s);
@@ -984,7 +1006,7 @@
 				map: state.mainMap,
 				title: s.place_name,
 				gmpClickable: true,
-				content: createAdvMarkerBadge(isQuestionFocusMode ? '回答店' : cat.shortLabel, isQuestionFocusMode ? 'is-answered' : '', openSpotDetail)
+				content: createAdvMarkerPin('is-spot', s.place_name, openSpotDetail)
 			});
 			marker.addListener('gmp-click', openSpotDetail);
 			state.mainMarkers.push(marker);
@@ -1077,14 +1099,13 @@
 									<span style="font-size:11px; color:var(--ym-color-text-muted);">助っ人: ${escapeHtml(report.nickname || '名無しの遠征民')}</span>
 								</div>
 								${renderRatingHtml(spot)}
-								${spot.address ? `<div style="font-size:11px; color:var(--ym-color-text-muted); margin-bottom:4px;">${escapeHtml(spot.address)}</div>` : ''}
 								<p style="margin:0 0 8px; font-size:12.5px; color:var(--ym-color-text);">${escapeHtml(report.comment)}</p>
 							</div>
 							${photoUrl ? `<div class="ym-spot-thumb-wrap"><img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(spot.place_name)}" class="ym-spot-thumb-img" loading="lazy"></div>` : ''}
 						</div>
 						<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
 							<button type="button" class="ym-btn-secondary" data-focus-spot="${spot.id}">地図で見る</button>
-							<a href="${dirUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">経路</a>
+							<a href="${dirUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップ経路</a>
 							<button type="button" class="ym-btn-secondary" data-open-report-spot="${spot.id}" data-open-report-q="${q.id}">＋ 補足コメント</button>
 							<button type="button" class="ym-btn-add-unified" style="padding:6px 10px; font-size:11.5px;" data-add-candidate-spot="${spot.id}">＋ しおり候補へ</button>
 						</div>
@@ -1192,7 +1213,6 @@
 			<div style="font-size:10.5px; font-weight:700; color:var(--ym-color-text); margin-bottom:2px;">[${escapeHtml(statusLabel)}]</div>
 			<div style="font-size:13.5px; font-weight:700; color:var(--ym-color-text);">${escapeHtml(placeData.place_name || '（上の検索欄に店名を入力してください）')}</div>
 			${renderRatingHtml(placeData)}
-			${placeData.address ? `<div style="font-size:11px; color:var(--ym-color-text-muted); margin-top:2px;">${escapeHtml(placeData.address)}</div>` : ''}
 			${placeData.business_hours ? `<div style="font-size:11px; color:var(--ym-color-text-muted); margin-top:2px;">営業: ${escapeHtml(placeData.business_hours)}</div>` : ''}
 		`;
 		cardEl.classList.add('open');
@@ -1286,7 +1306,7 @@
 			position: { lat: Number(lat), lng: Number(lng) },
 			map: state.helperMap,
 			title: title || '選択中の地点',
-			content: createAdvMarkerBadge('選択中', 'is-poi-temp')
+			content: createAdvMarkerPin('is-poi-temp', title || '選択中の地点')
 		});
 		state.helperMap.panTo({ lat: Number(lat), lng: Number(lng) });
 	}
@@ -1309,6 +1329,7 @@
 			zoom: 15,
 			mapId: 'DEMO_MAP_ID',
 			gestureHandling: 'greedy',
+			keyboardShortcuts: false,
 			mapTypeControl: false,
 			streetViewControl: false,
 			fullscreenControl: false,
@@ -1329,20 +1350,19 @@
 				position: center,
 				map: state.helperMap,
 				title: venue.name,
-				content: createAdvMarkerBadge('会場', 'is-venue')
+				content: createAdvMarkerPin('is-venue', venue.name)
 			}));
 		}
 
 		pinCandidates.forEach(s => {
 			if (!s.lat || !s.lng) return;
-			const isAns = existingAnswerIds.has(Number(s.id));
 			const pickFn = () => selectExistingSpotForHelper(s);
 			const marker = new AdvancedMarkerElement({
 				position: { lat: Number(s.lat), lng: Number(s.lng) },
 				map: state.helperMap,
 				title: s.place_name,
 				gmpClickable: true,
-				content: createAdvMarkerBadge(isAns ? '回答済' : '登録済', isAns ? 'is-answered' : '', pickFn)
+				content: createAdvMarkerPin('is-spot', s.place_name, pickFn)
 			});
 			marker.addListener('gmp-click', pickFn);
 			state.helperMarkers.push(marker);
@@ -1409,7 +1429,7 @@
 				};
 				document.querySelectorAll('.ym-helper-pin-chip').forEach(c => c.classList.remove('active'));
 				renderHelperSelectedPlaceCard(
-					{ place_name: currentName || '指定地点（上の検索欄に店名を入力してください）', address: `緯度 ${clickLat.toFixed(5)}, 経度 ${clickLng.toFixed(5)}` },
+					{ place_name: currentName || '指定地点（上の検索欄に店名を入力してください）', address: '' },
 					'地図上の位置を指定しました'
 				);
 				await setHelperSelectionMarker(clickLat, clickLng, currentName || '指定地点');
@@ -1604,7 +1624,7 @@
 						</div>
 						<div class="ym-card-actions">
 							<button type="button" class="ym-btn-secondary" data-focus-spot="${s.id}">地図で見る</button>
-							<a href="${dirUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">経路</a>
+							<a href="${dirUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップ経路</a>
 							<button type="button" class="ym-btn-secondary" data-open-report-spot="${s.id}" data-open-report-q="0">＋ 感想追記</button>
 							<button type="button" class="ym-btn-add-unified" data-add-candidate-spot="${s.id}">＋ しおり候補へ</button>
 							<button type="button" class="ym-btn-secondary" data-like-spot="${s.id}">助かった ${s.likes_count || 0}</button>
@@ -1908,9 +1928,6 @@
 		}
 	}
 
-	/**
-	 * 右下フローティングボタン（FAB）の長押しドラッグ移動制御
-	 */
 	function initDraggableFab() {
 		const fabStack = document.getElementById('ym-fab-stack');
 		if (!fabStack) return;
@@ -2308,7 +2325,6 @@
 			}
 		});
 
-		// 助っ人モーダル内のカテゴリーボタン（ロックカテゴリー維持＋ご当地重複選択）
 		document.getElementById('ym-helper-cat-grid').addEventListener('click', e => {
 			const btn = e.target.closest('.ym-push-btn');
 			if (!btn || btn.disabled) return;
@@ -2343,7 +2359,6 @@
 		document.getElementById('ym-panel-content').addEventListener('click', async e => {
 			if (e.target.id === 'ym-sort-questions' || e.target.id === 'ym-sort-spots') return;
 
-			// 通報ボタン処理
 			const abuseBtn = e.target.closest('[data-abuse-type][data-abuse-id]');
 			if (abuseBtn) {
 				e.stopPropagation();
@@ -2367,7 +2382,6 @@
 				return;
 			}
 
-			// 感想・補足コメント追記モーダルを開く
 			const reportOpenBtn = e.target.closest('[data-open-report-spot]');
 			if (reportOpenBtn) {
 				e.stopPropagation();
@@ -2381,7 +2395,6 @@
 				return;
 			}
 
-			// しおりコピー
 			const cloneBtn = e.target.closest('[data-clone-shiori-code]');
 			if (cloneBtn) {
 				e.stopPropagation();
@@ -2500,7 +2513,6 @@
 				return;
 			}
 
-			// 展開された回答店舗カードの本体タップで上の地図へフォーカス
 			const focusCard = e.target.closest('[data-focus-spot-card]');
 			if (focusCard && !e.target.closest('button') && !e.target.closest('a')) {
 				e.stopPropagation();
@@ -2515,7 +2527,6 @@
 				return;
 			}
 
-			// アコーディオンパネル内部のクリックは開閉トグルさせない
 			if (e.target.closest('.ym-q-accordion-panel')) {
 				return;
 			}
