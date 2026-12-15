@@ -1475,18 +1475,27 @@ body.ym-fullscreen-body {
 	max-width: calc(100vw - 175px);
 }
 /* ==========================================================================
-   現在地ボタンの位置調整（Googleマップ右下の矢印アイコンとも被らない高さ）
+   現在地ボタンの位置・アイコンサイズ調整（ボタン外枠はそのまま・中のマークのみ拡大）
    ========================================================================== */
 .ym-map-wrap .ym-gps-float,
 .ym-map-wrap .ym-gps-float-btn,
 .ym-map-wrap #ym-gps-btn {
 	top: auto !important;
+	bottom: 70px !important;
 	left: auto !important;
 	right: 10px !important;
-	bottom: 70px !important;
 	z-index: 10 !important;
-	padding: 5px 11px !important;
-	font-size: 11.5px !important;
-	line-height: 1.2 !important;
+	padding: 0 !important;
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
 	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16) !important;
+}
+
+.ym-map-wrap .ym-gps-float svg,
+.ym-map-wrap .ym-gps-float-btn svg,
+.ym-map-wrap #ym-gps-btn svg {
+	width: 22px !important;
+	height: 22px !important;
+	flex-shrink: 0 !important;
 }
