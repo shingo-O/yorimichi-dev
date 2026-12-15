@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Yorimichi Map
  * Description: ずとまよ遠征民のための寄り道共有マップ＆遠征記ハブプラグイン
- * Version: 1.2.0
+ * Version: 1.2.1
  * Author: O
  * Requires PHP: 8.0
  */
@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'YM_VERSION', '1.2.0' );
+define( 'YM_VERSION', '1.2.1' );
 define( 'YM_PATH', plugin_dir_path( __FILE__ ) );
 define( 'YM_URL', plugin_dir_url( __FILE__ ) );
 
@@ -77,6 +77,8 @@ function ym_render_venue_meta_box( WP_Post $post ) {
 	$event_dates = get_post_meta( $post->ID, '_ym_event_dates', true );
 	$lat         = get_post_meta( $post->ID, '_ym_lat', true );
 	$lng         = get_post_meta( $post->ID, '_ym_lng', true );
+	$open_time   = get_post_meta( $post->ID, '_ym_open_time', true ) ?: '17:00';
+	$start_time  = get_post_meta( $post->ID, '_ym_start_time', true ) ?: '18:00';
 	?>
 	<table class="form-table">
 		<tr><th>ツアー名</th><td><input type="text" name="ym_tour" value="<?php echo esc_attr( $tour ); ?>" class="regular-text"></td></tr>
@@ -89,6 +91,8 @@ function ym_render_venue_meta_box( WP_Post $post ) {
 				<p class="description">カンマ区切りで全開催日を入力すると、当日・前日の自動表示判定に使われます。</p>
 			</td>
 		</tr>
+		<tr><th>開場時間</th><td><input type="text" name="ym_open_time" value="<?php echo esc_attr( $open_time ); ?>" placeholder="例：17:00"></td></tr>
+		<tr><th>開演時間</th><td><input type="text" name="ym_start_time" value="<?php echo esc_attr( $start_time ); ?>" placeholder="例：18:00"></td></tr>
 		<tr><th>緯度 (lat)</th><td><input type="text" name="ym_lat" value="<?php echo esc_attr( $lat ); ?>" placeholder="例：34.3892200"></td></tr>
 		<tr><th>経度 (lng)</th><td><input type="text" name="ym_lng" value="<?php echo esc_attr( $lng ); ?>" placeholder="例：132.4534500"></td></tr>
 	</table>
@@ -106,7 +110,7 @@ function ym_render_blog_meta_box( WP_Post $post ) {
 		array(
 			'post_type'   => 'ym_venue',
 			'numberposts' => -1,
-			'orderby'     => 'ID',
+			'orderby'     => 'menu_order ID',
 			'order'       => 'ASC',
 		)
 	);
@@ -127,7 +131,7 @@ function ym_render_blog_meta_box( WP_Post $post ) {
 		</tr>
 		<tr><th>記事URL</th><td><input type="url" name="ym_blog_url" value="<?php echo esc_url( $blog_url ); ?>" class="large-text" placeholder="https://..."></td></tr>
 		<tr><th>著者名 / XのID</th><td><input type="text" name="ym_author" value="<?php echo esc_attr( $author ); ?>" class="regular-text" placeholder="例：@xxxx / 寄り道遠征隊"></td></tr>
-		<tr><th>管理人記事バッジ</th><td><label><input type="checkbox" name="ym_is_admin" value="1" <?php checked( $is_admin, '1' ); ?>> 「👑 管理人の遠征記」バッジを付ける</label></td></tr>
+		<tr><th>管理人記事バッジ</th><td><label><input type="checkbox" name="ym_is_admin" value="1" <?php checked( $is_admin, '1' ); ?>> 「管理人の遠征記」バッジを付ける</label></td></tr>
 	</table>
 	<?php
 }
@@ -150,6 +154,8 @@ function ym_handle_save_post_meta( int $post_id ) {
 			'_ym_prefecture'  => 'ym_prefecture',
 			'_ym_dates'       => 'ym_dates',
 			'_ym_event_dates' => 'ym_event_dates',
+			'_ym_open_time'   => 'ym_open_time',
+			'_ym_start_time'  => 'ym_start_time',
 			'_ym_lat'         => 'ym_lat',
 			'_ym_lng'         => 'ym_lng',
 		);
@@ -184,19 +190,68 @@ function ym_register_settings() {
 	register_setting( 'ym_settings_group', 'ym_admin_x_id', 'sanitize_text_field' );
 	register_setting( 'ym_settings_group', 'ym_main_blog_url', 'esc_url_raw' );
 	register_setting( 'ym_settings_group', 'ym_hashtag', 'sanitize_text_field' );
+	register_setting( 'ym_settings_group', 'ym_ng_words', 'sanitize_textarea_field' );
 }
 
 function ym_render_settings_page() {
+	if ( ! current_user_can( 'manage_options' ) ) {
+		return;
+	}
+
+	// JSONキャッシュ手動再生成
 	if ( isset( $_POST['ym_rebuild_cache'] ) && check_admin_referer( 'ym_rebuild_cache_action' ) ) {
 		YM_API::rebuild_snapshot_json();
 		echo '<div class="notice notice-success"><p>JSONキャッシュを再生成しました。</p></div>';
 	}
+
+	// 通報管理アクション（非表示確定 / 通報解除・復元）
+	if ( isset( $_POST['ym_moderate_action'] ) && check_admin_referer( 'ym_moderate_action_nonce' ) ) {
+		$m_type   = sanitize_key( $_POST['target_type'] ?? '' );
+		$m_id     = absint( $_POST['target_id'] ?? 0 );
+		$m_action = sanitize_key( $_POST['ym_moderate_action'] ?? '' );
+		if ( YM_API::moderate_content( $m_type, $m_id, $m_action ) ) {
+			$msg = ( 'hide' === $m_action ) ? '対象コンテンツを非表示に確定しました。' : '通報を解除し、対象コンテンツを復元しました。';
+			echo '<div class="notice notice-success"><p>' . esc_html( $msg ) . '</p></div>';
+		} else {
+			echo '<div class="notice notice-error"><p>操作に失敗しました。</p></div>';
+		}
+	}
+
+	// チェーン店・コンビニ自動種まき補助ツール
+	if ( isset( $_POST['ym_seed_chain_spots'] ) && check_admin_referer( 'ym_seed_chain_nonce' ) ) {
+		$seed_venue_id = absint( $_POST['seed_venue_id'] ?? 0 );
+		$seed_result   = YM_API::seed_chain_spots_for_venue( $seed_venue_id );
+		if ( is_wp_error( $seed_result ) ) {
+			echo '<div class="notice notice-error"><p>' . esc_html( $seed_result->get_error_message() ) . '</p></div>';
+		} else {
+			echo '<div class="notice notice-success"><p>選択した会場の周辺から ' . esc_html( (string) $seed_result ) . ' 件の定番チェーン店・コンビニを初期データとして追加しました。</p></div>';
+		}
+	}
+
+	$venues = get_posts(
+		array(
+			'post_type'   => 'ym_venue',
+			'numberposts' => -1,
+			'orderby'     => 'menu_order ID',
+			'order'       => 'ASC',
+		)
+	);
+
+	$abuse_list = YM_API::get_abuse_reports_summary();
+	$type_labels = array(
+		'question' => 'お助け募集',
+		'spot'     => 'スポット情報',
+		'report'   => 'コメント・回答',
+		'plan'     => '公開しおり',
+	);
 	?>
 	<div class="wrap">
 		<h1>アピクラ 寄り道お助け隊 設定</h1>
 		<p>固定ページにショートコード <code>[yorimichi_map]</code> を貼り付けるとマップが表示されます。</p>
+
 		<form method="post" action="options.php">
 			<?php settings_fields( 'ym_settings_group' ); ?>
+			<h2>基本設定・NGワード設定</h2>
 			<table class="form-table">
 				<tr>
 					<th>サイトタイトル</th>
@@ -218,10 +273,96 @@ function ym_render_settings_page() {
 					<th>Xシェア用ハッシュタグ</th>
 					<td><input type="text" name="ym_hashtag" value="<?php echo esc_attr( get_option( 'ym_hashtag', '#ずとまよ #寄り道お助け隊' ) ); ?>" class="regular-text"></td>
 				</tr>
+				<tr>
+					<th>NGワード設定</th>
+					<td>
+						<textarea name="ym_ng_words" rows="6" class="large-text" placeholder="1行に1ワード、またはカンマ区切りで入力してください"><?php echo esc_textarea( get_option( 'ym_ng_words', '' ) ); ?></textarea>
+						<p class="description">ここに登録した単語を含む投稿（お助け募集・スポット登録・コメント・しおり）は送信時に自動ブロックされます（全角・半角・大文字小文字を区別せず判定）。</p>
+					</td>
+				</tr>
 			</table>
-			<?php submit_button(); ?>
+			<?php submit_button( '設定を保存する' ); ?>
 		</form>
+
 		<hr>
+
+		<h2>通報管理一覧</h2>
+		<p class="description">ユーザーから通報された投稿内容とステータスの一覧です（3件以上の通報で自動一時非表示になります）。ここから「非表示確定」または「通報解除（復元）」が行えます。</p>
+		<?php if ( empty( $abuse_list ) ) : ?>
+			<p>現在、通報されている投稿はありません。</p>
+		<?php else : ?>
+			<table class="widefat striped" style="margin-top: 12px;">
+				<thead>
+					<tr>
+						<th style="width: 110px;">種別</th>
+						<th>対象内容</th>
+						<th style="width: 120px;">投稿者</th>
+						<th style="width: 80px;">通報数</th>
+						<th style="width: 180px;">通報理由</th>
+						<th style="width: 150px;">最終通報日時</th>
+						<th style="width: 110px;">状態</th>
+						<th style="width: 210px;">操作</th>
+					</tr>
+				</thead>
+				<tbody>
+					<?php foreach ( $abuse_list as $row ) : ?>
+						<tr>
+							<td><?php echo esc_html( $type_labels[ $row['target_type'] ] ?? $row['target_type'] ); ?> (ID:<?php echo esc_html( (string) $row['target_id'] ); ?>)</td>
+							<td><?php echo esc_html( $row['summary_text'] ); ?></td>
+							<td><?php echo esc_html( $row['author'] ); ?></td>
+							<td><strong><?php echo esc_html( (string) $row['report_count'] ); ?> 件</strong></td>
+							<td><?php echo esc_html( '' !== $row['reasons'] ? $row['reasons'] : '（理由未入力）' ); ?></td>
+							<td><?php echo esc_html( $row['last_reported_at'] ); ?></td>
+							<td>
+								<?php if ( ! empty( $row['is_hidden'] ) ) : ?>
+									<span style="color: #b91c1c; font-weight: bold;">非表示中</span>
+								<?php else : ?>
+									<span style="color: #15803d; font-weight: bold;">公開中</span>
+								<?php endif; ?>
+							</td>
+							<td>
+								<form method="post" style="display: inline-block; margin-right: 4px;">
+									<?php wp_nonce_field( 'ym_moderate_action_nonce' ); ?>
+									<input type="hidden" name="target_type" value="<?php echo esc_attr( $row['target_type'] ); ?>">
+									<input type="hidden" name="target_id" value="<?php echo esc_attr( (string) $row['target_id'] ); ?>">
+									<input type="hidden" name="ym_moderate_action" value="hide">
+									<button type="submit" class="button button-small" <?php disabled( ! empty( $row['is_hidden'] ) ); ?>>非表示確定</button>
+								</form>
+								<form method="post" style="display: inline-block;">
+									<?php wp_nonce_field( 'ym_moderate_action_nonce' ); ?>
+									<input type="hidden" name="target_type" value="<?php echo esc_attr( $row['target_type'] ); ?>">
+									<input type="hidden" name="target_id" value="<?php echo esc_attr( (string) $row['target_id'] ); ?>">
+									<input type="hidden" name="ym_moderate_action" value="restore">
+									<button type="submit" class="button button-small">通報解除・復元</button>
+								</form>
+							</td>
+						</tr>
+					<?php endforeach; ?>
+				</tbody>
+			</table>
+		<?php endif; ?>
+
+		<hr style="margin-top: 24px;">
+
+		<h2>初期データ種まき補助ツール（チェーン店・イートインコンビニ自動登録）</h2>
+		<p class="description">選択した会場の周辺（半径1.2km圏内）から、定番カフェ・ファミレス・コンビニを最大3件ずつ検索し、店舗写真キャッシュ付きで自動登録します（すでに同じPlace IDで登録済みの店舗はスキップされます）。</p>
+		<form method="post" style="margin-top: 10px;">
+			<?php wp_nonce_field( 'ym_seed_chain_nonce' ); ?>
+			<input type="hidden" name="ym_seed_chain_spots" value="1">
+			<select name="seed_venue_id" required>
+				<option value="">-- 種まき対象の会場を選択してください --</option>
+				<?php foreach ( $venues as $v ) : ?>
+					<option value="<?php echo esc_attr( (string) $v->ID ); ?>">
+						<?php echo esc_html( $v->post_title . '（' . get_post_meta( $v->ID, '_ym_dates', true ) . '）' ); ?>
+					</option>
+				<?php endforeach; ?>
+			</select>
+			<?php submit_button( '周辺チェーン店・コンビニを一括種まきする', 'secondary', 'submit', false ); ?>
+		</form>
+
+		<hr style="margin-top: 24px;">
+
+		<h2>キャッシュ管理</h2>
 		<form method="post">
 			<?php wp_nonce_field( 'ym_rebuild_cache_action' ); ?>
 			<input type="hidden" name="ym_rebuild_cache" value="1">
@@ -252,6 +393,7 @@ function ym_render_map_shortcode() {
 	wp_enqueue_script( 'ym-map-js', YM_URL . 'assets/map.js', array(), YM_VERSION, true );
 
 	$cache_info = YM_API::ensure_snapshot_json();
+	$is_debug   = defined( 'WP_DEBUG' ) && WP_DEBUG;
 
 	wp_localize_script(
 		'ym-map-js',
@@ -264,6 +406,7 @@ function ym_render_map_shortcode() {
 			'nonce'       => wp_create_nonce( 'wp_rest' ),
 			'hasApiKey'   => ! empty( $api_key ),
 			'isAdmin'     => current_user_can( 'manage_options' ),
+			'isDebug'     => $is_debug,
 			'adminXId'    => get_option( 'ym_admin_x_id', '' ),
 			'mainBlogUrl' => get_option( 'ym_main_blog_url', home_url( '/' ) ),
 			'hashtag'     => get_option( 'ym_hashtag', '#ずとまよ #寄り道お助け隊' ),

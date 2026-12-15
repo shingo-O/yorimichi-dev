@@ -130,6 +130,16 @@ class YM_API {
 
 		register_rest_route(
 			$ns,
+			'/shiori/(?P<code>[a-zA-Z0-9\-]+)/duplicate',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'duplicate_shiori' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			$ns,
 			'/shiori/auth',
 			array(
 				'methods'             => 'POST',
@@ -234,7 +244,7 @@ class YM_API {
 	}
 
 	/**
-	 * Places API (New): Place ID から店舗詳細・座標を取得（24時間キャッシュ付き）
+	 * Places API (New): Place ID から店舗詳細・座標・星評価・レビュー件数・写真メタを取得（24時間キャッシュ付き）
 	 */
 	public static function places_details( WP_REST_Request $request ) {
 		$api_key = get_option( 'ym_google_maps_api_key', '' );
@@ -249,10 +259,33 @@ class YM_API {
 			return new WP_Error( 'invalid_place_id', 'place_id が指定されていません。', array( 'status' => 400 ) );
 		}
 
-		$cache_key = 'ym_place_v1_' . md5( $place_id );
+		$detail = self::get_place_detail_cached( $place_id );
+		if ( is_wp_error( $detail ) ) {
+			return $detail;
+		}
+
+		// すでにローカル保存済みのサムネイル写真があればURLを付与（追加API消費なし）
+		$local_photo_url = self::get_local_cached_photo_url( $place_id );
+		if ( '' !== $local_photo_url ) {
+			$detail['photo_url'] = $local_photo_url;
+		}
+
+		return rest_ensure_response( $detail );
+	}
+
+	/**
+	 * Place ID から詳細データを取得（Transient 24時間キャッシュ）
+	 */
+	private static function get_place_detail_cached( string $place_id ) {
+		$cache_key = 'ym_place_v2_' . md5( $place_id );
 		$cached    = get_transient( $cache_key );
 		if ( is_array( $cached ) ) {
-			return rest_ensure_response( $cached );
+			return $cached;
+		}
+
+		$api_key = get_option( 'ym_google_maps_api_key', '' );
+		if ( '' === $api_key ) {
+			return new WP_Error( 'no_api_key', 'Google Maps APIキーが未設定です。', array( 'status' => 400 ) );
 		}
 
 		$url      = 'https://places.googleapis.com/v1/places/' . rawurlencode( $place_id ) . '?languageCode=ja';
@@ -263,7 +296,7 @@ class YM_API {
 				'headers' => array(
 					'Content-Type'     => 'application/json',
 					'X-Goog-Api-Key'   => $api_key,
-					'X-Goog-FieldMask' => 'id,displayName,formattedAddress,location,regularOpeningHours',
+					'X-Goog-FieldMask' => 'id,displayName,formattedAddress,location,regularOpeningHours,rating,userRatingCount,photos',
 					'Referer'          => home_url( '/' ),
 				),
 			)
@@ -286,32 +319,229 @@ class YM_API {
 			$hours_str = implode( ' / ', array_slice( $json['regularOpeningHours']['weekdayDescriptions'], 0, 2 ) );
 		}
 
+		$photo_name = '';
+		if ( ! empty( $json['photos'][0]['name'] ) && is_string( $json['photos'][0]['name'] ) ) {
+			$photo_name = $json['photos'][0]['name'];
+		}
+
 		$detail = array(
-			'place_id'       => $json['id'] ?? $place_id,
-			'place_name'     => $json['displayName']['text'] ?? '',
-			'address'        => $json['formattedAddress'] ?? '',
-			'lat'            => (float) ( $json['location']['latitude'] ?? 0 ),
-			'lng'            => (float) ( $json['location']['longitude'] ?? 0 ),
-			'business_hours' => $hours_str,
+			'place_id'          => $json['id'] ?? $place_id,
+			'place_name'        => $json['displayName']['text'] ?? '',
+			'address'           => $json['formattedAddress'] ?? '',
+			'lat'               => (float) ( $json['location']['latitude'] ?? 0 ),
+			'lng'               => (float) ( $json['location']['longitude'] ?? 0 ),
+			'business_hours'    => $hours_str,
+			'rating'            => isset( $json['rating'] ) ? (float) $json['rating'] : null,
+			'user_rating_count' => isset( $json['userRatingCount'] ) ? (int) $json['userRatingCount'] : 0,
+			'photo_name'        => $photo_name,
+			'photo_url'         => '',
 		);
 
 		set_transient( $cache_key, $detail, DAY_IN_SECONDS );
 
-		return rest_ensure_response( $detail );
+		return $detail;
+	}
+
+	/**
+	 * ローカルキャッシュ済みの店舗サムネイル写真URLを返す（未保存なら空文字）
+	 */
+	public static function get_local_cached_photo_url( string $place_id ): string {
+		$clean_id = preg_replace( '#^places/#', '', trim( $place_id ) );
+		if ( '' === $clean_id ) {
+			return '';
+		}
+		$paths = self::get_cache_paths();
+		$hash  = md5( $clean_id );
+		$file  = $paths['photos_dir'] . '/' . $hash . '.jpg';
+		if ( file_exists( $file ) && filesize( $file ) > 0 ) {
+			return $paths['photos_url'] . '/' . $hash . '.jpg';
+		}
+		return '';
+	}
+
+	/**
+	 * 店舗登録・回答確定時に1回だけ Google Place Photo を取得してサーバーへローカル保存（API消費上限保護）
+	 */
+	public static function fetch_and_cache_place_photo( string $place_id, string $photo_name = '' ): string {
+		$clean_id = preg_replace( '#^places/#', '', trim( $place_id ) );
+		if ( '' === $clean_id ) {
+			return '';
+		}
+
+		// すでにサーバーに保存済みならAPIを一切叩かない
+		$existing_url = self::get_local_cached_photo_url( $clean_id );
+		if ( '' !== $existing_url ) {
+			return $existing_url;
+		}
+
+		$api_key = get_option( 'ym_google_maps_api_key', '' );
+		if ( '' === $api_key ) {
+			return '';
+		}
+
+		if ( '' === $photo_name ) {
+			$detail = self::get_place_detail_cached( $clean_id );
+			if ( is_array( $detail ) && ! empty( $detail['photo_name'] ) ) {
+				$photo_name = (string) $detail['photo_name'];
+			}
+		}
+
+		if ( '' === $photo_name ) {
+			return '';
+		}
+
+		// Places API (New) Photo Media エンドポイント（skipHttpRedirect=true で安全なCDN URLを取得）
+		$media_endpoint = 'https://places.googleapis.com/v1/' . ltrim( $photo_name, '/' ) . '/media?maxWidthPx=480&skipHttpRedirect=true';
+		$meta_res       = wp_remote_get(
+			$media_endpoint,
+			array(
+				'timeout' => 10,
+				'headers' => array(
+					'X-Goog-Api-Key' => $api_key,
+					'Referer'        => home_url( '/' ),
+				),
+			)
+		);
+
+		if ( is_wp_error( $meta_res ) || wp_remote_retrieve_response_code( $meta_res ) >= 400 ) {
+			return '';
+		}
+
+		$meta_json = json_decode( wp_remote_retrieve_body( $meta_res ), true );
+		$photo_uri = $meta_json['photoUri'] ?? '';
+		if ( '' === $photo_uri ) {
+			return '';
+		}
+
+		$img_res = wp_remote_get(
+			$photo_uri,
+			array(
+				'timeout' => 12,
+			)
+		);
+
+		if ( is_wp_error( $img_res ) || wp_remote_retrieve_response_code( $img_res ) >= 400 ) {
+			return '';
+		}
+
+		$content_type = (string) wp_remote_retrieve_header( $img_res, 'content-type' );
+		$img_body     = wp_remote_retrieve_body( $img_res );
+
+		if ( '' === $img_body || 0 !== strpos( $content_type, 'image/' ) ) {
+			return '';
+		}
+
+		$paths = self::get_cache_paths();
+		$hash  = md5( $clean_id );
+		$file  = $paths['photos_dir'] . '/' . $hash . '.jpg';
+
+		if ( false !== file_put_contents( $file, $img_body, LOCK_EX ) && file_exists( $file ) && filesize( $file ) > 0 ) {
+			return $paths['photos_url'] . '/' . $hash . '.jpg';
+		}
+
+		return '';
+	}
+
+	/**
+	 * 店舗登録時に Place ID から星評価・レビュー件数・1枚目写真URLを補完して extra_data に格納
+	 */
+	private static function enrich_spot_extra_from_place( string $place_id, array $extra_data ): array {
+		$clean_id = preg_replace( '#^places/#', '', trim( $place_id ) );
+		if ( '' === $clean_id ) {
+			return $extra_data;
+		}
+
+		$detail = self::get_place_detail_cached( $clean_id );
+		if ( is_array( $detail ) ) {
+			if ( ! isset( $extra_data['rating'] ) && null !== $detail['rating'] ) {
+				$extra_data['rating'] = (float) $detail['rating'];
+			}
+			if ( ! isset( $extra_data['user_rating_count'] ) && (int) $detail['user_rating_count'] > 0 ) {
+				$extra_data['user_rating_count'] = (int) $detail['user_rating_count'];
+			}
+			$photo_name = (string) ( $detail['photo_name'] ?? '' );
+			$photo_url  = self::fetch_and_cache_place_photo( $clean_id, $photo_name );
+			if ( '' !== $photo_url ) {
+				$extra_data['photo_url'] = $photo_url;
+			}
+		} else {
+			$photo_url = self::get_local_cached_photo_url( $clean_id );
+			if ( '' !== $photo_url ) {
+				$extra_data['photo_url'] = $photo_url;
+			}
+		}
+
+		return $extra_data;
+	}
+
+	/**
+	 * 管理画面のNGワード設定（ym_ng_words）に基づく自動チェック
+	 */
+	public static function check_ng_words( array $texts ) {
+		$raw_ng = (string) get_option( 'ym_ng_words', '' );
+		if ( '' === trim( $raw_ng ) ) {
+			return true;
+		}
+
+		$words = preg_split( '/[\r\n,、]+/u', $raw_ng ) ?: array();
+		$words = array_values(
+			array_filter(
+				array_map(
+					function ( $w ) {
+						$w = trim( (string) $w );
+						return '' !== $w ? mb_strtolower( mb_convert_kana( $w, 'KVas', 'UTF-8' ), 'UTF-8' ) : '';
+					},
+					$words
+				)
+			)
+		);
+
+		if ( empty( $words ) ) {
+			return true;
+		}
+
+		$combined = '';
+		foreach ( $texts as $t ) {
+			if ( is_scalar( $t ) ) {
+				$combined .= ' ' . (string) $t;
+			} elseif ( is_array( $t ) ) {
+				$combined .= ' ' . wp_json_encode( $t, JSON_UNESCAPED_UNICODE );
+			}
+		}
+
+		$normalized = mb_strtolower( mb_convert_kana( $combined, 'KVas', 'UTF-8' ), 'UTF-8' );
+		foreach ( $words as $ng ) {
+			if ( false !== mb_strpos( $normalized, $ng, 0, 'UTF-8' ) ) {
+				return new WP_Error(
+					'ng_word_detected',
+					'投稿内容に使用できない表現が含まれているため送信できませんでした。表現を見直して再度お試しください。',
+					array( 'status' => 400 )
+				);
+			}
+		}
+
+		return true;
 	}
 
 	public static function get_cache_paths(): array {
 		$upload_dir = wp_upload_dir();
 		$dir        = trailingslashit( $upload_dir['basedir'] ) . 'yorimichi-cache';
 		$url        = trailingslashit( $upload_dir['baseurl'] ) . 'yorimichi-cache';
+		$photos_dir = $dir . '/photos';
+		$photos_url = $url . '/photos';
 
 		if ( ! file_exists( $dir ) ) {
 			wp_mkdir_p( $dir );
+		}
+		if ( ! file_exists( $photos_dir ) ) {
+			wp_mkdir_p( $photos_dir );
 		}
 
 		return array(
 			'dir'           => $dir,
 			'url'           => $url,
+			'photos_dir'    => $photos_dir,
+			'photos_url'    => $photos_url,
 			'snapshot_file' => $dir . '/snapshot.json',
 			'snapshot_url'  => $url . '/snapshot.json',
 		);
@@ -489,11 +719,11 @@ class YM_API {
 
 		$reports_by_spot = array();
 		foreach ( $reports_raw as $r ) {
-			$sid                    = (int) $r['spot_id'];
-			$r['id']                = (int) $r['id'];
-			$r['spot_id']           = $sid;
-			$r['question_id']       = (int) $r['question_id'];
-			$r['extra']             = self::decode_json_assoc( $r['extra_json'] ?? '' );
+			$sid                 = (int) $r['spot_id'];
+			$r['id']             = (int) $r['id'];
+			$r['spot_id']        = $sid;
+			$r['question_id']    = (int) $r['question_id'];
+			$r['extra']          = self::decode_json_assoc( $r['extra_json'] ?? '' );
 			unset( $r['extra_json'] );
 			$reports_by_spot[ $sid ][] = $r;
 		}
@@ -528,15 +758,32 @@ class YM_API {
 		$today = wp_date( 'Y-m-d' );
 		$spots = array();
 		foreach ( $spots_raw as $s ) {
-			$sid               = (int) $s['id'];
-			$s['id']           = $sid;
-			$s['venue_id']     = (int) $s['venue_id'];
-			$s['lat']          = (float) $s['lat'];
-			$s['lng']          = (float) $s['lng'];
-			$s['likes_count']  = (int) $s['likes_count'];
-			$s['tags']         = self::decode_json_assoc( $s['tags_json'] ?? '' );
-			$s['extra']        = self::decode_json_assoc( $s['extra_json'] ?? '' );
+			$sid              = (int) $s['id'];
+			$s['id']          = $sid;
+			$s['venue_id']    = (int) $s['venue_id'];
+			$s['lat']         = (float) $s['lat'];
+			$s['lng']         = (float) $s['lng'];
+			$s['likes_count'] = (int) $s['likes_count'];
+			$s['tags']        = self::decode_json_assoc( $s['tags_json'] ?? '' );
+			$s['extra']       = self::decode_json_assoc( $s['extra_json'] ?? '' );
 			unset( $s['tags_json'], $s['extra_json'] );
+
+			// 名物・ご当地との重複カテゴリー配列を統合生成
+			$cats = array( $s['category'] );
+			if ( ! empty( $s['extra']['categories'] ) && is_array( $s['extra']['categories'] ) ) {
+				$cats = array_values( array_unique( array_merge( $cats, $s['extra']['categories'] ) ) );
+			}
+			$s['categories'] = $cats;
+
+			// 写真・評価・レビュー数をトップレベルにも展開してフロントから即参照可能にする
+			$photo_url = (string) ( $s['extra']['photo_url'] ?? '' );
+			if ( '' === $photo_url && ! empty( $s['google_place_id'] ) ) {
+				$photo_url = self::get_local_cached_photo_url( (string) $s['google_place_id'] );
+			}
+			$s['photo_url']         = $photo_url;
+			$s['rating']            = isset( $s['extra']['rating'] ) ? (float) $s['extra']['rating'] : null;
+			$s['user_rating_count'] = (int) ( $s['extra']['user_rating_count'] ?? 0 );
+
 			$s['crowd_today_count'] = ( $s['crowd_today_date'] === $today ) ? (int) $s['crowd_today_count'] : 0;
 			$s['reports']           = $reports_by_spot[ $sid ] ?? array();
 			$s['crowd_stats']       = $crowd_by_spot[ $sid ] ?? array(
@@ -592,6 +839,11 @@ class YM_API {
 
 		if ( '' === $title || '' === $body ) {
 			return new WP_Error( 'invalid_input', 'タイトルと希望内容は必須です。', array( 'status' => 400 ) );
+		}
+
+		$ng_check = self::check_ng_words( array( $title, $body, $nickname, $extra_data ) );
+		if ( is_wp_error( $ng_check ) ) {
+			return $ng_check;
 		}
 
 		$is_official = 0;
@@ -685,7 +937,7 @@ class YM_API {
 		$place_name       = mb_substr( sanitize_text_field( $params['place_name'] ?? '' ), 0, 120 );
 		$address          = mb_substr( sanitize_text_field( $params['address'] ?? '' ), 0, 200 );
 		$business_hours   = mb_substr( sanitize_text_field( $params['business_hours'] ?? '' ), 0, 200 );
-		$google_place_id  = sanitize_text_field( $params['google_place_id'] ?? '' );
+		$google_place_id  = preg_replace( '#^places/#', '', sanitize_text_field( $params['google_place_id'] ?? '' ) );
 		$lat              = (float) ( $params['lat'] ?? 0 );
 		$lng              = (float) ( $params['lng'] ?? 0 );
 		$comment          = mb_substr( sanitize_textarea_field( $params['comment'] ?? '' ), 0, 140 );
@@ -693,8 +945,27 @@ class YM_API {
 		$tags             = is_array( $params['tags'] ?? null ) ? array_values( array_map( 'sanitize_key', $params['tags'] ) ) : array();
 		$extra_data       = self::sanitize_extra_json( $params['extra'] ?? array() );
 
+		// 名物・ご当地の重複カテゴリー対応（categories 配列を正規化）
+		$categories = array( $category );
+		if ( ! empty( $params['categories'] ) && is_array( $params['categories'] ) ) {
+			foreach ( $params['categories'] as $c ) {
+				$sk = sanitize_key( (string) $c );
+				if ( '' !== $sk ) {
+					$categories[] = $sk;
+				}
+			}
+		} elseif ( ! empty( $extra_data['categories'] ) && is_array( $extra_data['categories'] ) ) {
+			$categories = array_merge( $categories, $extra_data['categories'] );
+		}
+		$extra_data['categories'] = array_values( array_unique( $categories ) );
+
 		if ( '' === $place_name || '' === $comment ) {
 			return new WP_Error( 'invalid_input', 'お店の名前とコメントは必須です。', array( 'status' => 400 ) );
+		}
+
+		$ng_check = self::check_ng_words( array( $place_name, $comment, $nickname, $extra_data ) );
+		if ( is_wp_error( $ng_check ) ) {
+			return $ng_check;
 		}
 
 		$auth_user = sanitize_text_field( $params['auth_username'] ?? '' );
@@ -728,6 +999,12 @@ class YM_API {
 
 		if ( $target_spot ) {
 			$sid = (int) $target_spot['id'];
+
+			$effective_place_id = '' !== $google_place_id ? $google_place_id : (string) ( $target_spot['google_place_id'] ?? '' );
+			if ( '' !== $effective_place_id ) {
+				$extra_data = self::enrich_spot_extra_from_place( $effective_place_id, $extra_data );
+			}
+
 			$wpdb->insert(
 				$t_reports,
 				array(
@@ -772,6 +1049,11 @@ class YM_API {
 					'payload' => self::rebuild_snapshot_json(),
 				)
 			);
+		}
+
+		// 新規スポット登録時は1回だけ星評価・レビュー件数・1枚目写真を補完してローカル保存
+		if ( '' !== $google_place_id ) {
+			$extra_data = self::enrich_spot_extra_from_place( $google_place_id, $extra_data );
 		}
 
 		$wpdb->insert(
@@ -824,7 +1106,7 @@ class YM_API {
 		foreach ( $new_extra as $k => $v ) {
 			if ( is_array( $v ) && isset( $merged[ $k ] ) && is_array( $merged[ $k ] ) ) {
 				$merged[ $k ] = array_values( array_unique( array_merge( $merged[ $k ], $v ) ) );
-			} else {
+			} elseif ( '' !== $v && null !== $v ) {
 				$merged[ $k ] = $v;
 			}
 		}
@@ -841,6 +1123,11 @@ class YM_API {
 
 		if ( '' === $comment ) {
 			return new WP_Error( 'invalid_input', 'コメントを入力してください。', array( 'status' => 400 ) );
+		}
+
+		$ng_check = self::check_ng_words( array( $comment, $nickname, $extra_data ) );
+		if ( is_wp_error( $ng_check ) ) {
+			return $ng_check;
 		}
 
 		$auth_user = sanitize_text_field( $params['auth_username'] ?? '' );
@@ -916,6 +1203,11 @@ class YM_API {
 		$is_public  = ( ! $is_guest && ! empty( $params['is_public'] ) ) ? 1 : 0;
 		$items      = is_array( $params['items'] ?? null ) ? $params['items'] : array();
 		$extra_data = self::sanitize_extra_json( $params['extra'] ?? array() );
+
+		$ng_check = self::check_ng_words( array( $title, $username, $items, $extra_data ) );
+		if ( is_wp_error( $ng_check ) ) {
+			return $ng_check;
+		}
 
 		$is_official = 0;
 		$owner_name  = 'ゲスト遠征民';
@@ -1003,6 +1295,75 @@ class YM_API {
 		}
 
 		$plan_data = self::fetch_plan_with_items( $share_code );
+		if ( $plan_data ) {
+			self::write_shiori_json( $plan_data );
+		}
+
+		return rest_ensure_response(
+			array(
+				'plan'    => $plan_data,
+				'payload' => self::rebuild_snapshot_json(),
+			)
+		);
+	}
+
+	/**
+	 * 公開しおりをコピーして自分用のゲストしおり（仮ID）として新規複製する
+	 */
+	public static function duplicate_shiori( WP_REST_Request $request ) {
+		global $wpdb;
+		$code   = sanitize_text_field( $request['code'] );
+		$source = self::fetch_plan_with_items( $code );
+		if ( ! $source ) {
+			return new WP_Error( 'not_found', 'コピー元のしおりが見つかりませんでした。', array( 'status' => 404 ) );
+		}
+
+		$t_plans        = $wpdb->prefix . 'ym_plans';
+		$t_items        = $wpdb->prefix . 'ym_plan_items';
+		$now            = current_time( 'mysql' );
+		$new_share_code = wp_generate_password( 10, false, false );
+		$new_guest_id   = 'KARI-' . wp_rand( 1000, 9999 );
+		$new_title      = mb_substr( $source['title'] . '（コピー）', 0, 80 );
+
+		$wpdb->insert(
+			$t_plans,
+			array(
+				'share_code'     => $new_share_code,
+				'guest_id'       => $new_guest_id,
+				'is_guest'       => 1,
+				'owner_username' => 'ゲスト遠征民',
+				'venue_id'       => (int) $source['venue_id'],
+				'title'          => $new_title,
+				'start_date'     => (string) ( $source['start_date'] ?? '' ),
+				'days_count'     => max( 1, (int) ( $source['days_count'] ?? 1 ) ),
+				'is_public'      => 0,
+				'is_official'    => 0,
+				'extra_json'     => ! empty( $source['extra'] ) ? wp_json_encode( $source['extra'], JSON_UNESCAPED_UNICODE ) : null,
+				'created_at'     => $now,
+				'updated_at'     => $now,
+			)
+		);
+		$new_plan_id = (int) $wpdb->insert_id;
+
+		foreach ( ( $source['items'] ?? array() ) as $idx => $it ) {
+			$wpdb->insert(
+				$t_items,
+				array(
+					'plan_id'      => $new_plan_id,
+					'item_type'    => sanitize_key( $it['item_type'] ?? 'spot' ),
+					'spot_id'      => (int) ( $it['spot_id'] ?? 0 ),
+					'day_number'   => max( 1, absint( $it['day_number'] ?? 1 ) ),
+					'target_date'  => sanitize_text_field( $it['target_date'] ?? '' ),
+					'time_slot'    => sanitize_key( $it['time_slot'] ?? 'anytime' ),
+					'custom_time'  => sanitize_text_field( $it['custom_time'] ?? '' ),
+					'custom_title' => mb_substr( sanitize_text_field( $it['custom_title'] ?? '' ), 0, 120 ),
+					'memo'         => mb_substr( sanitize_text_field( $it['memo'] ?? '' ), 0, 200 ),
+					'sort_order'   => (int) $idx,
+				)
+			);
+		}
+
+		$plan_data = self::fetch_plan_with_items( $new_share_code );
 		if ( $plan_data ) {
 			self::write_shiori_json( $plan_data );
 		}
@@ -1138,6 +1499,7 @@ class YM_API {
 		$params      = $request->get_json_params() ?: array();
 		$target_type = sanitize_key( $params['target_type'] ?? '' );
 		$target_id   = absint( $params['target_id'] ?? 0 );
+		$reason      = mb_substr( sanitize_text_field( $params['reason'] ?? '' ), 0, 100 );
 
 		if ( ! in_array( $target_type, array( 'question', 'spot', 'report', 'plan' ), true ) || $target_id <= 0 ) {
 			return new WP_Error( 'invalid_report', '不正な通報対象です。', array( 'status' => 400 ) );
@@ -1149,10 +1511,11 @@ class YM_API {
 
 		$wpdb->query(
 			$wpdb->prepare(
-				"INSERT IGNORE INTO {$t_abuse} (target_type, target_id, ip_hash, created_at) VALUES (%s, %d, %s, %s)",
+				"INSERT IGNORE INTO {$t_abuse} (target_type, target_id, ip_hash, reason, created_at) VALUES (%s, %d, %s, %s, %s)",
 				$target_type,
 				$target_id,
 				$ip_hash,
+				$reason,
 				current_time( 'mysql' )
 			)
 		);
@@ -1180,6 +1543,252 @@ class YM_API {
 				'hidden'   => $hidden,
 			)
 		);
+	}
+
+	/**
+	 * 【管理画面用】通報内容の一覧サマリーを取得
+	 */
+	public static function get_abuse_reports_summary(): array {
+		global $wpdb;
+		$t_abuse = $wpdb->prefix . 'ym_abuse_reports';
+		$rows    = $wpdb->get_results(
+			"SELECT target_type, target_id, COUNT(*) AS report_count, MAX(created_at) AS last_reported_at,
+			        GROUP_CONCAT(NULLIF(reason, '') SEPARATOR ' / ') AS reasons
+			 FROM {$t_abuse}
+			 GROUP BY target_type, target_id
+			 ORDER BY last_reported_at DESC
+			 LIMIT 200",
+			ARRAY_A
+		) ?: array();
+
+		$table_map = array(
+			'question' => $wpdb->prefix . 'ym_questions',
+			'spot'     => $wpdb->prefix . 'ym_spots',
+			'report'   => $wpdb->prefix . 'ym_spot_reports',
+			'plan'     => $wpdb->prefix . 'ym_plans',
+		);
+
+		$list = array();
+		foreach ( $rows as $r ) {
+			$type  = $r['target_type'];
+			$tid   = (int) $r['target_id'];
+			$table = $table_map[ $type ] ?? '';
+			if ( '' === $table ) {
+				continue;
+			}
+			$item = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $tid ), ARRAY_A );
+			if ( ! $item ) {
+				continue;
+			}
+
+			$summary_text = '';
+			$author       = '';
+			if ( 'question' === $type ) {
+				$summary_text = '【' . ( $item['title'] ?? '' ) . '】' . ( $item['body'] ?? '' );
+				$author       = $item['nickname'] ?? '';
+			} elseif ( 'spot' === $type ) {
+				$summary_text = '【' . ( $item['place_name'] ?? '' ) . '】' . ( $item['comment'] ?? '' );
+				$author       = $item['nickname'] ?? '';
+			} elseif ( 'report' === $type ) {
+				$summary_text = (string) ( $item['comment'] ?? '' );
+				$author       = $item['nickname'] ?? '';
+			} elseif ( 'plan' === $type ) {
+				$summary_text = 'しおり：' . ( $item['title'] ?? '' );
+				$author       = $item['owner_username'] ?? '';
+			}
+
+			$list[] = array(
+				'target_type'      => $type,
+				'target_id'        => $tid,
+				'report_count'     => (int) $r['report_count'],
+				'reasons'          => (string) ( $r['reasons'] ?? '' ),
+				'last_reported_at' => (string) $r['last_reported_at'],
+				'is_hidden'        => (int) ( $item['is_hidden'] ?? 0 ),
+				'summary_text'     => $summary_text,
+				'author'           => $author,
+			);
+		}
+
+		return $list;
+	}
+
+	/**
+	 * 【管理画面用】通報対象コンテンツの「非表示確定（hide）」または「通報解除・復元（restore）」
+	 */
+	public static function moderate_content( string $target_type, int $target_id, string $action ): bool {
+		global $wpdb;
+		$table_map = array(
+			'question' => $wpdb->prefix . 'ym_questions',
+			'spot'     => $wpdb->prefix . 'ym_spots',
+			'report'   => $wpdb->prefix . 'ym_spot_reports',
+			'plan'     => $wpdb->prefix . 'ym_plans',
+		);
+
+		if ( ! isset( $table_map[ $target_type ] ) || $target_id <= 0 ) {
+			return false;
+		}
+
+		$table   = $table_map[ $target_type ];
+		$t_abuse = $wpdb->prefix . 'ym_abuse_reports';
+
+		if ( 'hide' === $action ) {
+			$wpdb->update( $table, array( 'is_hidden' => 1 ), array( 'id' => $target_id ) );
+		} elseif ( 'restore' === $action ) {
+			$wpdb->update( $table, array( 'is_hidden' => 0 ), array( 'id' => $target_id ) );
+			$wpdb->delete(
+				$t_abuse,
+				array(
+					'target_type' => $target_type,
+					'target_id'   => $target_id,
+				)
+			);
+		} else {
+			return false;
+		}
+
+		self::rebuild_snapshot_json();
+		return true;
+	}
+
+	/**
+	 * 【管理画面用】会場周辺のチェーン店・イートインコンビニ自動検索＆一括種まき補助ツール
+	 */
+	public static function seed_chain_spots_for_venue( int $venue_id ) {
+		global $wpdb;
+		$api_key = get_option( 'ym_google_maps_api_key', '' );
+		if ( '' === $api_key ) {
+			return new WP_Error( 'no_api_key', 'Google Maps APIキーが未設定です。' );
+		}
+
+		$venue = get_post( $venue_id );
+		if ( ! $venue || 'ym_venue' !== $venue->post_type ) {
+			return new WP_Error( 'invalid_venue', '指定された会場が見つかりません。' );
+		}
+
+		$lat = (float) get_post_meta( $venue_id, '_ym_lat', true );
+		$lng = (float) get_post_meta( $venue_id, '_ym_lng', true );
+		if ( 0.0 === $lat && 0.0 === $lng ) {
+			return new WP_Error( 'no_coords', '会場の緯度・経度が未設定です。' );
+		}
+
+		$presets = array(
+			array(
+				'query'    => 'スターバックス OR ドトール OR コメダ珈琲店 OR タリーズ',
+				'category' => 'cafe',
+				'comment'  => '開演前の時間調整や充電・休憩に使いやすい定番カフェです（初期データ）',
+			),
+			array(
+				'query'    => 'サイゼリヤ OR ガスト OR デニーズ OR マクドナルド',
+				'category' => 'meal',
+				'comment'  => '開演前後の腹ごしらえや複数人での待機にも入りやすい定番チェーンです（初期データ）',
+			),
+			array(
+				'query'    => 'セブンイレブン OR ファミリーマート OR ローソン',
+				'category' => 'other',
+				'comment'  => '飲み物・軽食の調達やチケット発券・充電にも便利な会場周辺コンビニです（初期データ）',
+			),
+		);
+
+		$t_spots       = $wpdb->prefix . 'ym_spots';
+		$inserted_cnt  = 0;
+
+		foreach ( $presets as $preset ) {
+			$body = array(
+				'textQuery'      => $preset['query'],
+				'languageCode'   => 'ja',
+				'regionCode'     => 'JP',
+				'maxResultCount' => 3,
+				'locationBias'   => array(
+					'circle' => array(
+						'center' => array(
+							'latitude'  => $lat,
+							'longitude' => $lng,
+						),
+						'radius' => 1200.0,
+					),
+				),
+			);
+
+			$res = wp_remote_post(
+				'https://places.googleapis.com/v1/places:searchText',
+				array(
+					'timeout' => 12,
+					'headers' => array(
+						'Content-Type'     => 'application/json',
+						'X-Goog-Api-Key'   => $api_key,
+						'X-Goog-FieldMask' => 'places.id,places.displayName,places.formattedAddress,places.location,places.regularOpeningHours,places.rating,places.userRatingCount,places.photos',
+						'Referer'          => home_url( '/' ),
+					),
+					'body'    => wp_json_encode( $body, JSON_UNESCAPED_UNICODE ),
+				)
+			);
+
+			if ( is_wp_error( $res ) || wp_remote_retrieve_response_code( $res ) >= 400 ) {
+				continue;
+			}
+
+			$json   = json_decode( wp_remote_retrieve_body( $res ), true );
+			$places = $json['places'] ?? array();
+
+			foreach ( $places as $pl ) {
+				$pid = preg_replace( '#^places/#', '', (string) ( $pl['id'] ?? '' ) );
+				if ( '' === $pid ) {
+					continue;
+				}
+
+				$exists = $wpdb->get_var(
+					$wpdb->prepare( "SELECT id FROM {$t_spots} WHERE venue_id = %d AND google_place_id = %s", $venue_id, $pid )
+				);
+				if ( $exists ) {
+					continue;
+				}
+
+				$hours_str = '';
+				if ( ! empty( $pl['regularOpeningHours']['weekdayDescriptions'] ) && is_array( $pl['regularOpeningHours']['weekdayDescriptions'] ) ) {
+					$hours_str = implode( ' / ', array_slice( $pl['regularOpeningHours']['weekdayDescriptions'], 0, 2 ) );
+				}
+
+				$extra = array(
+					'categories' => array( $preset['category'] ),
+				);
+				if ( isset( $pl['rating'] ) ) {
+					$extra['rating'] = (float) $pl['rating'];
+				}
+				if ( isset( $pl['userRatingCount'] ) ) {
+					$extra['user_rating_count'] = (int) $pl['userRatingCount'];
+				}
+				$photo_name = (string) ( $pl['photos'][0]['name'] ?? '' );
+				$photo_url  = self::fetch_and_cache_place_photo( $pid, $photo_name );
+				if ( '' !== $photo_url ) {
+					$extra['photo_url'] = $photo_url;
+				}
+
+				$wpdb->insert(
+					$t_spots,
+					array(
+						'venue_id'        => $venue_id,
+						'spot_type'       => 'local',
+						'category'        => $preset['category'],
+						'time_slot'       => 'anytime',
+						'tags_json'       => wp_json_encode( array( 'walkable' ) ),
+						'extra_json'      => wp_json_encode( $extra, JSON_UNESCAPED_UNICODE ),
+						'place_name'      => mb_substr( sanitize_text_field( $pl['displayName']['text'] ?? '' ), 0, 120 ),
+						'address'         => mb_substr( sanitize_text_field( $pl['formattedAddress'] ?? '' ), 0, 200 ),
+						'business_hours'  => mb_substr( sanitize_text_field( $hours_str ), 0, 200 ),
+						'google_place_id' => $pid,
+						'lat'             => (float) ( $pl['location']['latitude'] ?? 0 ),
+						'lng'             => (float) ( $pl['location']['longitude'] ?? 0 ),
+						'comment'         => $preset['comment'],
+						'nickname'        => '初期ガイドデータ',
+						'created_at'      => current_time( 'mysql' ),
+					)
+				);
+				++$inserted_cnt;
+			}
+		}
+
+		self::rebuild_snapshot_json();
+		return $inserted_cnt;
 	}
 
 	private static function fetch_plan_with_items( string $code ) {

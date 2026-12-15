@@ -5,7 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class YM_DB {
 
-	const DB_VERSION = '1.2.0';
+	const DB_VERSION = '1.2.1';
 
 	public static function activate() {
 		self::create_tables();
@@ -155,6 +155,7 @@ class YM_DB {
 			target_type VARCHAR(20) NOT NULL,
 			target_id BIGINT UNSIGNED NOT NULL,
 			ip_hash VARCHAR(64) NOT NULL,
+			reason VARCHAR(120) NOT NULL DEFAULT '',
 			created_at DATETIME NOT NULL,
 			PRIMARY KEY (id),
 			UNIQUE KEY uniq_report (target_type, target_id, ip_hash)
