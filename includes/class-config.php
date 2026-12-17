@@ -47,8 +47,9 @@ class YM_Config {
 	public const RL_QUESTION_PER_DAY      = 10;
 	public const RL_REPORT_COOLDOWN_SEC   = 20;
 	public const RL_REPORT_PER_DAY        = 20;
-	public const RL_SHIORI_COOLDOWN_SEC   = 10;
-	public const RL_SHIORI_PER_DAY        = 40;
+	public const RL_SHIORI_COOLDOWN_SEC   = 3;
+	public const RL_SHIORI_CREATE_PER_DAY = 30;
+	public const RL_SHIORI_PER_DAY        = 300;
 	public const RL_LOGIN_PER_10MIN       = 10;
 	public const RL_REGISTER_PER_HOUR     = 5;
 	public const RL_UPLOAD_PER_HOUR       = 20;

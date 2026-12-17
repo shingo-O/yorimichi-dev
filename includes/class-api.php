@@ -1201,6 +1201,34 @@ class YM_API {
 	   旅のしおり（Shiori）
 	   ========================================================================== */
 
+	private static function can_request_edit_plan_row( array $existing, WP_REST_Request $request, array $actor ): bool {
+		if ( current_user_can( 'manage_options' ) ) {
+			return true;
+		}
+		if ( $actor['user'] ) {
+			$owner_uid = (int) $actor['user']['id'];
+			if ( ! empty( $actor['user']['is_official'] ) ) {
+				return true;
+			}
+			if ( (int) ( $existing['owner_user_id'] ?? 0 ) > 0 && (int) $existing['owner_user_id'] === $owner_uid ) {
+				return true;
+			}
+			if ( 0 === (int) ( $existing['owner_user_id'] ?? 0 ) && ( $existing['owner_username'] ?? '' ) === $actor['user']['username'] ) {
+				return true;
+			}
+		}
+		$guest_raw = YM_Security::extract_guest_token( $request );
+		if ( ! empty( $existing['is_guest'] ) ) {
+			if ( empty( $existing['guest_token_hash'] ) ) {
+				return true;
+			}
+			if ( '' !== $guest_raw && YM_Security::verify_guest_token( $guest_raw, (string) $existing['guest_token_hash'] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	public static function save_shiori( WP_REST_Request $request ) {
 		global $wpdb;
 		$params = $request->get_json_params() ?: array();
@@ -1210,14 +1238,21 @@ class YM_API {
 			return $hp;
 		}
 
-		if ( ! YM_Security::is_rate_limit_ok( 'shiori_cd', 1, YM_Config::RL_SHIORI_COOLDOWN_SEC ) ) {
-			return new WP_Error( 'rate_limited', '少し時間を空けてから保存してください。', array( 'status' => 429 ) );
+		$share_code = sanitize_text_field( (string) ( $params['share_code'] ?? '' ) );
+		$is_create  = ( '' === $share_code );
+
+		if ( $is_create ) {
+			if ( ! YM_Security::is_rate_limit_ok( 'shiori_cd', 1, YM_Config::RL_SHIORI_COOLDOWN_SEC ) ) {
+				return new WP_Error( 'rate_limited', '少し時間を空けてから作成してください。', array( 'status' => 429 ) );
+			}
+			if ( ! YM_Security::is_rate_limit_ok( 'shiori_create_day', YM_Config::RL_SHIORI_CREATE_PER_DAY, DAY_IN_SECONDS ) ) {
+				return new WP_Error( 'rate_limited', '本日の新規しおり作成上限に達しました。', array( 'status' => 429 ) );
+			}
 		}
 		if ( ! YM_Security::is_rate_limit_ok( 'shiori_day', YM_Config::RL_SHIORI_PER_DAY, DAY_IN_SECONDS ) ) {
 			return new WP_Error( 'rate_limited', '本日のしおり保存上限に達しました。', array( 'status' => 429 ) );
 		}
 
-		$share_code = sanitize_text_field( (string) ( $params['share_code'] ?? '' ) );
 		$title      = mb_substr( sanitize_text_field( (string) ( $params['title'] ?? '遠征しおり' ) ), 0, 80 );
 		$venue_id   = absint( $params['venue_id'] ?? 0 );
 		$start_date = sanitize_text_field( (string) ( $params['start_date'] ?? '' ) );
@@ -1242,12 +1277,12 @@ class YM_API {
 				$ptype = sanitize_key( (string) ( $ps['type'] ?? 'other' ) );
 				$plat  = (float) ( $ps['lat'] ?? 0 );
 				$plng  = (float) ( $ps['lng'] ?? 0 );
-				if ( in_array( $ptype, array( 'hotel', 'lodging' ), true ) && abs( $plat ) > 0.0001 && abs( $plng ) > 0.0001 ) {
-					$blurred           = self::blur_private_hotel_location( $plat, $plng, $venue_id );
-					$ps['lat']         = $blurred['lat'];
-					$ps['lng']         = $blurred['lng'];
-					$ps['hub_label']   = $blurred['label'];
-					$ps['is_blurred']  = true;
+				if ( in_array( $ptype, array( 'hotel', 'lodging' ), true ) && abs( $plat ) > 0.0001 && abs( $plng ) > 0.0001 && empty( $ps['is_blurred'] ) ) {
+					$blurred          = self::blur_private_hotel_location( $plat, $plng, $venue_id );
+					$ps['lat']        = $blurred['lat'];
+					$ps['lng']        = $blurred['lng'];
+					$ps['hub_label']  = $blurred['label'];
+					$ps['is_blurred'] = true;
 				}
 				$blurred_list[] = $ps;
 			}
@@ -1269,23 +1304,7 @@ class YM_API {
 		}
 
 		if ( $existing ) {
-			$can_edit = current_user_can( 'manage_options' );
-			if ( ! $can_edit && $actor['user'] ) {
-				if ( (int) $existing['owner_user_id'] > 0 && (int) $existing['owner_user_id'] === $owner_uid ) {
-					$can_edit = true;
-				} elseif ( 0 === (int) $existing['owner_user_id'] && $existing['owner_username'] === $actor['user']['username'] ) {
-					$can_edit = true;
-				}
-			}
-			$guest_raw = YM_Security::extract_guest_token( $request );
-			if ( ! $can_edit && ! empty( $existing['is_guest'] ) ) {
-				if ( empty( $existing['guest_token_hash'] ) ) {
-					$can_edit = true;
-				} elseif ( '' !== $guest_raw && YM_Security::verify_guest_token( $guest_raw, (string) $existing['guest_token_hash'] ) ) {
-					$can_edit = true;
-				}
-			}
-			if ( ! $can_edit ) {
+			if ( ! self::can_request_edit_plan_row( $existing, $request, $actor ) ) {
 				return new WP_Error( 'forbidden', 'このしおりを編集する権限がありません。「コピーして使う」で自分用のしおりを作成してください。', array( 'status' => 403 ) );
 			}
 
@@ -1358,12 +1377,16 @@ class YM_API {
 			);
 		}
 
-		YM_Security::consume_rate_limit( 'shiori_cd', YM_Config::RL_SHIORI_COOLDOWN_SEC );
-		YM_Security::consume_rate_limit( 'shiori_day', YM_Config::RL_SHIORI_PER_DAY );
+		if ( $is_create ) {
+			YM_Security::consume_rate_limit( 'shiori_cd', YM_Config::RL_SHIORI_COOLDOWN_SEC );
+			YM_Security::consume_rate_limit( 'shiori_create_day', DAY_IN_SECONDS );
+		}
+		YM_Security::consume_rate_limit( 'shiori_day', DAY_IN_SECONDS );
 
 		$plan_data = self::fetch_plan_with_items( $share_code );
 		if ( $plan_data ) {
 			YM_Snapshot_Cache::write_shiori_json( $plan_data );
+			$plan_data['can_edit'] = true;
 		}
 
 		return rest_ensure_response(
@@ -1436,6 +1459,7 @@ class YM_API {
 		$plan_data = self::fetch_plan_with_items( $new_share_code );
 		if ( $plan_data ) {
 			YM_Snapshot_Cache::write_shiori_json( $plan_data );
+			$plan_data['can_edit'] = true;
 		}
 
 		return rest_ensure_response(
@@ -1447,16 +1471,34 @@ class YM_API {
 	}
 
 	public static function get_shiori( WP_REST_Request $request ) {
+		global $wpdb;
 		$code      = sanitize_text_field( (string) $request['code'] );
 		$safe_code = preg_replace( '/[^a-zA-Z0-9\-]/', '', $code );
 		$paths     = YM_Snapshot_Cache::get_cache_paths();
 		$json_file = $paths['dir'] . '/shiori-' . $safe_code . '.json';
+
+		$t_plans = $wpdb->prefix . 'ym_plans';
+		$db_row  = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT id, owner_user_id, owner_username, is_guest, guest_token_hash FROM {$t_plans} WHERE (share_code = %s OR guest_id = %s) AND is_hidden = 0",
+				$code,
+				$code
+			),
+			ARRAY_A
+		);
+		if ( ! $db_row ) {
+			return new WP_Error( 'not_found', '指定されたしおりが見つかりませんでした。', array( 'status' => 404 ) );
+		}
+
+		$actor    = self::resolve_actor( $request, array() );
+		$can_edit = self::can_request_edit_plan_row( $db_row, $request, $actor );
 
 		if ( '' !== $safe_code && file_exists( $json_file ) ) {
 			$raw = file_get_contents( $json_file );
 			if ( false !== $raw ) {
 				$decoded = json_decode( $raw, true );
 				if ( is_array( $decoded ) ) {
+					$decoded['can_edit'] = $can_edit;
 					return rest_ensure_response( array( 'plan' => $decoded ) );
 				}
 			}
@@ -1467,6 +1509,7 @@ class YM_API {
 			return new WP_Error( 'not_found', '指定されたしおりが見つかりませんでした。', array( 'status' => 404 ) );
 		}
 		YM_Snapshot_Cache::write_shiori_json( $plan );
+		$plan['can_edit'] = $can_edit;
 		return rest_ensure_response( array( 'plan' => $plan ) );
 	}
 

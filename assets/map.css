@@ -240,13 +240,57 @@ body.ym-fullscreen-body {
 
 .ym-filter-area {
 	margin: 0;
-	padding: 8px 12px 6px;
+	padding: 7px 10px;
 	background: var(--ym-color-bg-base);
 	border-bottom: 1px solid var(--ym-color-border);
 }
 
 .ym-venue-row {
-	margin: 0 0 6px;
+	margin: 0;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.ym-venue-row .ym-select {
+	flex: 1;
+	min-width: 0;
+}
+
+.ym-dock-toggle-btn {
+	flex-shrink: 0;
+	background: var(--ym-color-btn-normal);
+	color: var(--ym-color-text);
+	border: 1px solid var(--ym-color-border-strong);
+	border-radius: var(--ym-radius-md);
+	padding: 7px 9px;
+	font-size: 11.5px;
+	font-weight: 700;
+	line-height: 1.2;
+	cursor: pointer;
+	white-space: nowrap;
+	transition: background 0.15s, color 0.15s;
+}
+
+.ym-dock-toggle-btn:hover {
+	background: var(--ym-color-btn-hover);
+}
+
+.ym-dock-toggle-btn.has-active {
+	background: var(--ym-active-bg);
+	color: var(--ym-active-text);
+	border-color: var(--ym-active-bg);
+}
+
+.ym-filter-collapsible {
+	display: none;
+	padding-top: 6px;
+	margin-top: 6px;
+	border-top: 1px dashed var(--ym-color-border);
+}
+
+.ym-filter-collapsible.open {
+	display: block;
 }
 
 .ym-select,
@@ -337,12 +381,22 @@ body.ym-fullscreen-body {
 	position: relative;
 	isolation: isolate;
 	width: 100%;
-	height: 230px;
+	height: 220px;
 	margin: 0;
 	padding: 0;
 	background: var(--ym-color-bg-sub);
 	border-bottom: 1px solid var(--ym-color-border);
 	display: block;
+}
+
+@media (max-width: 639px) {
+	.ym-map-wrap {
+		height: 185px;
+	}
+}
+
+.ym-map-wrap.is-collapsed {
+	display: none;
 }
 
 #ym-google-map {
@@ -417,19 +471,27 @@ body.ym-fullscreen-body {
 }
 
 /* ==========================================================================
-   地図タップ時の地点詳細ドロワー（小画面スマホで固定ドックを占有しすぎないよう高さ上限付き）
+   地図タップ時の地点詳細ボトムシート（固定ドックの高さを圧迫しない独立シート）
    ========================================================================== */
 .ym-selected-spot-drawer {
 	display: none;
-	max-height: 240px;
-	max-height: min(35svh, 240px);
+	position: fixed;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 60;
+	max-width: 680px;
+	margin: 0 auto;
+	max-height: min(44svh, 280px);
 	overflow-y: auto;
 	-webkit-overflow-scrolling: touch;
 	overscroll-behavior-y: contain;
 	background: var(--ym-color-bg-card);
-	border-bottom: 2px solid var(--ym-color-text);
-	padding: 10px 12px;
-	box-shadow: var(--ym-shadow-drawer);
+	border: 1px solid var(--ym-color-border-strong);
+	border-top: 2px solid var(--ym-color-text);
+	border-radius: var(--ym-radius-sheet);
+	padding: 12px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+	box-shadow: 0 -4px 16px rgba(51, 51, 51, 0.16);
 }
 
 .ym-selected-spot-drawer.open {
@@ -653,7 +715,7 @@ body.ym-fullscreen-body {
    ========================================================================== */
 .ym-panel {
 	flex: 1 0 auto;
-	padding: 12px 12px 32px;
+	padding: 12px 12px 110px;
 	max-width: 780px;
 	width: 100%;
 	margin: 0 auto;
@@ -1815,9 +1877,130 @@ body.ym-fullscreen-body {
 	pointer-events: none !important;
 }
 
+/* カード内サブ操作の「⋯」折りたたみメニュー＆トースト通知＆会場折りたたみ */
+.ym-more-menu {
+	position: relative;
+	margin-left: auto;
+}
+
+.ym-more-menu summary {
+	list-style: none;
+	background: var(--ym-color-btn-normal);
+	color: var(--ym-color-text);
+	border: 1px solid var(--ym-color-border-strong);
+	border-radius: var(--ym-radius-md);
+	padding: 5px 9px;
+	font-size: 12px;
+	font-weight: 700;
+	cursor: pointer;
+	line-height: 1.2;
+	user-select: none;
+}
+
+.ym-more-menu summary::-webkit-details-marker {
+	display: none;
+}
+
+.ym-more-menu summary:hover {
+	background: var(--ym-color-btn-hover);
+}
+
+.ym-more-dropdown {
+	position: absolute;
+	right: 0;
+	bottom: calc(100% + 4px);
+	z-index: 35;
+	min-width: 130px;
+	background: var(--ym-color-bg-card);
+	border: 1px solid var(--ym-color-border-strong);
+	border-radius: var(--ym-radius-md);
+	box-shadow: var(--ym-shadow-dropdown);
+	padding: 4px;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.ym-more-item {
+	width: 100%;
+	text-align: left;
+	background: transparent;
+	color: var(--ym-color-text);
+	border: none;
+	border-radius: var(--ym-radius-sm);
+	padding: 7px 9px;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.ym-more-item:hover {
+	background: var(--ym-color-bg-sub);
+}
+
+.ym-more-item.is-muted {
+	color: var(--ym-color-text-muted);
+}
+
+.ym-toast-container {
+	position: fixed;
+	left: 50%;
+	bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+	transform: translateX(-50%);
+	z-index: 200;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	pointer-events: none;
+	width: max-content;
+	max-width: calc(100vw - 28px);
+}
+
+.ym-toast {
+	background: var(--ym-active-bg);
+	color: var(--ym-active-text);
+	border: 1px solid var(--ym-active-bg);
+	border-radius: var(--ym-radius-md);
+	padding: 9px 14px;
+	font-size: 12.5px;
+	font-weight: 700;
+	box-shadow: var(--ym-shadow-dropdown);
+	line-height: 1.4;
+	text-align: center;
+}
+
+.ym-toast.is-error {
+	background: var(--ym-danger-bg);
+	color: var(--ym-color-danger);
+	border-color: var(--ym-danger-border);
+}
+
+.ym-venue-picker-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	background: var(--ym-color-bg-base);
+	border: 1px solid var(--ym-color-border);
+	border-radius: var(--ym-radius-md);
+	padding: 7px 10px;
+	font-size: 12.5px;
+}
+
+.ym-save-indicator {
+	font-size: 11px;
+	font-weight: 700;
+	color: var(--ym-color-text-muted);
+	padding: 2px 6px;
+	border-radius: var(--ym-radius-sm);
+	background: var(--ym-color-bg-base);
+}
+
 @media print {
 	.ym-fab-stack,
 	.ym-active-shiori-dock,
+	.ym-selected-spot-drawer,
+	.ym-toast-container,
 	.ym-header-actions,
 	.ym-tabs,
 	.ym-filter-area {
