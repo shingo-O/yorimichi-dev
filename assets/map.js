@@ -149,6 +149,8 @@
 
 	const poiMemoryCache = new Map();
 	let shioriSaveTimer = null;
+	let toastHideTimer = null;
+	let toastRemoveTimer = null;
 
 	const state = {
 		venues: [],
@@ -170,6 +172,7 @@
 		expandedSpotId: 0,
 		expandedPublicShioriCode: '',
 		onlyOpenNow: false,
+		onlyMyQuestions: false,
 		userCoords: null,
 		picksSpotIds: [],
 		sortBy: {
@@ -236,13 +239,35 @@
 	function showToast(msg, isError = false) {
 		const container = document.getElementById('ym-toast-container');
 		if (!container || !msg) return;
-		const el = document.createElement('div');
+		if (toastHideTimer) {
+			clearTimeout(toastHideTimer);
+			toastHideTimer = null;
+		}
+		if (toastRemoveTimer) {
+			clearTimeout(toastRemoveTimer);
+			toastRemoveTimer = null;
+		}
+		let el = container.querySelector('.ym-toast');
+		if (!el) {
+			container.innerHTML = '';
+			el = document.createElement('div');
+			container.appendChild(el);
+		} else {
+			while (container.children.length > 1) {
+				container.removeChild(container.firstElementChild);
+			}
+		}
 		el.className = 'ym-toast' + (isError ? ' is-error' : '');
 		el.textContent = String(msg);
-		container.appendChild(el);
-		setTimeout(() => {
-			if (el.parentNode) el.parentNode.removeChild(el);
-		}, isError ? 4200 : 2600);
+		toastHideTimer = setTimeout(() => {
+			toastHideTimer = null;
+			if (!el.isConnected) return;
+			el.classList.add('is-fading');
+			toastRemoveTimer = setTimeout(() => {
+				toastRemoveTimer = null;
+				if (el.parentNode) el.parentNode.removeChild(el);
+			}, 240);
+		}, isError ? 2000 : 1800);
 	}
 
 	async function withSubmitLock(btnEl, asyncFn) {
@@ -305,6 +330,7 @@
 		if (!authObj) {
 			state.mypageData = null;
 			state.likedSpotIds = new Set();
+			state.onlyMyQuestions = false;
 		}
 		updateHeaderAuthButton();
 	}
@@ -383,6 +409,23 @@
 			}
 		}
 		const guestQids = loadSavedJson(STORAGE_KEYS.guestQuestionIds, []);
+		return guestQids.includes(Number(q.id));
+	}
+
+	function isMyQuestion(q) {
+		if (!q) return false;
+		if (state.auth && state.auth.user) {
+			if (state.mypageData && Array.isArray(state.mypageData.questions)) {
+				if (state.mypageData.questions.some(mq => Number(mq.id) === Number(q.id))) return true;
+			}
+			if (q.user_id && state.auth.user.id && Number(q.user_id) === Number(state.auth.user.id)) {
+				return true;
+			}
+			if (q.nickname && q.nickname !== '名無しの遠征民' && (state.auth.user.username === q.nickname || state.auth.user.display_name === q.nickname)) {
+				return true;
+			}
+		}
+		const guestQids = loadSavedJson(STORAGE_KEYS.guestQuestionIds, []).map(Number);
 		return guestQids.includes(Number(q.id));
 	}
 
@@ -1771,6 +1814,7 @@
 		const qText = state.searchQuery.trim().toLowerCase();
 		return state.questions.filter(q => {
 			if (state.selectedVenueId > 0 && Number(q.venue_id) !== Number(state.selectedVenueId)) return false;
+			if (state.onlyMyQuestions && !isMyQuestion(q)) return false;
 			if (state.selectedCategory !== 'all' && normalizeCatKey(q.category) !== state.selectedCategory) return false;
 			if (state.selectedTimeSlot !== 'all' && q.time_slot !== state.selectedTimeSlot && q.time_slot !== 'anytime') return false;
 			if (qText) {
@@ -1951,10 +1995,17 @@
 				</div>
 			`;
 
+		const hasMyQuestions = state.questions.some(q => {
+			if (state.selectedVenueId > 0 && Number(q.venue_id) !== Number(state.selectedVenueId)) return false;
+			return isMyQuestion(q);
+		});
+		const showMyToggle = hasMyQuestions || state.onlyMyQuestions;
+
 		return `
 			<div class="ym-toolbar-row">
 				<span class="ym-count-label">募集 ${list.length}件</span>
 				<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+					${showMyToggle ? `<button type="button" id="ym-toggle-my-questions-btn" class="ym-btn-secondary ym-toggle-btn ${state.onlyMyQuestions ? 'is-active' : ''}" aria-pressed="${state.onlyMyQuestions ? 'true' : 'false'}">自分の募集のみ</button>` : ''}
 					<select id="ym-sort-questions" class="ym-sort-select" aria-label="並び替え">
 						<option value="recommended" ${state.sortBy.questions === 'recommended' ? 'selected' : ''}>急募・おすすめ順</option>
 						<option value="few_answers" ${state.sortBy.questions === 'few_answers' ? 'selected' : ''}>回答が少ない順</option>
@@ -2540,8 +2591,8 @@
 										${(v && Number(state.selectedVenueId) === 0) ? `<span class="ym-venue-badge">${escapeHtml(getVenueTitle(v))}</span>` : ''}
 									</div>
 									<div class="ym-card-meta-icons">
-										<span class="ym-card-meta-badge">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} ${s.likes_count || 0}</span>
-										<span class="ym-card-meta-badge">${isBookmarked ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG}</span>
+										<span class="ym-card-meta-badge" data-spot-like-badge="${s.id}">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} ${s.likes_count || 0}</span>
+										<span class="ym-card-meta-badge" data-spot-bm-badge="${s.id}">${isBookmarked ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG}</span>
 										<span>予定 ${groups}組 ${isExpanded ? '▲' : '▼'}</span>
 									</div>
 								</div>
@@ -2641,7 +2692,7 @@
 								<span class="ym-venue-badge">${pl.days_count}日間</span>
 							</div>
 							<div class="ym-card-meta-icons">
-								<span class="ym-card-meta-badge">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} ${pl.likes_count || 0}</span>
+								<span class="ym-card-meta-badge" data-plan-like-badge="${pl.id}">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} ${pl.likes_count || 0}</span>
 								<span>作成: ${escapeHtml(pl.owner_username)} ${isExpanded ? '▲' : '▼'}</span>
 							</div>
 						</div>
@@ -3511,7 +3562,8 @@
 			if (candIdx >= 0) {
 				state.activeShiori.items.splice(candIdx, 1);
 				schedulePersistActiveShiori();
-				renderActivePanel();
+				syncSpotActionButtonsUi(sid);
+				if (state.activeTab === 'plans') renderActivePanel();
 				renderActiveShioriDock();
 				if (state.viewMode === 'mypage') renderMypageView();
 				showToast('しおり候補から外しました');
@@ -3532,7 +3584,8 @@
 				memo: ''
 			});
 			schedulePersistActiveShiori();
-			renderActivePanel();
+			syncSpotActionButtonsUi(sid);
+			if (state.activeTab === 'plans') renderActivePanel();
 			renderActiveShioriDock();
 			if (state.viewMode === 'mypage') renderMypageView();
 			showToast('しおり候補に追加しました');
@@ -3567,7 +3620,7 @@
 			}
 			saveJson(STORAGE_KEYS.guestWishlist, Array.from(state.wishlistSpotIds));
 		}
-		renderActivePanel();
+		syncSpotActionButtonsUi(sid);
 		if (state.viewMode === 'mypage') renderMypageView();
 	}
 
@@ -4097,6 +4150,7 @@
 			}
 			const addShioriBtn = e.target.closest('[data-drawer-add-shiori]');
 			if (addShioriBtn) {
+				e.stopPropagation();
 				await toggleBookmarkSpot(Number(addShioriBtn.dataset.drawerAddShiori));
 				const sp = getSpotById(Number(addShioriBtn.dataset.drawerAddShiori));
 				if (sp) showMainSpotDrawer(sp);
@@ -4104,6 +4158,7 @@
 			}
 			const likeBtn = e.target.closest('[data-drawer-like-spot]');
 			if (likeBtn) {
+				e.stopPropagation();
 				const sid = Number(likeBtn.dataset.drawerLikeSpot);
 				await handleLikeSpot(sid);
 				const sp = getSpotById(sid);
@@ -4524,16 +4579,19 @@
 				}
 				const bmBtn = e.target.closest('[data-toggle-bookmark-spot]');
 				if (bmBtn) {
+					e.stopPropagation();
 					await toggleBookmarkSpot(Number(bmBtn.dataset.toggleBookmarkSpot));
 					return;
 				}
 				const visitBtn = e.target.closest('[data-mypage-toggle-visited]');
 				if (visitBtn) {
+					e.stopPropagation();
 					await toggleVisitedSpot(Number(visitBtn.dataset.mypageToggleVisited));
 					return;
 				}
 				const likeBtn = e.target.closest('[data-like-spot]');
 				if (likeBtn) {
+					e.stopPropagation();
 					await handleLikeSpot(Number(likeBtn.dataset.likeSpot));
 					renderMypageView();
 					return;
@@ -4770,7 +4828,7 @@
 						if (res.liked) state.likedPlanIds.add(Number(state.activeShiori.id));
 						else state.likedPlanIds.delete(Number(state.activeShiori.id));
 					}
-					renderActivePanel();
+					syncShioriLikeButtonsUi(pl || state.activeShiori);
 					showToast(res && res.liked ? '「いいね」しました' : '「いいね」を解除しました');
 				} catch (err) {
 					showToast(err.message, true);
@@ -4787,6 +4845,14 @@
 
 			if (e.target.id === 'ym-toggle-open-now-btn') {
 				state.onlyOpenNow = !state.onlyOpenNow;
+				await refreshMainMapPins();
+				renderActivePanel();
+				return;
+			}
+
+			if (e.target.id === 'ym-toggle-my-questions-btn') {
+				e.stopPropagation();
+				state.onlyMyQuestions = !state.onlyMyQuestions;
 				await refreshMainMapPins();
 				renderActivePanel();
 				return;
@@ -4907,7 +4973,7 @@
 			}
 
 			const qCard = e.target.closest('[data-open-question]');
-			if (qCard && !e.target.closest('details')) {
+			if (qCard && !e.target.closest('button') && !e.target.closest('a') && !e.target.closest('details')) {
 				const qid = Number(qCard.dataset.openQuestion);
 				const nextId = Number(state.expandedQuestionId) === qid ? 0 : qid;
 				state.expandedQuestionId = nextId;
@@ -5355,6 +5421,9 @@
 					});
 					if (res && res.question_id) {
 						recordGuestQuestionId(res.question_id);
+						if (state.mypageData && Array.isArray(state.mypageData.questions) && !state.mypageData.questions.some(mq => Number(mq.id) === Number(res.question_id))) {
+							state.mypageData.questions.push({ id: Number(res.question_id) });
+						}
 					}
 					applyPayload(res.payload);
 					document.getElementById('ym-question-modal').classList.remove('open');
@@ -5622,6 +5691,56 @@
 		});
 	}
 
+	function syncSpotActionButtonsUi(spotId) {
+		const sid = Number(spotId);
+		if (!sid) return;
+		const sp = getSpotById(sid);
+		const isLiked = state.likedSpotIds.has(sid);
+		const isBookmarked = isSpotBookmarkedOrInShiori(sid);
+		const likesCount = sp ? (sp.likes_count || 0) : 0;
+
+		document.querySelectorAll(`[data-like-spot="${sid}"]`).forEach(btn => {
+			btn.classList.toggle('is-active', isLiked);
+			const countSpan = btn.querySelector('span');
+			const svgHtml = isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG;
+			btn.innerHTML = countSpan ? `${svgHtml} <span>${likesCount}</span>` : svgHtml;
+		});
+
+		document.querySelectorAll(`[data-toggle-bookmark-spot="${sid}"]`).forEach(btn => {
+			btn.classList.toggle('is-active', isBookmarked);
+			btn.innerHTML = isBookmarked ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG;
+		});
+
+		document.querySelectorAll(`[data-spot-like-badge="${sid}"]`).forEach(badge => {
+			badge.innerHTML = `${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} ${likesCount}`;
+		});
+
+		document.querySelectorAll(`[data-spot-bm-badge="${sid}"]`).forEach(badge => {
+			badge.innerHTML = isBookmarked ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG;
+		});
+	}
+
+	function syncShioriLikeButtonsUi(plan) {
+		if (!plan || !plan.share_code) return;
+		const pid = Number(plan.id || 0);
+		const isLiked = pid > 0 && state.likedPlanIds.has(pid);
+		const likesCount = plan.likes_count || 0;
+		const svgHtml = isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG;
+
+		document.querySelectorAll('[data-like-shiori-code]').forEach(btn => {
+			if (btn.dataset.likeShioriCode !== String(plan.share_code)) return;
+			btn.classList.toggle('is-active', isLiked);
+			const countSpan = btn.querySelector('span');
+			btn.innerHTML = countSpan ? `${svgHtml} <span>${likesCount}</span>` : svgHtml;
+		});
+
+		if (pid > 0) {
+			document.querySelectorAll(`[data-plan-like-badge="${pid}"]`).forEach(badge => {
+				badge.innerHTML = `${svgHtml} ${likesCount}`;
+			});
+		}
+	}
+
 	async function handleLikeSpot(sid) {
 		if (!state.auth || !state.auth.token) {
 			showToast('「いいね」を押すにはログインまたは登録が必要です');
@@ -5637,7 +5756,7 @@
 			} else {
 				state.likedSpotIds.delete(Number(sid));
 			}
-			renderActivePanel();
+			syncSpotActionButtonsUi(sid);
 			showToast(res && res.liked ? '「いいね」しました' : '「いいね」を解除しました');
 		} catch (err) {
 			showToast(err.message, true);
