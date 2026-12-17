@@ -2120,6 +2120,26 @@ body.ym-fullscreen-body {
 	border-color: var(--ym-active-bg);
 }
 
+.ym-spot-top-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex-shrink: 0;
+	margin-left: auto;
+}
+
+.ym-icon-btn.ym-icon-btn-sm {
+	padding: 4px 7px;
+	font-size: 11px;
+	gap: 3px;
+	min-height: 26px;
+}
+
+.ym-icon-btn.ym-icon-btn-sm svg {
+	width: 13px;
+	height: 13px;
+}
+
 .ym-card-meta-icons {
 	display: inline-flex;
 	align-items: center;

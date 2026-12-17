@@ -147,8 +147,22 @@
 		</svg>
 	`;
 
+	const SHARE_SVG = `
+		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<circle cx="18" cy="5" r="3"/>
+			<circle cx="6" cy="12" r="3"/>
+			<circle cx="18" cy="19" r="3"/>
+			<line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>
+			<line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+		</svg>
+	`;
+
 	const poiMemoryCache = new Map();
 	let shioriSaveTimer = null;
+	let shioriSaveInFlight = false;
+	let shioriSaveQueued = false;
+	let shioriCreateInFlight = false;
+	let shioriCloneInFlight = false;
 	let toastHideTimer = null;
 	let toastRemoveTimer = null;
 
@@ -317,11 +331,31 @@
 	}
 
 	function recordGuestShioriCode(code) {
-		const codes = loadSavedJson(STORAGE_KEYS.guestShioriCodes, []);
-		if (!codes.includes(String(code))) {
-			codes.push(String(code));
+		const normalized = String(code || '').trim();
+		if (!normalized) return;
+		const codes = loadSavedJson(STORAGE_KEYS.guestShioriCodes, []).map(String);
+		if (!codes.includes(normalized)) {
+			codes.push(normalized);
 			saveJson(STORAGE_KEYS.guestShioriCodes, codes.slice(-30));
 		}
+	}
+
+	function removeGuestShioriCode(code) {
+		const normalized = String(code || '').trim();
+		if (!normalized) return;
+		const codes = loadSavedJson(STORAGE_KEYS.guestShioriCodes, []).map(String).filter(c => c !== normalized);
+		saveJson(STORAGE_KEYS.guestShioriCodes, codes);
+	}
+
+	function dedupePlansList(list) {
+		if (!Array.isArray(list)) return [];
+		const map = new Map();
+		list.forEach(pl => {
+			if (!pl) return;
+			const key = pl.share_code ? `code:${String(pl.share_code)}` : `id:${Number(pl.id || 0)}`;
+			map.set(key, pl);
+		});
+		return Array.from(map.values());
 	}
 
 	function saveAuth(authObj) {
@@ -678,7 +712,7 @@
 		state.venues = payload.venues || [];
 		state.spots = payload.spots || [];
 		state.questions = payload.questions || [];
-		state.publicPlans = payload.public_plans || [];
+		state.publicPlans = dedupePlansList(payload.public_plans || []);
 		state.blogs = payload.blogs || [];
 	}
 
@@ -2589,6 +2623,11 @@
 										<span class="ym-venue-badge">${cat.shortLabel}</span>
 										${(v && Number(state.selectedVenueId) === 0) ? `<span class="ym-venue-badge">${escapeHtml(getVenueTitle(v))}</span>` : ''}
 									</div>
+									<div class="ym-spot-top-actions">
+										<button type="button" class="ym-icon-btn ym-icon-btn-sm ${isLiked ? 'is-active' : ''}" data-like-spot="${s.id}" aria-label="いいね">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${s.likes_count || 0}</span></button>
+										<button type="button" class="ym-icon-btn ym-icon-btn-sm ${isBookmarked ? 'is-active' : ''}" data-toggle-bookmark-spot="${s.id}" aria-label="しおりマーク（行きたい）">${isBookmarked ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG}</button>
+										<button type="button" class="ym-icon-btn ym-icon-btn-sm" data-share-spot="${s.id}" aria-label="スポットを共有">${SHARE_SVG}</button>
+									</div>
 								</div>
 								<div class="ym-title-rating-row">
 									${titleHtml}
@@ -2603,8 +2642,6 @@
 						${expandedReportsHtml}
 						<div class="ym-card-actions">
 							<a href="${mapUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップ ↗</a>
-							<button type="button" class="ym-icon-btn ${isLiked ? 'is-active' : ''}" data-like-spot="${s.id}" aria-label="いいね">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${s.likes_count || 0}</span></button>
-							<button type="button" class="ym-icon-btn ${isBookmarked ? 'is-active' : ''}" data-toggle-bookmark-spot="${s.id}" aria-label="しおりマーク（行きたい）">${isBookmarked ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG}</button>
 							<details class="ym-more-menu" data-stop-card-click="1">
 								<summary aria-label="その他の操作">⋯</summary>
 								<div class="ym-more-dropdown">
@@ -3112,7 +3149,7 @@
 						<button type="button" id="ym-shiori-share-preview-btn" class="ym-btn-secondary">共有・印刷表示</button>
 						${picksIds.length ? `<button type="button" class="ym-btn-secondary" data-copy-picks="${picksIds.join(',')}">リスト共有</button>` : ''}
 						${publicToggleHtml}
-						${(owner && state.auth && state.auth.user && Number(plan.id) > 0) ? `<button type="button" class="ym-btn-secondary" data-request-delete-shiori="${plan.id}" data-delete-shiori-title="${escapeHtml(plan.title)}">削除</button>` : ''}
+						${(owner && Number(plan.id) > 0) ? `<button type="button" class="ym-btn-secondary" data-request-delete-shiori="${plan.id}" data-delete-shiori-title="${escapeHtml(plan.title)}">削除</button>` : ''}
 						${!owner ? `<button type="button" class="ym-icon-btn ${state.likedPlanIds.has(Number(plan.id)) ? 'is-active' : ''}" data-like-shiori-code="${escapeHtml(plan.share_code)}" aria-label="いいね">${state.likedPlanIds.has(Number(plan.id)) ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${plan.likes_count || 0}</span></button>` : ''}
 						${!owner ? `<button type="button" class="ym-btn-primary" style="padding:7px 12px; font-size:12px;" data-clone-shiori-code="${escapeHtml(plan.share_code)}">コピーして使う</button>` : ''}
 						${owner ? `<button type="button" id="ym-shiori-add-point-btn" class="ym-btn-primary" style="padding:7px 12px; font-size:12px;">＋ 予定追加</button>` : ''}
@@ -3319,6 +3356,8 @@
 	}
 
 	async function cloneShioriByCode(code) {
+		if (shioriCloneInFlight) return;
+		shioriCloneInFlight = true;
 		try {
 			const createRes = await apiFetch(`/shiori/${encodeURIComponent(code)}/duplicate`, {
 				method: 'POST',
@@ -3327,6 +3366,9 @@
 			if (createRes && createRes.plan) {
 				applyPayload(createRes.payload);
 				recordGuestShioriCode(createRes.plan.share_code);
+				if (state.mypageData && Array.isArray(state.mypageData.plans)) {
+					state.mypageData.plans = dedupePlansList([createRes.plan, ...state.mypageData.plans]);
+				}
 				state.activeShiori = createRes.plan;
 				state.activeShioriDay = 1;
 				state.shioriViewMode = 'day';
@@ -3339,6 +3381,8 @@
 			}
 		} catch (err) {
 			showToast(err.message, true);
+		} finally {
+			shioriCloneInFlight = false;
 		}
 	}
 
@@ -3356,7 +3400,12 @@
 	}
 
 	async function persistActiveShioriImmediate() {
-		if (!state.activeShiori) return;
+		if (!state.activeShiori || !state.activeShiori.share_code) return;
+		if (shioriSaveInFlight) {
+			shioriSaveQueued = true;
+			return;
+		}
+		shioriSaveInFlight = true;
 		const p = state.activeShiori;
 		updateSaveIndicator('保存中...');
 		try {
@@ -3376,6 +3425,9 @@
 			if (res && res.plan) {
 				state.activeShiori = res.plan;
 				applyPayload(res.payload);
+				if (state.mypageData && Array.isArray(state.mypageData.plans)) {
+					state.mypageData.plans = dedupePlansList([res.plan, ...state.mypageData.plans]);
+				}
 				updateSaveIndicator('保存済');
 				if (state.activeTab === 'plans') {
 					renderActivePanel();
@@ -3384,6 +3436,12 @@
 		} catch (err) {
 			updateSaveIndicator('未保存');
 			showToast(err.message, true);
+		} finally {
+			shioriSaveInFlight = false;
+			if (shioriSaveQueued) {
+				shioriSaveQueued = false;
+				persistActiveShioriImmediate();
+			}
 		}
 	}
 
@@ -3739,7 +3797,7 @@
 		const wishlistList = resolveSpotRows(state.wishlistSpotIds, mp.wishlist_spots);
 		const visitedList = resolveSpotRows(state.visitedSpotIds, mp.visited_spots);
 		const likedList = resolveSpotRows(state.likedSpotIds, mp.liked_spots);
-		const myPlansList = mp.plans || [];
+		const myPlansList = dedupePlansList(mp.plans || []);
 
 		let tabBodyHtml = '';
 		if (state.mypageTab === 'plans') {
@@ -3907,12 +3965,18 @@
 			message: `<div><strong>${safeTitle}</strong></div><div style="margin-top:6px; font-size:12px; color:var(--ym-color-text-muted);">※削除するとスケジュール・拠点メモを含め元に戻せません。</div>`,
 			okLabel: '削除する',
 			onConfirm: async () => {
+				clearTimeout(shioriSaveTimer);
+				shioriSaveTimer = null;
+				shioriSaveQueued = false;
 				const res = await apiFetch(`/shiori/${pid}/delete`, {
 					method: 'POST',
 					body: JSON.stringify({})
 				});
 				if (res && res.deleted) {
 					if (res.payload) applyPayload(res.payload);
+					if (res.share_code) {
+						removeGuestShioriCode(res.share_code);
+					}
 					if (state.activeShiori && (Number(state.activeShiori.id) === pid || state.activeShiori.share_code === res.share_code)) {
 						state.activeShiori = null;
 						state.selectedShioriSlot = '';
@@ -3920,7 +3984,7 @@
 						localStorage.removeItem(STORAGE_KEYS.activeShioriCode);
 					}
 					if (state.mypageData && Array.isArray(state.mypageData.plans)) {
-						state.mypageData.plans = state.mypageData.plans.filter(pl => Number(pl.id) !== pid);
+						state.mypageData.plans = state.mypageData.plans.filter(pl => Number(pl.id) !== pid && (!res.share_code || pl.share_code !== res.share_code));
 					}
 					if (state.viewMode === 'mypage') {
 						renderMypageView();
@@ -4599,6 +4663,7 @@
 				}
 				const delShioriBtn = e.target.closest('[data-request-delete-shiori]');
 				if (delShioriBtn) {
+					e.stopPropagation();
 					requestDeleteShiori(
 						Number(delShioriBtn.dataset.requestDeleteShiori),
 						delShioriBtn.dataset.deleteShioriTitle || ''
@@ -4914,6 +4979,18 @@
 				return;
 			}
 
+			const shareSpotBtn = e.target.closest('[data-share-spot]');
+			if (shareSpotBtn) {
+				e.stopPropagation();
+				const s = getSpotById(Number(shareSpotBtn.dataset.shareSpot));
+				if (s) {
+					const shareUrl = `${window.location.origin}${window.location.pathname}?picks=${s.id}`;
+					const text = `【寄り道スポット】${s.place_name}\n${shareUrl}\n${ymConfig.hashtag}`;
+					window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+				}
+				return;
+			}
+
 			const toggleBmBtn = e.target.closest('[data-toggle-bookmark-spot]');
 			if (toggleBmBtn) {
 				e.stopPropagation();
@@ -5083,6 +5160,7 @@
 
 			const delShioriInPanelBtn = e.target.closest('[data-request-delete-shiori]');
 			if (delShioriInPanelBtn) {
+				e.stopPropagation();
 				requestDeleteShiori(
 					Number(delShioriInPanelBtn.dataset.requestDeleteShiori),
 					delShioriInPanelBtn.dataset.deleteShioriTitle || ''
@@ -5551,6 +5629,8 @@
 			}
 
 			const submitBtn = e.target.querySelector('button[type="submit"]');
+			if (shioriCreateInFlight) return;
+			shioriCreateInFlight = true;
 			await withSubmitLock(submitBtn, async () => {
 				try {
 					const res = await apiFetch('/shiori', {
@@ -5567,6 +5647,9 @@
 					if (res && res.plan) {
 						applyPayload(res.payload);
 						recordGuestShioriCode(res.plan.share_code);
+						if (state.mypageData && Array.isArray(state.mypageData.plans)) {
+							state.mypageData.plans = dedupePlansList([res.plan, ...state.mypageData.plans]);
+						}
 						state.activeShiori = res.plan;
 						state.activeShioriDay = 1;
 						state.shioriViewMode = 'day';
@@ -5580,6 +5663,8 @@
 					}
 				} catch (err) {
 					showToast(err.message, true);
+				} finally {
+					shioriCreateInFlight = false;
 				}
 			});
 		});

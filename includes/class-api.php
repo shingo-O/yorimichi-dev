@@ -1590,9 +1590,10 @@ class YM_API {
 	public static function delete_shiori( WP_REST_Request $request ) {
 		global $wpdb;
 		$is_admin = current_user_can( 'manage_options' );
-		$user     = YM_Security::get_current_user_row( $request );
-		if ( ! $is_admin && ! $user ) {
-			return new WP_Error( 'auth_required', 'しおりを削除するにはログインが必要です。', array( 'status' => 401 ) );
+		$actor    = self::resolve_actor( $request, array() );
+		$user     = $actor['user'];
+		if ( ! $is_admin && ! $user && '' === (string) $actor['guest_token_hash'] ) {
+			return new WP_Error( 'auth_required', 'しおりを削除する権限を確認できませんでした。', array( 'status' => 401 ) );
 		}
 
 		$plan_id = absint( $request['id'] );
@@ -1602,7 +1603,7 @@ class YM_API {
 
 		$plan = $wpdb->get_row(
 			$wpdb->prepare(
-				"SELECT id, share_code, owner_user_id, owner_username, is_public FROM {$t_plans} WHERE id = %d",
+				"SELECT id, share_code, owner_user_id, owner_username, guest_token_hash, is_guest, is_public FROM {$t_plans} WHERE id = %d",
 				$plan_id
 			),
 			ARRAY_A
@@ -1611,15 +1612,10 @@ class YM_API {
 			return new WP_Error( 'not_found', '削除対象のしおりが見つかりませんでした。', array( 'status' => 404 ) );
 		}
 
-		$is_owner = false;
-		if ( $is_admin ) {
-			$is_owner = true;
-		} elseif ( $user ) {
-			if ( ! empty( $user['is_official'] ) ) {
-				$is_owner = true;
-			} elseif ( (int) ( $plan['owner_user_id'] ?? 0 ) > 0 && (int) $plan['owner_user_id'] === (int) $user['id'] ) {
-				$is_owner = true;
-			} elseif ( 0 === (int) ( $plan['owner_user_id'] ?? 0 ) && (string) ( $plan['owner_username'] ?? '' ) === (string) $user['username'] ) {
+		$is_owner = $is_admin || self::can_request_edit_plan_row( $plan, $request, $actor );
+		if ( ! $is_owner && $user ) {
+			$display_name = (string) ( $user['display_name'] ?? '' );
+			if ( 0 === (int) ( $plan['owner_user_id'] ?? 0 ) && '' !== $display_name && (string) ( $plan['owner_username'] ?? '' ) === $display_name ) {
 				$is_owner = true;
 			}
 		}
