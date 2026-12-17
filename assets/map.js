@@ -134,7 +134,6 @@
 		selectedCategory: 'all',
 		selectedTimeSlot: 'all',
 		filterOpen: false,
-		filterPinned: false,
 		mapCollapsed: true,
 		mapsLoadFailed: false,
 		activeTab: 'questions',
@@ -745,25 +744,19 @@
 	function syncFilterToggleUi() {
 		const filterBtn = document.getElementById('ym-toggle-filter-btn');
 		const filterBox = document.getElementById('ym-filter-collapsible');
-		const pinBtn = document.getElementById('ym-pin-filter-btn');
 		const mapBtn = document.getElementById('ym-toggle-map-btn');
 		const mapWrap = document.getElementById('ym-map-wrap');
 
 		const activeCount = (state.selectedCategory !== 'all' ? 1 : 0)
 			+ (state.selectedTimeSlot !== 'all' ? 1 : 0)
 			+ (state.searchQuery.trim() ? 1 : 0);
-		const isOpen = state.filterOpen || state.filterPinned;
 		if (filterBtn) {
-			const arrow = isOpen ? '▴' : '▾';
+			const arrow = state.filterOpen ? '▴' : '▾';
 			filterBtn.textContent = activeCount > 0 ? `絞込(${activeCount}) ${arrow}` : `絞込 ${arrow}`;
 			filterBtn.classList.toggle('has-active', activeCount > 0);
 		}
 		if (filterBox) {
-			filterBox.classList.toggle('open', isOpen);
-		}
-		if (pinBtn) {
-			pinBtn.classList.toggle('active', state.filterPinned);
-			pinBtn.textContent = state.filterPinned ? '固定中' : 'ピン留め';
+			filterBox.classList.toggle('open', state.filterOpen);
 		}
 		if (mapBtn) {
 			mapBtn.textContent = state.mapCollapsed ? '地図 ▾' : '地図 ▴';
@@ -921,7 +914,6 @@
 								<div class="ym-shared-search-row">
 									<input type="search" id="ym-shared-search-input" class="ym-input" value="" placeholder="共通検索（店名・募集・条件・しおり）">
 									<button type="button" id="ym-shared-search-clear-btn" class="ym-btn-secondary" style="display:none; padding:6px 9px; font-size:11.5px;">消去</button>
-									<button type="button" id="ym-pin-filter-btn" class="ym-pin-toggle-btn" title="絞り込み欄を開いたまま固定">ピン留め</button>
 								</div>
 								<div class="ym-chip-row-wrap">
 									<div id="ym-cat-filter-row" class="ym-chip-scroll-row">
@@ -1797,7 +1789,6 @@
 			return b.id - a.id;
 		});
 
-		const shioriBtnLabel = state.activeShiori ? 'しおりを開く' : '＋ しおり作成';
 		const queryTrim = state.searchQuery.trim();
 
 		const cardsHtml = list.length
@@ -1856,7 +1847,6 @@
 			<div class="ym-toolbar-row">
 				<span class="ym-count-label">募集 ${list.length}件</span>
 				<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-					<button type="button" class="ym-btn-secondary" data-quick-shiori-action="1">${shioriBtnLabel}</button>
 					<select id="ym-sort-questions" class="ym-sort-select" aria-label="並び替え">
 						<option value="recommended" ${state.sortBy.questions === 'recommended' ? 'selected' : ''}>急募・おすすめ順</option>
 						<option value="few_answers" ${state.sortBy.questions === 'few_answers' ? 'selected' : ''}>回答が少ない順</option>
@@ -2387,7 +2377,6 @@
 			return b.id - a.id;
 		});
 
-		const shioriBtnLabel = state.activeShiori ? 'しおりを開く' : '＋ しおり作成';
 		const picksBannerHtml = state.picksSpotIds.length > 0
 			? `
 				<div class="ym-picks-banner">
@@ -2412,9 +2401,7 @@
 				const isLiked = state.likedSpotIds.has(Number(s.id));
 				const reports = s.reports || [];
 
-				const titleHtml = isExpanded
-					? `<h3 class="ym-card-title"><a href="${mapUrl}" target="_blank" rel="noopener" class="ym-spot-ext-link" data-spot-ext-link="1">${escapeHtml(s.place_name)} ↗</a></h3>`
-					: `<h3 class="ym-card-title">${escapeHtml(s.place_name)}</h3>`;
+				const titleHtml = `<h3 class="ym-card-title">${escapeHtml(s.place_name)}</h3>`;
 
 				const expandedReportsHtml = isExpanded
 					? `
@@ -2480,7 +2467,6 @@
 				<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
 					<button type="button" id="ym-toggle-open-now-btn" class="ym-filter-chip ${state.onlyOpenNow ? 'active' : ''}">営業中のみ</button>
 					<button type="button" id="ym-copy-picks-url-btn" class="ym-btn-secondary">リスト共有</button>
-					<button type="button" class="ym-btn-secondary" data-quick-shiori-action="1">${shioriBtnLabel}</button>
 					<select id="ym-sort-spots" class="ym-sort-select" aria-label="並び替え">
 						<option value="newest" ${state.sortBy.spots === 'newest' ? 'selected' : ''}>新着順</option>
 						<option value="near_venue" ${state.sortBy.spots === 'near_venue' ? 'selected' : ''}>会場が近い順</option>
@@ -2556,12 +2542,25 @@
 		`;
 	}
 
-	function resolveItemRouteLink(it, spot) {
+	function floorToQuarterHour(timeStr) {
+		const m = String(timeStr || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+		if (!m) return '';
+		const hh = String(Math.min(24, Math.max(6, Number(m[1])))).padStart(2, '0');
+		const mmNum = Number(m[2]);
+		const mm = String(Math.floor(mmNum / 15) * 15).padStart(2, '0');
+		return `${hh}:${mm}`;
+	}
+
+	function resolveItemRouteLink(it, spot, venue) {
 		if (spot) {
 			return buildGoogleMapsDirUrl(spot.place_name, spot.google_place_id, spot.lat, spot.lng, 'walking');
 		}
 		if (it.custom_title) {
-			return buildGoogleMapsDirUrl(it.custom_title, '', 0, 0, 'transit');
+			const title = String(it.custom_title);
+			if (venue && (title === 'グッズ受け取り' || title.endsWith('開場') || title.endsWith('開演'))) {
+				return buildGoogleMapsDirUrl(getVenueTitle(venue), '', venue.lat, venue.lng, 'transit');
+			}
+			return buildGoogleMapsDirUrl(title, '', 0, 0, 'transit');
 		}
 		return '';
 	}
@@ -2594,7 +2593,7 @@
 					const spot = it.spot_id ? getSpotById(it.spot_id) : null;
 					const title = spot ? spot.place_name : (it.custom_title || '予定');
 					const timeBadge = (it.custom_time && !it.custom_time.endsWith(':00')) ? `${it.custom_time} ` : '';
-					const routeUrl = resolveItemRouteLink(it, spot);
+					const routeUrl = resolveItemRouteLink(it, spot, getVenueById(plan.venue_id));
 					return `
 						<div class="ym-shiori-matrix-cell-item">
 							<div>${escapeHtml(timeBadge + title)}</div>
@@ -2667,8 +2666,8 @@
 		}).join('');
 
 		const isLiveDay = Boolean(v && v.event_dates && currentDayDate && v.event_dates.includes(currentDayDate));
-		const openHourPrefix = (v && v.open_time) ? v.open_time.slice(0, 2) : '';
-		const startHourPrefix = (v && v.start_time) ? v.start_time.slice(0, 2) : '';
+		const openSlot = (v && v.open_time) ? floorToQuarterHour(v.open_time) : '';
+		const startSlot = (v && v.start_time) ? floorToQuarterHour(v.start_time) : '';
 
 		const allItems = plan.items || [];
 		const candidates = allItems
@@ -2694,15 +2693,15 @@
 			}).join('')
 			: '<span style="font-size:11.5px; color:var(--ym-color-text-muted);">候補ストックは空です。「お店を探す」または「＋ 予定追加」から追加できます。</span>';
 
-		const calendarRowsHtml = HOURS_LIST.map(hour => {
-			const hourPrefix = hour.slice(0, 2);
+		const calendarRowsHtml = QUARTER_HOURS_OPTIONS.map(slot => {
+			const isHourHead = slot.endsWith(':00');
 			const slotEvents = dayScheduled
-				.filter(({ it }) => String(it.custom_time || '').slice(0, 2) === hourPrefix)
+				.filter(({ it }) => floorToQuarterHour(it.custom_time) === slot)
 				.sort((a, b) => String(a.it.custom_time || '').localeCompare(String(b.it.custom_time || '')));
 			const eventsHtml = slotEvents.map(({ it, idx }) => {
 				const spot = it.spot_id ? getSpotById(it.spot_id) : null;
 				const title = spot ? spot.place_name : (it.custom_title || '予定');
-				const routeUrl = resolveItemRouteLink(it, spot);
+				const routeUrl = resolveItemRouteLink(it, spot, v);
 				return `
 					<div class="ym-cal-event-card" draggable="${owner ? 'true' : 'false'}" data-drag-item-idx="${idx}">
 						<div class="ym-cal-event-head">
@@ -2718,21 +2717,22 @@
 			}).join('');
 
 			let liveBadge = '';
-			if (isLiveDay && hourPrefix === openHourPrefix) {
+			if (isLiveDay && slot === openSlot) {
 				liveBadge = `<span class="ym-cal-live-badge">開場 ${escapeHtml(v.open_time)}</span>`;
-			} else if (isLiveDay && hourPrefix === startHourPrefix) {
+			} else if (isLiveDay && slot === startSlot) {
 				liveBadge = `<span class="ym-cal-live-badge">開演 ${escapeHtml(v.start_time)}</span>`;
 			}
 
 			const tapReadyClass = (owner && state.selectedCandidateIndex !== null) ? 'tap-target-ready' : '';
+			const quarterClass = isHourHead ? '' : 'ym-cal-row-quarter';
 			return `
-				<div class="ym-cal-row ${tapReadyClass}" data-cal-hour="${hour}">
+				<div class="ym-cal-row ${quarterClass} ${tapReadyClass}" data-cal-hour="${slot}">
 					<div class="ym-cal-hour">
-						<span>${hour}</span>
+						<span>${slot}</span>
 						${liveBadge}
 					</div>
 					<div class="ym-cal-slot-body">
-						${eventsHtml || `<span class="ym-cal-empty-hint">${owner ? (state.selectedCandidateIndex !== null ? 'ここをタップして配置' : 'タップして予定追加') : ''}</span>`}
+						${eventsHtml || `<span class="ym-cal-empty-hint">${owner ? (state.selectedCandidateIndex !== null ? 'ここをタップして配置' : (isHourHead ? 'タップして予定追加' : '')) : ''}</span>`}
 					</div>
 				</div>
 			`;
@@ -2788,8 +2788,6 @@
 			<div class="ym-shiori-workspace">
 				<div class="ym-shiori-top-nav">
 					<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-						<button type="button" id="ym-back-to-browse-btn" class="ym-btn-secondary">← お店を探す</button>
-						<button type="button" id="ym-close-shiori-workspace-btn" class="ym-btn-secondary">一覧へ</button>
 						${saveBadgeHtml}
 					</div>
 					<div style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -3246,20 +3244,9 @@
 	}
 
 	function bindGlobalEvents() {
-		// 絞り込み・ピン留め・共通検索・地図の折りたたみトグル
+		// 絞り込み・共通検索・地図の折りたたみトグル
 		document.getElementById('ym-toggle-filter-btn').addEventListener('click', () => {
-			if (state.filterPinned) {
-				state.filterPinned = false;
-				state.filterOpen = false;
-			} else {
-				state.filterOpen = !state.filterOpen;
-			}
-			syncFilterToggleUi();
-		});
-
-		document.getElementById('ym-pin-filter-btn').addEventListener('click', () => {
-			state.filterPinned = !state.filterPinned;
-			state.filterOpen = state.filterPinned;
+			state.filterOpen = !state.filterOpen;
 			syncFilterToggleUi();
 		});
 
@@ -3464,7 +3451,13 @@
 		document.querySelector('.ym-tabs').addEventListener('click', async e => {
 			const btn = e.target.closest('.ym-tab-btn');
 			if (!btn) return;
-			state.activeTab = btn.dataset.tab;
+			const nextTab = btn.dataset.tab;
+			if (nextTab === 'plans' && state.activeTab === 'plans' && state.activeShiori) {
+				state.activeShiori = null;
+				updateUrlParam('shiori', null, false);
+				localStorage.removeItem(STORAGE_KEYS.activeShioriCode);
+			}
+			state.activeTab = nextTab;
 			closeMainSpotDrawer();
 			syncTabButtons();
 			await refreshMainMapPins();
@@ -3882,20 +3875,6 @@
 				return;
 			}
 
-			const quickShioriBtn = e.target.closest('[data-quick-shiori-action]');
-			if (quickShioriBtn) {
-				if (state.activeShiori) {
-					state.activeTab = 'plans';
-					syncTabButtons();
-					renderActivePanel();
-					renderActiveShioriDock();
-				} else {
-					state.pendingCandidateSpotId = 0;
-					openCreateShioriModal();
-				}
-				return;
-			}
-
 			if (e.target.id === 'ym-toggle-open-now-btn') {
 				state.onlyOpenNow = !state.onlyOpenNow;
 				await refreshMainMapPins();
@@ -4039,24 +4018,6 @@
 			const openShioriBtn = e.target.closest('[data-open-shiori-code]');
 			if (openShioriBtn) {
 				await openShioriByCode(openShioriBtn.dataset.openShioriCode, 'matrix');
-				return;
-			}
-
-			if (e.target.id === 'ym-close-shiori-workspace-btn') {
-				state.activeShiori = null;
-				updateUrlParam('shiori', null, false);
-				localStorage.removeItem(STORAGE_KEYS.activeShioriCode);
-				renderActivePanel();
-				renderActiveShioriDock();
-				return;
-			}
-
-			if (e.target.id === 'ym-back-to-browse-btn') {
-				state.activeTab = 'spots';
-				syncTabButtons();
-				await refreshMainMapPins();
-				renderActivePanel();
-				renderActiveShioriDock();
 				return;
 			}
 
