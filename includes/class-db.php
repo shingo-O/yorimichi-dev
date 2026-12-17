@@ -5,7 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class YM_DB {
 
-	public const DB_VERSION     = '2.0.1';
+	public const DB_VERSION     = '2.0.2';
 	public const CRON_PENDING   = 'ym_process_pending_spots';
 	public const CRON_CLEANUP   = 'ym_daily_cleanup';
 
@@ -184,6 +184,8 @@ class YM_DB {
 			target_date VARCHAR(10) NOT NULL DEFAULT '',
 			time_slot VARCHAR(32) NOT NULL DEFAULT 'anytime',
 			custom_time VARCHAR(10) NOT NULL DEFAULT '',
+			end_time VARCHAR(10) NOT NULL DEFAULT '',
+			duration_minutes SMALLINT UNSIGNED NOT NULL DEFAULT 60,
 			custom_title VARCHAR(150) NOT NULL DEFAULT '',
 			memo VARCHAR(255) NOT NULL DEFAULT '',
 			sort_order INT UNSIGNED NOT NULL DEFAULT 0,

@@ -217,14 +217,29 @@ class YM_Config {
 			$browser_key = (string) get_option( 'ym_google_maps_api_key', '' );
 		}
 
+		global $wpdb;
+		$daily_limit = max( 1, (int) get_option( 'ym_daily_api_limit', 300 ) );
+		$daily_used  = 0;
+		if ( isset( $wpdb ) && is_object( $wpdb ) ) {
+			$t_usage    = $wpdb->prefix . 'ym_api_usage';
+			$today      = wp_date( 'Y-m-d' );
+			$daily_used = (int) $wpdb->get_var(
+				$wpdb->prepare( "SELECT COALESCE(SUM(used_count), 0) FROM {$t_usage} WHERE usage_date = %s", $today )
+			);
+		}
+		$api_limit_near = $daily_used >= (int) floor( $daily_limit * 0.9 );
+
 		return array(
-			'siteTitle'   => (string) get_option( 'ym_site_title', 'アピクラ 寄り道お助け隊' ),
-			'restUrl'     => esc_url_raw( rest_url( 'yorimichi/v1/' ) ),
-			'snapshotUrl' => $cache_info['snapshot_url'] ?? '',
-			'cacheDirUrl' => $cache_info['cache_dir_url'] ?? '',
-			'mapsApiKey'  => $browser_key,
-			'hasApiKey'   => '' !== $browser_key,
-			'isAdmin'     => current_user_can( 'manage_options' ),
+			'siteTitle'     => (string) get_option( 'ym_site_title', 'アピクラ 寄り道お助け隊' ),
+			'restUrl'       => esc_url_raw( rest_url( 'yorimichi/v1/' ) ),
+			'snapshotUrl'   => $cache_info['snapshot_url'] ?? '',
+			'cacheDirUrl'   => $cache_info['cache_dir_url'] ?? '',
+			'mapsApiKey'    => $browser_key,
+			'hasApiKey'     => '' !== $browser_key,
+			'dailyApiLimit' => $daily_limit,
+			'dailyApiUsed'  => $daily_used,
+			'apiLimitNear'  => $api_limit_near,
+			'isAdmin'       => current_user_can( 'manage_options' ),
 			'isDebug'     => ( defined( 'WP_DEBUG' ) && WP_DEBUG ),
 			'adminXId'    => (string) get_option( 'ym_admin_x_id', '' ),
 			'mainBlogUrl' => (string) get_option( 'ym_main_blog_url', home_url( '/' ) ),

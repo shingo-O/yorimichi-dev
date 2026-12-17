@@ -393,7 +393,7 @@ body.ym-fullscreen-body {
 	position: relative;
 	isolation: isolate;
 	width: 100%;
-	height: 220px;
+	height: 235px;
 	margin: 0;
 	padding: 0;
 	background: var(--ym-color-bg-sub);
@@ -403,7 +403,7 @@ body.ym-fullscreen-body {
 
 @media (max-width: 639px) {
 	.ym-map-wrap {
-		height: 185px;
+		height: 220px;
 	}
 }
 
@@ -2038,4 +2038,205 @@ body.ym-fullscreen-body {
 		position: static !important;
 		box-shadow: none !important;
 	}
+}
+
+/* ==========================================================================
+   地図API制限フォールバック / SVGアイコンボタン / フルページマイページ / しおり詳細
+   ========================================================================== */
+.ym-map-fallback-box {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	padding: 18px 14px;
+	background: var(--ym-color-bg-card);
+	border-bottom: 1px solid var(--ym-color-border);
+	text-align: center;
+	font-size: 12px;
+	color: var(--ym-color-text-muted);
+}
+
+.ym-icon-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 6px 10px;
+	border-radius: var(--ym-radius-md);
+	border: 1px solid var(--ym-color-border-strong);
+	background: var(--ym-color-btn-secondary);
+	color: var(--ym-color-text);
+	font-size: 12px;
+	font-weight: 700;
+	cursor: pointer;
+	line-height: 1.2;
+}
+
+.ym-icon-btn svg {
+	width: 14px;
+	height: 14px;
+	display: block;
+	flex-shrink: 0;
+}
+
+.ym-icon-btn.is-active {
+	background: var(--ym-active-bg);
+	color: var(--ym-active-text);
+	border-color: var(--ym-active-bg);
+}
+
+.ym-card-meta-icons {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 11px;
+	color: var(--ym-color-text-muted);
+}
+
+.ym-card-meta-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+}
+
+.ym-card-meta-badge svg {
+	width: 12px;
+	height: 12px;
+	display: block;
+}
+
+.ym-mypage-page {
+	max-width: 720px;
+	margin: 0 auto;
+	padding: 12px 14px 40px;
+}
+
+.ym-mypage-topbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding-bottom: 10px;
+	margin-bottom: 12px;
+	border-bottom: 1px solid var(--ym-color-border);
+}
+
+.ym-mypage-card {
+	background: var(--ym-color-bg-card);
+	border: 1px solid var(--ym-color-border);
+	border-radius: var(--ym-radius-lg);
+	padding: 14px;
+	margin-bottom: 12px;
+}
+
+.ym-mypage-tabs {
+	display: flex;
+	gap: 6px;
+	overflow-x: auto;
+	margin-bottom: 12px;
+	padding-bottom: 4px;
+}
+
+.ym-mypage-tab-btn {
+	flex: 0 0 auto;
+	padding: 7px 12px;
+	border-radius: var(--ym-radius-pill);
+	border: 1px solid var(--ym-color-border-strong);
+	background: var(--ym-color-btn-secondary);
+	color: var(--ym-color-text);
+	font-size: 12px;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.ym-mypage-tab-btn.active {
+	background: var(--ym-active-bg);
+	color: var(--ym-active-text);
+	border-color: var(--ym-active-bg);
+}
+
+.ym-shiori-zoom-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 8px;
+	flex-wrap: wrap;
+}
+
+.ym-shiori-zoom-group {
+	display: inline-flex;
+	border: 1px solid var(--ym-color-border-strong);
+	border-radius: var(--ym-radius-md);
+	overflow: hidden;
+}
+
+.ym-shiori-zoom-btn {
+	border: none;
+	border-right: 1px solid var(--ym-color-border-strong);
+	background: var(--ym-color-btn-secondary);
+	color: var(--ym-color-text);
+	font-size: 11.5px;
+	font-weight: 700;
+	padding: 5px 10px;
+	cursor: pointer;
+}
+
+.ym-shiori-zoom-btn:last-child {
+	border-right: none;
+}
+
+.ym-shiori-zoom-btn.active {
+	background: var(--ym-active-bg);
+	color: var(--ym-active-text);
+}
+
+.ym-shiori-slot-detail {
+	margin-top: 10px;
+	background: var(--ym-color-bg-card);
+	border: 1px solid var(--ym-color-text);
+	border-radius: var(--ym-radius-lg);
+	padding: 12px;
+}
+
+.ym-duration-pills {
+	display: flex;
+	gap: 5px;
+	flex-wrap: wrap;
+	margin-top: 6px;
+}
+
+.ym-duration-pill {
+	padding: 4px 8px;
+	border-radius: var(--ym-radius-sm);
+	border: 1px solid var(--ym-color-border-strong);
+	background: var(--ym-color-btn-secondary);
+	color: var(--ym-color-text);
+	font-size: 11px;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.ym-duration-pill.active {
+	background: var(--ym-active-bg);
+	color: var(--ym-active-text);
+	border-color: var(--ym-active-bg);
+}
+
+.ym-hours-warning {
+	font-size: 11px;
+	font-weight: 700;
+	color: #b91c1c;
+	background: #fef2f2;
+	border: 1px solid #fecaca;
+	border-radius: var(--ym-radius-xs);
+	padding: 2px 6px;
+	display: inline-block;
+	margin-top: 3px;
+}
+
+.ym-public-shiori-accordion {
+	margin-top: 10px;
+	padding-top: 10px;
+	border-top: 1px solid var(--ym-color-border);
 }

@@ -284,7 +284,7 @@ class YM_Snapshot_Cache {
 
 		$items_rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT id, plan_id, item_type, spot_id, day_number, target_date, time_slot, custom_time, custom_title, memo, sort_order
+				"SELECT id, plan_id, item_type, spot_id, day_number, target_date, time_slot, custom_time, end_time, duration_minutes, custom_title, memo, sort_order
 				 FROM {$wpdb->prefix}ym_plan_items
 				 WHERE plan_id IN ({$in_sql})
 				 ORDER BY plan_id ASC, day_number ASC, sort_order ASC, id ASC",
@@ -303,8 +303,10 @@ class YM_Snapshot_Cache {
 				'day_number'   => (int) $it['day_number'],
 				'target_date'  => (string) $it['target_date'],
 				'time_slot'    => (string) $it['time_slot'],
-				'custom_time'  => (string) $it['custom_time'],
-				'custom_title' => (string) $it['custom_title'],
+				'custom_time'      => (string) $it['custom_time'],
+				'end_time'         => (string) ( $it['end_time'] ?? '' ),
+				'duration_minutes' => max( 15, (int) ( $it['duration_minutes'] ?? 60 ) ),
+				'custom_title'     => (string) $it['custom_title'],
 				'memo'         => (string) $it['memo'],
 				'sort_order'   => (int) $it['sort_order'],
 			);

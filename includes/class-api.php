@@ -90,6 +90,26 @@ class YM_API {
 
 		register_rest_route(
 			$ns,
+			'/spots/(?P<id>\d+)/bookmark',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'bookmark_spot' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/spots/(?P<id>\d+)/visit',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'visit_spot' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			$ns,
 			'/spots/(?P<id>\d+)/crowd',
 			array(
 				'methods'             => 'POST',
@@ -1129,7 +1149,7 @@ class YM_API {
 		global $wpdb;
 		$user = YM_Security::get_current_user_row( $request );
 		if ( ! $user ) {
-			return new WP_Error( 'auth_required', '「助かった！」を押すにはログイン（無料・ニックネームのみ）が必要です。', array( 'status' => 401 ) );
+			return new WP_Error( 'auth_required', '「いいね」を押すにはログイン（無料・ニックネームのみ）が必要です。', array( 'status' => 401 ) );
 		}
 
 		$sid     = absint( $request['id'] );
@@ -1145,9 +1165,13 @@ class YM_API {
 			)
 		);
 
-		$already_liked = false;
+		$liked = false;
 		if ( $exists > 0 ) {
-			$already_liked = true;
+			$deleted = $wpdb->delete( $t_likes, array( 'id' => $exists ), array( '%d' ) );
+			if ( $deleted ) {
+				$wpdb->query( $wpdb->prepare( "UPDATE {$t_spots} SET likes_count = GREATEST(0, likes_count - 1) WHERE id = %d", $sid ) );
+			}
+			$liked = false;
 		} else {
 			$inserted = $wpdb->query(
 				$wpdb->prepare(
@@ -1159,20 +1183,72 @@ class YM_API {
 			);
 			if ( $inserted ) {
 				$wpdb->query( $wpdb->prepare( "UPDATE {$t_spots} SET likes_count = likes_count + 1 WHERE id = %d", $sid ) );
-				self::rebuild_snapshot_json();
-			} else {
-				$already_liked = true;
 			}
+			$liked = true;
 		}
 
-		$cnt = (int) $wpdb->get_var( $wpdb->prepare( "SELECT likes_count FROM {$t_spots} WHERE id = %d", $sid ) );
+		$payload = self::rebuild_snapshot_json();
+		$cnt     = (int) $wpdb->get_var( $wpdb->prepare( "SELECT likes_count FROM {$t_spots} WHERE id = %d", $sid ) );
 		return rest_ensure_response(
 			array(
-				'likes_count'   => $cnt,
-				'liked'         => true,
-				'already_liked' => $already_liked,
+				'likes_count' => $cnt,
+				'liked'       => $liked,
+				'payload'     => $payload,
 			)
 		);
+	}
+
+	private static function toggle_user_spot_mark( WP_REST_Request $request, string $target_type ) {
+		global $wpdb;
+		$user = YM_Security::get_current_user_row( $request );
+		if ( ! $user ) {
+			return new WP_Error( 'auth_required', 'ログインが必要です。', array( 'status' => 401 ) );
+		}
+		$sid     = absint( $request['id'] );
+		$uid     = (int) $user['id'];
+		$t_likes = $wpdb->prefix . 'ym_likes';
+
+		$exists = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT id FROM {$t_likes} WHERE user_id = %d AND target_type = %s AND target_id = %d",
+				$uid,
+				$target_type,
+				$sid
+			)
+		);
+
+		$active = false;
+		if ( $exists > 0 ) {
+			$wpdb->delete( $t_likes, array( 'id' => $exists ), array( '%d' ) );
+			$active = false;
+		} else {
+			$wpdb->query(
+				$wpdb->prepare(
+					"INSERT IGNORE INTO {$t_likes} (user_id, target_type, target_id, created_at) VALUES (%d, %s, %d, %s)",
+					$uid,
+					$target_type,
+					$sid,
+					current_time( 'mysql' )
+				)
+			);
+			$active = true;
+		}
+
+		return rest_ensure_response(
+			array(
+				'spot_id' => $sid,
+				'active'  => $active,
+				'type'    => $target_type,
+			)
+		);
+	}
+
+	public static function bookmark_spot( WP_REST_Request $request ) {
+		return self::toggle_user_spot_mark( $request, 'wishlist' );
+	}
+
+	public static function visit_spot( WP_REST_Request $request ) {
+		return self::toggle_user_spot_mark( $request, 'visited' );
 	}
 
 	public static function report_spot_crowd( WP_REST_Request $request ) {
@@ -1368,9 +1444,11 @@ class YM_API {
 					'spot_id'      => absint( $it['spot_id'] ?? 0 ),
 					'day_number'   => max( 1, min( $days_count, absint( $it['day_number'] ?? 1 ) ) ),
 					'target_date'  => sanitize_text_field( (string) ( $it['target_date'] ?? $start_date ) ),
-					'time_slot'    => sanitize_key( (string) ( $it['time_slot'] ?? 'anytime' ) ),
-					'custom_time'  => sanitize_text_field( (string) ( $it['custom_time'] ?? '' ) ),
-					'custom_title' => mb_substr( sanitize_text_field( (string) ( $it['custom_title'] ?? '' ) ), 0, 120 ),
+					'time_slot'        => sanitize_key( (string) ( $it['time_slot'] ?? 'anytime' ) ),
+					'custom_time'      => sanitize_text_field( (string) ( $it['custom_time'] ?? '' ) ),
+					'end_time'         => sanitize_text_field( (string) ( $it['end_time'] ?? '' ) ),
+					'duration_minutes' => max( 15, min( 720, absint( $it['duration_minutes'] ?? 60 ) ) ),
+					'custom_title'     => mb_substr( sanitize_text_field( (string) ( $it['custom_title'] ?? '' ) ), 0, 120 ),
 					'memo'         => mb_substr( sanitize_text_field( (string) ( $it['memo'] ?? '' ) ), 0, 200 ),
 					'sort_order'   => (int) $idx,
 				)
@@ -1451,9 +1529,11 @@ class YM_API {
 					'spot_id'      => absint( $it['spot_id'] ?? 0 ),
 					'day_number'   => max( 1, absint( $it['day_number'] ?? 1 ) ),
 					'target_date'  => sanitize_text_field( (string) ( $it['target_date'] ?? '' ) ),
-					'time_slot'    => sanitize_key( (string) ( $it['time_slot'] ?? 'anytime' ) ),
-					'custom_time'  => sanitize_text_field( (string) ( $it['custom_time'] ?? '' ) ),
-					'custom_title' => mb_substr( sanitize_text_field( (string) ( $it['custom_title'] ?? '' ) ), 0, 120 ),
+					'time_slot'        => sanitize_key( (string) ( $it['time_slot'] ?? 'anytime' ) ),
+					'custom_time'      => sanitize_text_field( (string) ( $it['custom_time'] ?? '' ) ),
+					'end_time'         => sanitize_text_field( (string) ( $it['end_time'] ?? '' ) ),
+					'duration_minutes' => max( 15, min( 720, absint( $it['duration_minutes'] ?? 60 ) ) ),
+					'custom_title'     => mb_substr( sanitize_text_field( (string) ( $it['custom_title'] ?? '' ) ), 0, 120 ),
 					'memo'         => mb_substr( sanitize_text_field( (string) ( $it['memo'] ?? '' ) ), 0, 200 ),
 					'sort_order'   => (int) $idx,
 				)
@@ -1522,6 +1602,11 @@ class YM_API {
 
 	public static function like_shiori( WP_REST_Request $request ) {
 		global $wpdb;
+		$user = YM_Security::get_current_user_row( $request );
+		if ( ! $user ) {
+			return new WP_Error( 'auth_required', '「いいね」を押すにはログイン（無料・ニックネームのみ）が必要です。', array( 'status' => 401 ) );
+		}
+
 		$code    = sanitize_text_field( (string) $request['code'] );
 		$t_plans = $wpdb->prefix . 'ym_plans';
 		$plan    = $wpdb->get_row( $wpdb->prepare( "SELECT id, likes_count FROM {$t_plans} WHERE share_code = %s AND is_hidden = 0", $code ), ARRAY_A );
@@ -1529,55 +1614,47 @@ class YM_API {
 			return new WP_Error( 'not_found', '指定されたしおりが見つかりませんでした。', array( 'status' => 404 ) );
 		}
 
-		$pid           = (int) $plan['id'];
-		$user          = YM_Security::get_current_user_row( $request );
-		$already_liked = false;
+		$pid     = (int) $plan['id'];
+		$uid     = (int) $user['id'];
+		$t_likes = $wpdb->prefix . 'ym_likes';
+		$exists  = (int) $wpdb->get_var(
+			$wpdb->prepare( "SELECT id FROM {$t_likes} WHERE user_id = %d AND target_type = 'plan' AND target_id = %d", $uid, $pid )
+		);
 
-		if ( $user ) {
-			$t_likes = $wpdb->prefix . 'ym_likes';
-			$exists  = (int) $wpdb->get_var(
-				$wpdb->prepare( "SELECT id FROM {$t_likes} WHERE user_id = %d AND target_type = 'plan' AND target_id = %d", (int) $user['id'], $pid )
-			);
-			if ( $exists > 0 ) {
-				$already_liked = true;
-			} else {
-				$inserted = $wpdb->query(
-					$wpdb->prepare(
-						"INSERT IGNORE INTO {$t_likes} (user_id, target_type, target_id, created_at) VALUES (%d, 'plan', %d, %s)",
-						(int) $user['id'],
-						$pid,
-						current_time( 'mysql' )
-					)
-				);
-				if ( $inserted ) {
-					$wpdb->query( $wpdb->prepare( "UPDATE {$t_plans} SET likes_count = likes_count + 1 WHERE id = %d", $pid ) );
-				} else {
-					$already_liked = true;
-				}
+		$liked = false;
+		if ( $exists > 0 ) {
+			$deleted = $wpdb->delete( $t_likes, array( 'id' => $exists ), array( '%d' ) );
+			if ( $deleted ) {
+				$wpdb->query( $wpdb->prepare( "UPDATE {$t_plans} SET likes_count = GREATEST(0, likes_count - 1) WHERE id = %d", $pid ) );
 			}
+			$liked = false;
 		} else {
-			$rl_key = 'like_plan_' . $pid;
-			if ( ! YM_Security::is_rate_limit_ok( $rl_key, 1, DAY_IN_SECONDS ) ) {
-				$already_liked = true;
-			} else {
-				YM_Security::consume_rate_limit( $rl_key, DAY_IN_SECONDS );
+			$inserted = $wpdb->query(
+				$wpdb->prepare(
+					"INSERT IGNORE INTO {$t_likes} (user_id, target_type, target_id, created_at) VALUES (%d, 'plan', %d, %s)",
+					$uid,
+					$pid,
+					current_time( 'mysql' )
+				)
+			);
+			if ( $inserted ) {
 				$wpdb->query( $wpdb->prepare( "UPDATE {$t_plans} SET likes_count = likes_count + 1 WHERE id = %d", $pid ) );
 			}
+			$liked = true;
 		}
 
-		$cnt = (int) $wpdb->get_var( $wpdb->prepare( "SELECT likes_count FROM {$t_plans} WHERE id = %d", $pid ) );
-		if ( ! $already_liked ) {
-			$updated_plan = self::fetch_plan_with_items( $code );
-			if ( $updated_plan ) {
-				YM_Snapshot_Cache::write_shiori_json( $updated_plan );
-			}
-			self::rebuild_snapshot_json();
+		$cnt          = (int) $wpdb->get_var( $wpdb->prepare( "SELECT likes_count FROM {$t_plans} WHERE id = %d", $pid ) );
+		$updated_plan = self::fetch_plan_with_items( $code );
+		if ( $updated_plan && ! empty( $updated_plan['is_public'] ) ) {
+			YM_Snapshot_Cache::write_shiori_json( $updated_plan );
 		}
+		$payload = self::rebuild_snapshot_json();
 
 		return rest_ensure_response(
 			array(
-				'likes_count'   => $cnt,
-				'already_liked' => $already_liked,
+				'likes_count' => $cnt,
+				'liked'       => $liked,
+				'payload'     => $payload,
 			)
 		);
 	}
@@ -1652,12 +1729,52 @@ class YM_API {
 			ARRAY_A
 		);
 
+		$wishlist_spots = (array) $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT s.id, s.venue_id, s.place_name, s.category
+				 FROM {$p}ym_likes l
+				 INNER JOIN {$p}ym_spots s ON s.id = l.target_id
+				 WHERE l.user_id = %d AND l.target_type = 'wishlist' AND s.is_hidden = 0
+				 ORDER BY l.id DESC LIMIT 200",
+				$uid
+			),
+			ARRAY_A
+		);
+
+		$visited_spots = (array) $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT s.id, s.venue_id, s.place_name, s.category
+				 FROM {$p}ym_likes l
+				 INNER JOIN {$p}ym_spots s ON s.id = l.target_id
+				 WHERE l.user_id = %d AND l.target_type = 'visited' AND s.is_hidden = 0
+				 ORDER BY l.id DESC LIMIT 200",
+				$uid
+			),
+			ARRAY_A
+		);
+
+		$liked_plan_ids = array_map(
+			'intval',
+			(array) $wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT target_id FROM {$p}ym_likes WHERE user_id = %d AND target_type = 'plan'",
+					$uid
+				)
+			)
+		);
+
 		return array(
-			'user'        => self::format_user_public( $user ),
-			'plans'       => $plans,
-			'spots'       => $spots,
-			'questions'   => $questions,
-			'liked_spots' => $liked_spots,
+			'user'              => self::format_user_public( $user ),
+			'plans'             => $plans,
+			'spots'             => $spots,
+			'questions'         => $questions,
+			'liked_spots'       => $liked_spots,
+			'wishlist_spots'    => $wishlist_spots,
+			'visited_spots'     => $visited_spots,
+			'liked_spot_ids'    => array_map( static fn( array $r ): int => (int) $r['id'], $liked_spots ),
+			'wishlist_spot_ids' => array_map( static fn( array $r ): int => (int) $r['id'], $wishlist_spots ),
+			'visited_spot_ids'  => array_map( static fn( array $r ): int => (int) $r['id'], $visited_spots ),
+			'liked_plan_ids'    => $liked_plan_ids,
 		);
 	}
 
