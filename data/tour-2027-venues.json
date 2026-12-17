@@ -1,8 +1,10 @@
 {
   "tour": "アピクラ電機 2027",
+  "tour_id": "2027-apikura",
   "venues": [
     {
       "key": "2027-hiroshima-hbg",
+      "hall_key": "hiroshima-hbg",
       "title": "広島文化学園HBGホール",
       "prefecture": "広島県",
       "dates": "2027/01/15",
@@ -20,6 +22,7 @@
     },
     {
       "key": "2027-ichikawa",
+      "hall_key": "ichikawa",
       "title": "市川市文化会館 大ホール",
       "prefecture": "千葉県",
       "dates": "2027/01/18-19",
@@ -36,6 +39,7 @@
     },
     {
       "key": "2027-hachioji",
+      "hall_key": "hachioji",
       "title": "J:COMホール八王子",
       "prefecture": "東京都",
       "dates": "2027/01/21",
@@ -52,6 +56,7 @@
     },
     {
       "key": "2027-ariake-sgc",
+      "hall_key": "ariake-sgc",
       "title": "SGCホール有明",
       "prefecture": "東京都",
       "dates": "2027/01/26-27",
@@ -70,6 +75,7 @@
     },
     {
       "key": "2027-fuji-rose",
+      "hall_key": "fuji-rose",
       "title": "富士市文化会館ロゼシアター",
       "prefecture": "静岡県",
       "dates": "2027/02/06",
@@ -86,6 +92,7 @@
     },
     {
       "key": "2027-kobe",
+      "hall_key": "kobe",
       "title": "神戸国際会館こくさいホール",
       "prefecture": "兵庫県",
       "dates": "2027/02/15-16",
@@ -103,6 +110,7 @@
     },
     {
       "key": "2027-oita",
+      "hall_key": "oita",
       "title": "iichikoグランシアタ",
       "prefecture": "大分県",
       "dates": "2027/02/21",
@@ -119,6 +127,7 @@
     },
     {
       "key": "2027-kumamoto",
+      "hall_key": "kumamoto",
       "title": "熊本城ホール メインホール",
       "prefecture": "熊本県",
       "dates": "2027/02/23",
@@ -136,6 +145,7 @@
     },
     {
       "key": "2027-iwaki-alios",
+      "hall_key": "iwaki-alios",
       "title": "いわき芸術文化交流館アリオス アルパイン大ホール",
       "prefecture": "福島県",
       "dates": "2027/02/27",
@@ -151,6 +161,7 @@
     },
     {
       "key": "2027-tokyo-garden",
+      "hall_key": "tokyo-garden",
       "title": "東京ガーデンシアター",
       "prefecture": "東京都",
       "dates": "2027/03/04-05",
@@ -169,6 +180,7 @@
     },
     {
       "key": "2027-matsuyama",
+      "hall_key": "matsuyama",
       "title": "松山市民会館 大ホール",
       "prefecture": "愛媛県",
       "dates": "2027/03/13",
@@ -186,6 +198,7 @@
     },
     {
       "key": "2027-fukuoka",
+      "hall_key": "fukuoka",
       "title": "福岡サンパレス",
       "prefecture": "福岡県",
       "dates": "2027/03/15",
@@ -203,6 +216,7 @@
     },
     {
       "key": "2027-yamaguchi",
+      "hall_key": "yamaguchi",
       "title": "KDDI維新ホール",
       "prefecture": "山口県",
       "dates": "2027/03/16",
@@ -218,6 +232,7 @@
     },
     {
       "key": "2027-aichi",
+      "hall_key": "aichi",
       "title": "愛知県芸術劇場 大ホール",
       "prefecture": "愛知県",
       "dates": "2027/03/24-25",
@@ -234,6 +249,7 @@
     },
     {
       "key": "2027-kanazawa",
+      "hall_key": "kanazawa",
       "title": "金沢歌劇座",
       "prefecture": "石川県",
       "dates": "2027/03/30-31",
@@ -250,6 +266,7 @@
     },
     {
       "key": "2027-nara",
+      "hall_key": "nara",
       "title": "なら100年会館 大ホール",
       "prefecture": "奈良県",
       "dates": "2027/04/08",
@@ -266,6 +283,7 @@
     },
     {
       "key": "2027-okayama",
+      "hall_key": "okayama",
       "title": "岡山芸術創造劇場ハレノワ 大劇場",
       "prefecture": "岡山県",
       "dates": "2027/04/10-11",
@@ -281,6 +299,7 @@
     },
     {
       "key": "2027-sapporo",
+      "hall_key": "sapporo",
       "title": "札幌文化芸術劇場 hitaru",
       "prefecture": "北海道",
       "dates": "2027/04/20-21",
@@ -298,6 +317,7 @@
     },
     {
       "key": "2027-osaka",
+      "hall_key": "osaka",
       "title": "フェスティバルホール",
       "prefecture": "大阪府",
       "dates": "2027/04/27-28",
@@ -315,6 +335,7 @@
     },
     {
       "key": "2027-tachikawa",
+      "hall_key": "tachikawa",
       "title": "立川ステージガーデン",
       "prefecture": "東京都",
       "dates": "2027/05/01-02",
@@ -331,6 +352,7 @@
     },
     {
       "key": "2027-sendai",
+      "hall_key": "sendai",
       "title": "仙台サンプラザホール",
       "prefecture": "宮城県",
       "dates": "2027/05/11-12",
@@ -348,6 +370,7 @@
     },
     {
       "key": "2027-kawasaki",
+      "hall_key": "kawasaki",
       "title": "カルッツかわさき ホール",
       "prefecture": "神奈川県",
       "dates": "2027/05/17-18",
@@ -365,6 +388,7 @@
     },
     {
       "key": "2027-wakayama",
+      "hall_key": "wakayama",
       "title": "和歌山県民文化会館 大ホール",
       "prefecture": "和歌山県",
       "dates": "2027/05/22-23",

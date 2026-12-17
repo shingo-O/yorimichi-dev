@@ -26,6 +26,7 @@ $ym_optional_modules = array(
 	'includes/class-snapshot-cache.php',
 	'includes/class-places-client.php',
 	'includes/class-image-storage.php',
+	'includes/class-hof-prep.php',
 );
 foreach ( $ym_optional_modules as $ym_rel_path ) {
 	$ym_full_path = YM_PATH . $ym_rel_path;

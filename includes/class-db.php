@@ -296,6 +296,7 @@ class YM_DB {
 		}
 
 		$tour_name      = sanitize_text_field( (string) ( $data['tour'] ?? '' ) );
+		$tour_id        = sanitize_key( (string) ( $data['tour_id'] ?? '' ) );
 		$existing_posts = get_posts(
 			array(
 				'post_type'   => 'ym_venue',
@@ -311,8 +312,12 @@ class YM_DB {
 		$updated  = 0;
 
 		foreach ( $data['venues'] as $idx => $v ) {
-			$title = sanitize_text_field( (string) ( $v['title'] ?? '' ) );
-			$key   = sanitize_key( (string) ( $v['key'] ?? '' ) );
+			$title    = sanitize_text_field( (string) ( $v['title'] ?? '' ) );
+			$key      = sanitize_key( (string) ( $v['key'] ?? '' ) );
+			$hall_key = sanitize_key( (string) ( $v['hall_key'] ?? '' ) );
+			if ( '' === $hall_key && '' !== $key ) {
+				$hall_key = sanitize_key( (string) preg_replace( '/^\d{4}-/', '', $key ) );
+			}
 			if ( '' === $title ) {
 				continue;
 			}
@@ -368,6 +373,12 @@ class YM_DB {
 				$used_ids[] = $post_id;
 				if ( '' !== $key ) {
 					update_post_meta( $post_id, '_ym_venue_key', $key );
+				}
+				if ( '' !== $hall_key ) {
+					update_post_meta( $post_id, '_ym_hall_key', $hall_key );
+				}
+				if ( '' !== $tour_id ) {
+					update_post_meta( $post_id, '_ym_tour_id', $tour_id );
 				}
 				update_post_meta( $post_id, '_ym_tour', $tour_name );
 				update_post_meta( $post_id, '_ym_prefecture', sanitize_text_field( (string) ( $v['prefecture'] ?? '' ) ) );
