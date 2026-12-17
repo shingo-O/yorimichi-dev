@@ -2552,7 +2552,6 @@
 			? list.map(s => {
 				const cat = getCategoryObj(s.category);
 				const v = getVenueById(s.venue_id);
-				const groups = (s.crowd_stats && s.crowd_stats.total_groups) || 0;
 				const photoUrl = getSpotPhotoUrl(s);
 				const mapUrl = buildGoogleMapsPlaceUrl(s.place_name, s.google_place_id);
 				const staticTags = (s.tags || []).map(t => TAG_LABELS[t] || t).filter(Boolean);
@@ -2589,11 +2588,6 @@
 									<div class="ym-badge-row">
 										<span class="ym-venue-badge">${cat.shortLabel}</span>
 										${(v && Number(state.selectedVenueId) === 0) ? `<span class="ym-venue-badge">${escapeHtml(getVenueTitle(v))}</span>` : ''}
-									</div>
-									<div class="ym-card-meta-icons">
-										<span class="ym-card-meta-badge" data-spot-like-badge="${s.id}">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} ${s.likes_count || 0}</span>
-										<span class="ym-card-meta-badge" data-spot-bm-badge="${s.id}">${isBookmarked ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG}</span>
-										<span>予定 ${groups}組 ${isExpanded ? '▲' : '▼'}</span>
 									</div>
 								</div>
 								<div class="ym-title-rating-row">
@@ -5709,14 +5703,6 @@
 		document.querySelectorAll(`[data-toggle-bookmark-spot="${sid}"]`).forEach(btn => {
 			btn.classList.toggle('is-active', isBookmarked);
 			btn.innerHTML = isBookmarked ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG;
-		});
-
-		document.querySelectorAll(`[data-spot-like-badge="${sid}"]`).forEach(badge => {
-			badge.innerHTML = `${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} ${likesCount}`;
-		});
-
-		document.querySelectorAll(`[data-spot-bm-badge="${sid}"]`).forEach(badge => {
-			badge.innerHTML = isBookmarked ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG;
 		});
 	}
 
