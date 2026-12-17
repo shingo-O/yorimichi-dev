@@ -1,0 +1,159 @@
+.ym-admin-card {
+	background: #fff;
+	border: 1px solid #ccd0d4;
+	padding: 16px;
+	border-radius: 6px;
+	margin-bottom: 20px;
+}
+
+.ym-admin-card h3 {
+	margin-top: 0;
+}
+
+.ym-admin-sep {
+	margin: 18px 0;
+}
+
+.ym-admin-tabs {
+	margin-bottom: 14px;
+}
+
+.ym-admin-subfilter {
+	display: flex;
+	gap: 6px;
+	margin-bottom: 10px;
+	flex-wrap: wrap;
+}
+
+.ym-admin-action-row {
+	display: flex;
+	gap: 10px;
+	align-items: center;
+	margin-top: 10px;
+	flex-wrap: wrap;
+}
+
+.ym-admin-inline-form {
+	display: inline-block;
+	margin: 0 4px 4px 0;
+}
+
+.ym-admin-table .ym-col-id {
+	width: 58px;
+}
+
+.ym-admin-table .ym-col-meta {
+	width: 210px;
+}
+
+.ym-admin-table .ym-col-place {
+	width: 240px;
+}
+
+.ym-admin-table .ym-col-link {
+	width: 150px;
+}
+
+.ym-admin-table .ym-col-author {
+	width: 120px;
+}
+
+.ym-admin-table .ym-col-date {
+	width: 150px;
+}
+
+.ym-admin-table .ym-col-status {
+	width: 100px;
+}
+
+.ym-admin-table .ym-col-actions {
+	width: 120px;
+}
+
+.ym-admin-table .ym-col-mod {
+	width: 210px;
+}
+
+.ym-full {
+	width: 100%;
+	margin-bottom: 4px;
+}
+
+.ym-bold {
+	font-weight: 700;
+}
+
+.ym-half {
+	width: 49%;
+}
+
+.ym-w-65 {
+	width: 65%;
+}
+
+.ym-w-35 {
+	width: 35%;
+}
+
+.ym-w-140 {
+	width: 140px;
+}
+
+.ym-mb-4 {
+	margin-bottom: 4px;
+}
+
+.ym-mb-6 {
+	margin-bottom: 6px;
+}
+
+.ym-flex-row {
+	display: flex;
+	gap: 4px;
+	margin-bottom: 4px;
+}
+
+.ym-flex-wrap {
+	display: flex;
+	gap: 10px;
+	align-items: center;
+	flex-wrap: wrap;
+	margin-top: 4px;
+}
+
+.ym-muted {
+	color: #666;
+}
+
+.ym-admin-btn-danger {
+	color: #b91c1c;
+	border-color: #b91c1c;
+}
+
+.ym-admin-btn-danger:hover {
+	color: #991b1b;
+	border-color: #991b1b;
+}
+
+.ym-pill {
+	display: inline-block;
+	padding: 2px 6px;
+	border-radius: 4px;
+	font-size: 12px;
+	font-weight: 700;
+}
+
+.ym-pill-ok {
+	background: #e6f4ea;
+	color: #137333;
+}
+
+.ym-pill-err {
+	background: #fce8e6;
+	color: #c5221f;
+}
+
+.ym-pill-warn {
+	background: #fef7e0;
+	color: #b06000;
+}

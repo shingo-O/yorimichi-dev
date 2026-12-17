@@ -5,15 +5,16 @@
 		restUrl: '/wp-json/yorimichi/v1/',
 		nonce: '',
 		siteTitle: 'アピクラ 寄り道お助け隊',
-		hashtag: '#アピクラ寄り道お助け隊',
+		hashtag: '#ずとまよ #寄り道お助け隊',
 		mainBlogUrl: '/',
 		snapshotUrl: '',
 		cacheDirUrl: '',
 		isAdmin: false,
-		isDebug: false
+		isDebug: false,
+		constants: {}
 	};
 
-	const CATEGORIES = {
+	const DEFAULT_CATEGORIES = {
 		ramen: { label: 'ラーメン・麺類', shortLabel: 'ラーメン' },
 		local_food: { label: '名物・ご当地', shortLabel: 'ご当地' },
 		cafe: { label: '喫茶・カフェ', shortLabel: 'カフェ' },
@@ -22,11 +23,35 @@
 		other: { label: 'その他', shortLabel: 'その他' }
 	};
 
+	const CATEGORY_ALIASES = {
+		meibutsu: 'local_food',
+		meal: 'dining',
+		food: 'dining',
+		sight: 'sightseeing'
+	};
+
+	const CATEGORIES = (() => {
+		const out = Object.assign({}, DEFAULT_CATEGORIES);
+		const srv = ymConfig.constants && ymConfig.constants.categories;
+		if (srv && typeof srv === 'object') {
+			Object.keys(out).forEach(k => {
+				if (srv[k]) out[k].label = String(srv[k]);
+			});
+		}
+		return out;
+	})();
+
 	const TIME_SLOTS = {
 		before_live: { label: '開演前（昼〜夕方）', shortLabel: '開演前' },
 		just_before: { label: '開場直前・サクッと', shortLabel: '開場直前' },
 		after_live: { label: '終演後・打ち上げ', shortLabel: '終演後' },
 		anytime: { label: 'いつでもOK', shortLabel: 'いつでも' }
+	};
+
+	const EXTRA_TIME_LABELS = {
+		morning: '朝',
+		lunch: '昼',
+		night: '夜・宿泊'
 	};
 
 	const PARTY_LABELS = {
@@ -48,15 +73,28 @@
 		near_venue: '徒歩圏'
 	};
 
+	const PRIVATE_TYPE_LABELS = {
+		spot: '登録スポット / お店',
+		hotel: '宿泊先（ホテル等・自動ぼかし）',
+		station: '駅・空港・バスターミナル',
+		locker: 'コインロッカー・クローク',
+		other: 'その他メモ・予定'
+	};
+
 	const HOURS_LIST = [
 		'08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00',
 		'16:00', '17:00', '18:00', '19:00', '20:00', '21:00', '22:00', '23:00'
 	];
 
 	const STORAGE_KEYS = {
-		auth: 'ym_auth_v1',
+		auth: 'ym_auth_v2',
+		guestToken: 'ym_guest_token_v1',
+		guestQuestionIds: 'ym_guest_qids_v1',
+		guestShioriCodes: 'ym_guest_shiori_v1',
+		guestSignupPrompted: 'ym_guest_signup_prompted_v1',
 		activeShioriCode: 'ym_active_shiori_code_v1',
-		fabPos: 'ym_fab_pos_v1'
+		fabPos: 'ym_fab_pos_v1',
+		poiCache: 'ym_poi_cache_v1'
 	};
 
 	const MY_LOCATION_SVG = `
@@ -64,6 +102,8 @@
 			<path d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8.94 3A8.994 8.994 0 0 0 13 3.06V1h-2v2.06A8.994 8.994 0 0 0 3.06 11H1v2h2.06A8.994 8.994 0 0 0 11 20.94V23h2v-2.06A8.994 8.994 0 0 0 20.94 13H23v-2h-2.06zM12 19c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/>
 		</svg>
 	`;
+
+	const poiMemoryCache = new Map();
 
 	const state = {
 		venues: [],
@@ -75,18 +115,25 @@
 		selectedCategory: 'all',
 		selectedTimeSlot: 'all',
 		activeTab: 'questions',
+		questionSearchQuery: '',
 		expandedQuestionId: 0,
+		expandedSpotId: 0,
 		onlyOpenNow: false,
 		userCoords: null,
+		picksSpotIds: [],
 		sortBy: {
 			questions: 'recommended',
 			spots: 'newest',
 			plans: 'newest'
 		},
 		auth: loadSavedJson(STORAGE_KEYS.auth, null),
+		likedSpotIds: new Set(),
+		mypageData: null,
+		authModalTab: 'signup',
+		pendingCredentials: null,
 		activeShiori: null,
 		activeShioriDay: 1,
-		shioriViewMode: 'day',
+		shioriViewMode: 'matrix',
 		pendingCandidateSpotId: 0,
 		selectedCandidateIndex: null,
 		dragPayload: null,
@@ -101,7 +148,12 @@
 		helperQuestionId: 0,
 		helperLockedCategory: '',
 		helperLocalFoodSelected: false,
-		spotSelectedPlace: null
+		spotMap: null,
+		spotMarkers: [],
+		spotSelectionMarker: null,
+		spotSelectedPlace: null,
+		spotPrivateType: 'spot',
+		lastReportShareData: null
 	};
 
 	function loadSavedJson(key, fallback) {
@@ -113,15 +165,73 @@
 		}
 	}
 
-	function saveAuth(authObj) {
-		state.auth = authObj;
+	function saveJson(key, val) {
 		try {
-			if (authObj) {
-				localStorage.setItem(STORAGE_KEYS.auth, JSON.stringify(authObj));
+			if (val === null || val === undefined) {
+				localStorage.removeItem(key);
 			} else {
-				localStorage.removeItem(STORAGE_KEYS.auth);
+				localStorage.setItem(key, JSON.stringify(val));
 			}
 		} catch (e) {}
+	}
+
+	function getGuestToken() {
+		let tok = '';
+		try {
+			tok = localStorage.getItem(STORAGE_KEYS.guestToken) || '';
+			if (!tok || tok.length < 16) {
+				const bytes = new Uint8Array(16);
+				if (window.crypto && window.crypto.getRandomValues) {
+					window.crypto.getRandomValues(bytes);
+					tok = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+				} else {
+					tok = 'ymg_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+				}
+				localStorage.setItem(STORAGE_KEYS.guestToken, tok);
+			}
+		} catch (e) {
+			tok = 'ymg_' + Date.now().toString(36);
+		}
+		return tok;
+	}
+
+	function recordGuestQuestionId(qid) {
+		const ids = loadSavedJson(STORAGE_KEYS.guestQuestionIds, []);
+		if (!ids.includes(Number(qid))) {
+			ids.push(Number(qid));
+			saveJson(STORAGE_KEYS.guestQuestionIds, ids.slice(-50));
+		}
+	}
+
+	function recordGuestShioriCode(code) {
+		const codes = loadSavedJson(STORAGE_KEYS.guestShioriCodes, []);
+		if (!codes.includes(String(code))) {
+			codes.push(String(code));
+			saveJson(STORAGE_KEYS.guestShioriCodes, codes.slice(-30));
+		}
+	}
+
+	function saveAuth(authObj) {
+		state.auth = authObj;
+		saveJson(STORAGE_KEYS.auth, authObj);
+		if (!authObj) {
+			state.mypageData = null;
+			state.likedSpotIds = new Set();
+		}
+		updateHeaderAuthButton();
+	}
+
+	function updateHeaderAuthButton() {
+		const btn = document.getElementById('ym-open-auth-btn');
+		if (!btn) return;
+		if (state.auth && state.auth.user) {
+			const label = state.auth.user.display_name || state.auth.user.username || 'マイページ';
+			btn.textContent = label;
+			btn.classList.add('logged-in');
+		} else {
+			btn.textContent = 'ログイン / 登録';
+			btn.classList.remove('logged-in');
+		}
 	}
 
 	function escapeHtml(str) {
@@ -133,12 +243,35 @@
 			.replace(/'/g, '&#39;');
 	}
 
+	function normalizeCatKey(raw) {
+		const k = String(raw || 'other');
+		return CATEGORY_ALIASES[k] || (CATEGORIES[k] ? k : 'other');
+	}
+
+	function getCategoryObj(raw) {
+		return CATEGORIES[normalizeCatKey(raw)] || CATEGORIES.other;
+	}
+
+	function getTimeSlotLabel(raw) {
+		if (TIME_SLOTS[raw]) return TIME_SLOTS[raw];
+		if (EXTRA_TIME_LABELS[raw]) return { label: EXTRA_TIME_LABELS[raw], shortLabel: EXTRA_TIME_LABELS[raw] };
+		return TIME_SLOTS.anytime;
+	}
+
 	function formatDatesDots(dateStr) {
 		return String(dateStr || '').replace(/-/g, '・');
 	}
 
+	function containsUrlText(text) {
+		return /(https?:\/\/|www\.|[a-z0-9\-]+\.(com|jp|net|org|info|biz|co\.jp|ne\.jp|xyz|tk|me|io)(?:\/|\b))/i.test(String(text || ''));
+	}
+
 	function getVenueById(id) {
 		return state.venues.find(v => Number(v.id) === Number(id)) || null;
+	}
+
+	function getVenueTitle(v) {
+		return v ? (v.name || v.title || '') : '';
 	}
 
 	function getSpotById(id) {
@@ -152,21 +285,35 @@
 	function canManageQuestion(q) {
 		if (!q) return false;
 		if (Boolean(ymConfig.isAdmin)) return true;
-		if (state.auth && state.auth.username) {
-			if (state.auth.is_official) return true;
-			if (q.nickname && q.nickname !== '名無しの遠征民' && state.auth.username === q.nickname) {
+		if (state.auth && state.auth.user) {
+			if (state.auth.user.is_official) return true;
+			if (state.mypageData && Array.isArray(state.mypageData.questions)) {
+				if (state.mypageData.questions.some(mq => Number(mq.id) === Number(q.id))) return true;
+			}
+			if (q.nickname && q.nickname !== '名無しの遠征民' && (state.auth.user.username === q.nickname || state.auth.user.display_name === q.nickname)) {
 				return true;
 			}
 		}
-		return false;
+		const guestQids = loadSavedJson(STORAGE_KEYS.guestQuestionIds, []);
+		return guestQids.includes(Number(q.id));
 	}
 
 	function isShioriOwner(plan) {
 		if (!plan) return false;
 		if (Boolean(ymConfig.isAdmin)) return true;
-		if (plan.is_guest) return true;
-		if (state.auth && state.auth.username && state.auth.username === plan.owner_username) {
-			return true;
+		if (state.auth && state.auth.user) {
+			if (state.auth.user.is_official) return true;
+			const myName = state.auth.user.display_name || state.auth.user.username;
+			if (plan.owner_username && (plan.owner_username === state.auth.user.username || plan.owner_username === myName)) {
+				return true;
+			}
+			if (state.mypageData && Array.isArray(state.mypageData.plans)) {
+				if (state.mypageData.plans.some(mp => mp.share_code === plan.share_code)) return true;
+			}
+		}
+		if (plan.is_guest) {
+			const guestCodes = loadSavedJson(STORAGE_KEYS.guestShioriCodes, []);
+			return guestCodes.length === 0 || guestCodes.includes(String(plan.share_code));
 		}
 		return false;
 	}
@@ -295,6 +442,23 @@
 		return spot.photo_url || spot.image_url || (spot.extra && spot.extra.photo_url) || '';
 	}
 
+	function buildGoogleMapsPlaceUrl(placeName, placeId) {
+		let url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(placeName || '')}`;
+		if (placeId) {
+			url += `&query_place_id=${encodeURIComponent(placeId)}`;
+		}
+		return url;
+	}
+
+	function buildGoogleMapsDirUrl(name, placeId = '', lat = 0, lng = 0, mode = 'walking') {
+		const dest = (lat && lng) ? `${lat},${lng}` : encodeURIComponent(name || '');
+		let url = `https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=${mode}`;
+		if (placeId && !(lat && lng)) {
+			url += `&destination_place_id=${encodeURIComponent(placeId)}`;
+		}
+		return url;
+	}
+
 	function updateUrlParam(key, val, push = false) {
 		const url = new URL(window.location.href);
 		if (val === null || val === undefined || val === '') {
@@ -310,16 +474,72 @@
 	}
 
 	async function apiFetch(endpoint, options = {}) {
-		const headers = Object.assign({ 'Content-Type': 'application/json' }, options.headers || {});
+		const headers = Object.assign({}, options.headers || {});
+		const isFormData = (typeof FormData !== 'undefined' && options.body instanceof FormData);
+		if (!isFormData && !headers['Content-Type']) {
+			headers['Content-Type'] = 'application/json';
+		}
 		if (ymConfig.nonce) {
 			headers['X-WP-Nonce'] = ymConfig.nonce;
 		}
+		if (state.auth && state.auth.token) {
+			headers['Authorization'] = `Bearer ${state.auth.token}`;
+			headers['X-YM-Auth-Token'] = state.auth.token;
+		}
+		headers['X-YM-Guest-Token'] = getGuestToken();
+
 		const res = await fetch(ymConfig.restUrl.replace(/\/$/, '') + endpoint, Object.assign({}, options, { headers }));
-		const data = await res.json();
+		const data = await res.json().catch(() => ({}));
 		if (!res.ok) {
-			throw new Error(data.message || '通信エラーが発生しました');
+			const err = new Error(data.message || '通信エラーが発生しました');
+			err.status = res.status;
+			err.code = data.code || '';
+			throw err;
 		}
 		return data;
+	}
+
+	async function fetchPlaceDetailsCached(placeId) {
+		const cleanId = String(placeId || '').replace(/^places\//, '');
+		if (!cleanId) return null;
+		if (poiMemoryCache.has(cleanId)) {
+			return poiMemoryCache.get(cleanId);
+		}
+		try {
+			const rawStore = sessionStorage.getItem(STORAGE_KEYS.poiCache);
+			const parsed = rawStore ? JSON.parse(rawStore) : {};
+			if (parsed[cleanId]) {
+				poiMemoryCache.set(cleanId, parsed[cleanId]);
+				return parsed[cleanId];
+			}
+		} catch (e) {}
+
+		const detail = await apiFetch(`/places/details?place_id=${encodeURIComponent(cleanId)}`, { method: 'GET' });
+		if (detail && detail.place_name) {
+			poiMemoryCache.set(cleanId, detail);
+			try {
+				const rawStore = sessionStorage.getItem(STORAGE_KEYS.poiCache);
+				const parsed = rawStore ? JSON.parse(rawStore) : {};
+				parsed[cleanId] = detail;
+				const keys = Object.keys(parsed);
+				if (keys.length > 40) {
+					delete parsed[keys[0]];
+				}
+				sessionStorage.setItem(STORAGE_KEYS.poiCache, JSON.stringify(parsed));
+			} catch (e) {}
+		}
+		return detail;
+	}
+
+	async function uploadImageFile(file) {
+		if (!file) return '';
+		const formData = new FormData();
+		formData.append('image', file);
+		const res = await apiFetch('/upload', {
+			method: 'POST',
+			body: formData
+		});
+		return res && res.image_url ? res.image_url : '';
 	}
 
 	function applyPayload(payload) {
@@ -337,9 +557,8 @@
 		if (qVenue && getVenueById(qVenue)) return qVenue;
 
 		if (!state.venues.length) return 0;
-		const today = new Date();
-		const todayStr = today.toISOString().slice(0, 10);
-		const yesterday = new Date(today.getTime() - 86400000).toISOString().slice(0, 10);
+		const todayStr = ymConfig.serverToday || new Date().toISOString().slice(0, 10);
+		const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
 
 		for (const v of state.venues) {
 			if ((v.event_dates || []).includes(todayStr)) return v.id;
@@ -381,7 +600,7 @@
 
 	/**
 	 * Googleマップ標準風の立体ティアドロップ（雫型）マップピン生成
-	 * （会場＝黒系 / スポット＝赤系 / 一時選択＝青系）
+	 * （会場＝アピクラパステルミント #5CC8B2 / スポット＝赤系 #dc2626 / 未登録POI仮ピン＝青系 #2563eb）
 	 */
 	function createAdvMarkerPin(variant = '', tooltipTitle = '', onClickFn = null) {
 		const wrap = document.createElement('div');
@@ -390,18 +609,18 @@
 			wrap.title = tooltipTitle;
 		}
 
-		let fillColor = '#dc2626'; // 登録済スポット（赤）
+		let fillColor = '#dc2626';
 		if (variant === 'is-venue') {
-			fillColor = '#222222'; // ライブ会場（黒）
+			fillColor = '#5CC8B2';
 		} else if (variant === 'is-poi-temp') {
-			fillColor = '#2563eb'; // 一時選択ピン（青）
+			fillColor = '#2563eb';
 		}
 
 		wrap.innerHTML = `
 			<svg class="ym-map-pin-svg" viewBox="0 0 28 36" aria-hidden="true">
 				<path d="M14 1C7.373 1 2 6.373 2 13c0 8.5 12 21.5 12 21.5S26 21.5 26 13c0-6.627-5.373-12-12-12z"
-					  fill="${fillColor}" stroke="#ffffff" stroke-width="2"/>
-				<circle cx="14" cy="13" r="4.5" fill="#ffffff"/>
+					  fill="${fillColor}" stroke="#f7f7f7" stroke-width="2"/>
+				<circle cx="14" cy="13" r="4.5" fill="#f7f7f7"/>
 			</svg>
 		`;
 
@@ -421,11 +640,39 @@
 		return wrap;
 	}
 
+	async function syncAuthSessionOnBoot() {
+		if (!state.auth || !state.auth.token) return;
+		try {
+			const data = await apiFetch('/auth/me', { method: 'GET' });
+			if (data && data.user) {
+				state.auth.user = data.user;
+				saveAuth(state.auth);
+				state.mypageData = data;
+				state.likedSpotIds = new Set((data.liked_spots || []).map(s => Number(s.id)));
+			}
+		} catch (err) {
+			if (err && err.status === 401) {
+				saveAuth(null);
+			}
+		}
+	}
+
+	function maybeShowGuestSignupNudge() {
+		if (state.auth && state.auth.token) return;
+		try {
+			if (localStorage.getItem(STORAGE_KEYS.guestSignupPrompted) === '1') return;
+			localStorage.setItem(STORAGE_KEYS.guestSignupPrompted, '1');
+		} catch (e) {}
+		const modal = document.getElementById('ym-guest-nudge-modal');
+		if (modal) modal.classList.add('open');
+	}
+
 	document.addEventListener('DOMContentLoaded', async () => {
 		const root = document.getElementById('ym-app') || document.getElementById('ym-app-root') || document.body;
 		renderAppShell(root);
 		bindGlobalEvents();
 		initDraggableFab();
+		updateHeaderAuthButton();
 
 		try {
 			let payload = null;
@@ -441,6 +688,7 @@
 			if (ymConfig.isDebug) console.error(err);
 		}
 
+		await syncAuthSessionOnBoot();
 		populateVenueSelects();
 		state.selectedVenueId = detectDefaultVenueId();
 		const venueSelect = document.getElementById('ym-venue-select');
@@ -454,7 +702,22 @@
 	async function handleInitialDeepLinks() {
 		const params = new URLSearchParams(window.location.search);
 		const qId = Number(params.get('q') || 0);
-		const shioriCode = params.get('shiori') || localStorage.getItem(STORAGE_KEYS.activeShioriCode) || '';
+		const picksParam = params.get('picks') || '';
+		const shioriParam = params.get('shiori') || '';
+		const shioriCode = shioriParam || localStorage.getItem(STORAGE_KEYS.activeShioriCode) || '';
+
+		if (picksParam) {
+			state.picksSpotIds = picksParam
+				.split(',')
+				.map(x => Number(x.trim()))
+				.filter(n => n > 0 && getSpotById(n));
+			if (state.picksSpotIds.length && !shioriParam) {
+				state.activeTab = 'spots';
+				syncTabButtons();
+				await refreshMainMapPins();
+				renderActivePanel();
+			}
+		}
 
 		if (shioriCode) {
 			try {
@@ -462,7 +725,9 @@
 				if (res && res.plan) {
 					state.activeShiori = res.plan;
 					state.activeShioriDay = 1;
-					if (params.get('shiori')) {
+					// 公開しおりトップ表示は全体一覧（マトリクス）をデフォルトにする
+					state.shioriViewMode = (shioriParam && !isShioriOwner(res.plan)) || res.plan.is_public ? 'matrix' : 'day';
+					if (shioriParam) {
 						state.activeTab = 'plans';
 						syncTabButtons();
 					}
@@ -499,8 +764,6 @@
 			.map(([k, v]) => `<button type="button" class="ym-filter-chip" data-filter-time="${k}">${v.shortLabel}</button>`)
 			.join('');
 
-		const authLabel = state.auth ? `${escapeHtml(state.auth.username)}` : 'ログイン';
-
 		container.innerHTML = `
 			<div class="ym-app-shell">
 				<div class="ym-scroll-body">
@@ -510,8 +773,8 @@
 							<p class="ym-unofficial-sub">※ファンによる非公式・個人運営の共有マップです</p>
 						</div>
 						<div class="ym-header-actions">
-							<button type="button" id="ym-open-auth-btn" class="ym-auth-header-btn ${state.auth ? 'logged-in' : ''}">${authLabel}</button>
-							<button type="button" id="ym-open-help-btn" class="ym-help-btn">使い方</button>
+							<button type="button" id="ym-open-auth-btn" class="ym-auth-header-btn">ログイン / 登録</button>
+							<button type="button" id="ym-open-help-btn" class="ym-help-btn">？ 使い方</button>
 						</div>
 					</header>
 
@@ -570,7 +833,7 @@
 				<button type="button" id="ym-fab-spot" class="ym-fab-secondary">＋ おすすめ地点登録</button>
 			</div>
 
-			<!-- 1. 「助っ人としてお店を教える」モーダル -->
+			<!-- 1. 「助っ人としてお店を教える」モーダル（Googleマップ主役化・検索窓は補助配置） -->
 			<div id="ym-helper-modal" class="ym-modal-backdrop">
 				<div class="ym-modal">
 					<div class="ym-modal-header">
@@ -580,19 +843,21 @@
 					<div id="ym-helper-q-summary" class="ym-helper-q-summary"></div>
 
 					<form id="ym-helper-form">
-						<div class="ym-form-group ym-search-wrap" style="margin-bottom:8px;">
-							<div class="ym-helper-search-bar">
-								<input type="text" id="ym-helper-place-search" class="ym-input" autocomplete="off" placeholder="店名を入力して検索（例：ラーメン 〇〇）" required>
-								<button type="button" id="ym-helper-search-exec-btn" class="ym-btn-add-unified">検索</button>
-							</div>
-							<div id="ym-helper-autocomplete-list" class="ym-autocomplete-dropdown"></div>
-						</div>
+						<input type="text" name="website" class="ym-honeypot-field" tabindex="-1" autocomplete="off">
 
 						<div class="ym-helper-map-hero">
 							<div id="ym-helper-google-map"></div>
 						</div>
-						<div style="font-size:11px; color:var(--ym-color-text-muted); margin-bottom:4px;">地図上のスポット・ピンをタップするか、上の検索バー・候補からお店を選択</div>
+						<div style="font-size:11px; color:var(--ym-color-text-muted); margin-bottom:6px;">地図上のスポット・ピンをタップするか、下の候補チップ・検索欄からお店を選択</div>
 						<div id="ym-helper-pin-strip" class="ym-helper-pin-strip"></div>
+
+						<div class="ym-form-group ym-search-wrap" style="margin-bottom:8px;">
+							<div class="ym-helper-search-bar">
+								<input type="text" id="ym-helper-place-search" class="ym-input" autocomplete="off" placeholder="店名で検索（補助：地図に出ない場合など）">
+								<button type="button" id="ym-helper-search-exec-btn" class="ym-btn-secondary">検索</button>
+							</div>
+							<div id="ym-helper-autocomplete-list" class="ym-autocomplete-dropdown"></div>
+						</div>
 
 						<div id="ym-helper-place-card" class="ym-helper-place-card"></div>
 
@@ -651,6 +916,7 @@
 						<button type="button" class="ym-close-btn" data-close-modal="ym-question-modal">×</button>
 					</div>
 					<form id="ym-question-form">
+						<input type="text" name="website" class="ym-honeypot-field" tabindex="-1" autocomplete="off">
 						<div class="ym-form-group">
 							<label class="ym-label">対象会場</label>
 							<select id="ym-q-venue" class="ym-select" required></select>
@@ -694,6 +960,11 @@
 						<div class="ym-form-group">
 							<label class="ym-label">ニックネーム（ログイン中は自動反映）</label>
 							<input type="text" id="ym-q-nickname" class="ym-input" maxlength="30" placeholder="未入力時は「名無しの遠征民」">
+						</div>
+						<div class="ym-form-group">
+							<label style="display:flex; align-items:center; gap:6px; font-size:12px; cursor:pointer;">
+								<input type="checkbox" id="ym-q-anonymous"> 匿名（名無しの遠征民）として投稿する
+							</label>
 						</div>
 						<button type="submit" class="ym-submit-btn">募集を投稿する</button>
 					</form>
@@ -743,42 +1014,69 @@
 				</div>
 			</div>
 
-			<!-- 4. 地点・予定追加モーダル（しおり用＆スポット登録） -->
+			<!-- 4. 地点・予定追加モーダル（公開スポット登録はミニマップ候補選択必須／しおり時はプライベート地点対応） -->
 			<div id="ym-spot-modal" class="ym-modal-backdrop">
 				<div class="ym-modal">
 					<div class="ym-modal-header">
-						<h2 id="ym-spot-modal-title" class="ym-modal-title">予定・地点を追加する</h2>
+						<h2 id="ym-spot-modal-title" class="ym-modal-title">おすすめ地点を登録する</h2>
 						<button type="button" class="ym-close-btn" data-close-modal="ym-spot-modal">×</button>
 					</div>
 					<form id="ym-spot-form">
+						<input type="text" name="website" class="ym-honeypot-field" tabindex="-1" autocomplete="off">
 						<input type="hidden" id="ym-spot-mode" value="public_spot">
 						<input type="hidden" id="ym-spot-target-hour" value="">
-						<div class="ym-form-group">
-							<label class="ym-label">会場</label>
-							<select id="ym-spot-venue" class="ym-select" required></select>
+
+						<div class="ym-form-group" id="ym-spot-venue-wrap">
+							<label class="ym-label">会場（プッシュ選択）</label>
+							<div id="ym-spot-venue-grid" class="ym-push-grid-2"></div>
+							<select id="ym-spot-venue" class="ym-select" style="display:none;"></select>
 						</div>
-						<div class="ym-form-group">
-							<label class="ym-label">カテゴリー</label>
+
+						<div class="ym-form-group" id="ym-spot-private-type-wrap" style="display:none;">
+							<label class="ym-label">地点の種類（プライベート予定対応）</label>
+							<div id="ym-spot-private-grid" class="ym-push-grid-2">
+								${Object.entries(PRIVATE_TYPE_LABELS).map(([k, label]) => `<button type="button" class="ym-push-btn ${k === 'spot' ? 'selected' : ''}" data-ptype="${k}">${label}</button>`).join('')}
+							</div>
+							<p id="ym-hotel-blur-note" style="display:none; font-size:11px; color:var(--ym-color-text-muted); margin:6px 0 0;">※安全のためホテルの生座標は保存・公開せず、最寄り駅・周辺ハブ（半径1.5〜2km）へ自動ぼかしを行います。</p>
+						</div>
+
+						<div class="ym-form-group" id="ym-spot-cat-wrap">
+							<label class="ym-label">カテゴリー（プッシュ選択）</label>
 							<div id="ym-spot-cat-grid" class="ym-push-grid-3">
 								${Object.entries(CATEGORIES).map(([k, v]) => `<button type="button" class="ym-push-btn ${k === 'ramen' ? 'selected' : ''}" data-val="${k}">${v.shortLabel}</button>`).join('')}
 							</div>
 						</div>
+
+						<div id="ym-spot-map-section">
+							<div class="ym-spot-map-hero">
+								<div id="ym-spot-google-map"></div>
+							</div>
+							<div style="font-size:11px; color:var(--ym-color-text-muted); margin-bottom:6px;">地図上の施設をタップするか、下の候補検索から実在する店舗を選択してください</div>
+						</div>
+
 						<div class="ym-form-group ym-search-wrap">
 							<label class="ym-label">店名・スポット名（必須）</label>
-							<input type="text" id="ym-spot-name" class="ym-input" autocomplete="off" maxlength="120" placeholder="例：駅前ホテル / 〇〇ラーメン" required>
+							<input type="text" id="ym-spot-name" class="ym-input" autocomplete="off" maxlength="120" placeholder="候補検索または地図タップで自動セット" required>
 							<div id="ym-spot-autocomplete-list" class="ym-autocomplete-dropdown"></div>
 							<div id="ym-spot-selected-badge" style="margin-top:4px; font-size:11.5px; font-weight:700; color:var(--ym-color-text);"></div>
 						</div>
+
 						<div class="ym-form-group">
 							<label class="ym-label">一言メモ（140字以内）</label>
-							<textarea id="ym-spot-comment" class="ym-textarea" rows="2" maxlength="140" placeholder="例：チェックイン後に徒歩で会場へ移動"></textarea>
+							<textarea id="ym-spot-comment" class="ym-textarea" rows="2" maxlength="140" placeholder="例：開演前でも入りやすく、電源席がありました"></textarea>
 						</div>
+
+						<div class="ym-form-group" id="ym-spot-image-wrap">
+							<label class="ym-label">写真添付（任意・位置情報EXIFは自動削除）</label>
+							<input type="file" id="ym-spot-image-file" accept="image/jpeg,image/png,image/webp" class="ym-input">
+						</div>
+
 						<button type="submit" class="ym-submit-btn">登録する</button>
 					</form>
 				</div>
 			</div>
 
-			<!-- 5. 補足コメント追記モーダル -->
+			<!-- 5. 補足レポ追記モーダル（140字・URL禁止・Xシェア対応） -->
 			<div id="ym-report-modal" class="ym-modal-backdrop">
 				<div class="ym-modal">
 					<div class="ym-modal-header">
@@ -786,45 +1084,60 @@
 						<button type="button" class="ym-close-btn" data-close-modal="ym-report-modal">×</button>
 					</div>
 					<form id="ym-report-form">
+						<input type="text" name="website" class="ym-honeypot-field" tabindex="-1" autocomplete="off">
 						<input type="hidden" id="ym-report-spot-id" value="0">
 						<input type="hidden" id="ym-report-question-id" value="0">
 						<div class="ym-form-group">
-							<label class="ym-label">一言レポ・補足メモ（必須・140字以内）</label>
+							<label class="ym-label">一言レポ・補足メモ（必須・140字以内・URL不可）</label>
 							<textarea id="ym-report-comment" class="ym-textarea" rows="3" maxlength="140" placeholder="例：17時時点でも待ちなしで入れました！現金のみなので注意です。" required></textarea>
+						</div>
+						<div class="ym-form-group">
+							<label class="ym-label">写真添付（任意・位置情報EXIFは自動削除）</label>
+							<input type="file" id="ym-report-image-file" accept="image/jpeg,image/png,image/webp" class="ym-input">
 						</div>
 						<div class="ym-form-group">
 							<label class="ym-label">ニックネーム（任意）</label>
 							<input type="text" id="ym-report-nickname" class="ym-input" maxlength="30" placeholder="未入力時は「名無しの遠征民」">
+						</div>
+						<div class="ym-form-group">
+							<label style="display:flex; align-items:center; gap:6px; font-size:12px; cursor:pointer;">
+								<input type="checkbox" id="ym-report-share-x"> 投稿後に X (Twitter) でもシェアする
+							</label>
 						</div>
 						<button type="submit" class="ym-submit-btn">感想を追記する</button>
 					</form>
 				</div>
 			</div>
 
-			<!-- 6. ログイン・マイページモーダル -->
+			<!-- 6. 簡易アカウント・マイページモーダル -->
 			<div id="ym-auth-modal" class="ym-modal-backdrop">
 				<div class="ym-modal">
 					<div class="ym-modal-header">
-						<h2 class="ym-modal-title">ユーザーログイン / 新規登録</h2>
+						<h2 id="ym-auth-modal-title" class="ym-modal-title">簡易アカウント・マイページ</h2>
 						<button type="button" class="ym-close-btn" data-close-modal="ym-auth-modal">×</button>
 					</div>
-					<form id="ym-auth-form">
-						<p style="font-size:12px; color:var(--ym-color-text-muted); margin-top:0;">ユーザー名と合言葉（4〜16文字）でログインすると、お助け募集のステータス変更やマイしおり管理ができます。</p>
-						<div class="ym-form-group">
-							<label class="ym-label">ユーザー名（一意）</label>
-							<input type="text" id="ym-auth-username" class="ym-input" maxlength="30" required>
-						</div>
-						<div class="ym-form-group">
-							<label class="ym-label">合言葉（4〜16文字）</label>
-							<input type="password" id="ym-auth-password" class="ym-input" minlength="4" maxlength="16" required>
-						</div>
-						<button type="submit" class="ym-submit-btn">ログイン / 登録する</button>
-						${state.auth ? `<button type="button" id="ym-logout-btn" class="ym-btn-secondary" style="width:100%; margin-top:8px;">ログアウト</button>` : ''}
-					</form>
+					<div id="ym-auth-modal-body"></div>
 				</div>
 			</div>
 
-			<!-- 7. 使い方モーダル（地図ピン3色凡例付き） -->
+			<!-- 7. 未ログイン投稿後の1回限り登録促進ポップアップ -->
+			<div id="ym-guest-nudge-modal" class="ym-modal-backdrop">
+				<div class="ym-modal">
+					<div class="ym-modal-header">
+						<h2 class="ym-modal-title">投稿ありがとうございます！</h2>
+						<button type="button" class="ym-close-btn" data-close-modal="ym-guest-nudge-modal">×</button>
+					</div>
+					<p style="font-size:13px; line-height:1.6; margin-top:0;">
+						ニックネームだけで10秒登録すると、今回の投稿や「旅のしおり」「助かった！」履歴を別端末からも引き継げます（あとで名前変更や匿名設定も可能です）。
+					</p>
+					<div style="display:flex; gap:8px; flex-wrap:wrap;">
+						<button type="button" id="ym-nudge-open-signup-btn" class="ym-btn-primary" style="flex:1;">ニックネームで登録する</button>
+						<button type="button" class="ym-btn-secondary" data-close-modal="ym-guest-nudge-modal">今はしない</button>
+					</div>
+				</div>
+			</div>
+
+			<!-- 8. 使い方モーダル（地図ピン3色凡例付き） -->
 			<div id="ym-help-modal" class="ym-modal-backdrop">
 				<div class="ym-modal">
 					<div class="ym-modal-header">
@@ -834,16 +1147,16 @@
 					<div class="ym-legend-box">
 						<strong style="font-size:12.5px;">地図ピンの色分けについて</strong>
 						<ul class="ym-legend-list">
-							<li class="ym-legend-item"><span class="ym-legend-dot is-venue"></span><span><strong>黒ピン：</strong>ライブ会場（タップで会場情報・日程表示）</span></li>
+							<li class="ym-legend-item"><span class="ym-legend-dot is-venue"></span><span><strong>ミントピン（#5CC8B2）：</strong>ライブ会場（タップで会場情報・日程表示）</span></li>
 							<li class="ym-legend-item"><span class="ym-legend-dot is-spot"></span><span><strong>赤ピン：</strong>みんなが登録・回答した寄り道スポット</span></li>
 							<li class="ym-legend-item"><span class="ym-legend-dot is-temp"></span><span><strong>青ピン：</strong>地図上の施設をタップして一時選択中の地点</span></li>
 						</ul>
 					</div>
 					<ul style="padding-left:18px; font-size:13px; line-height:1.7; color:var(--ym-color-text); margin-bottom:0;">
-						<li><strong>お助け募集：</strong>カードをタップするとその場で詳細と回答店舗一覧が開き、上の地図に回答店舗ピンが立ちます。助っ人ボタンから検索または地図タップですぐにおすすめ店を回答できます。</li>
-						<li><strong>みんなの寄り道：</strong>登録された店舗の一覧や営業時間・定休日、地図上のピンから詳細を確認し、そのまましおり候補に追加できます。</li>
-						<li><strong>旅のしおり：</strong>タイトル・会場・訪問日だけで専用URL付きのしおりを発行。日別カレンダーと全体一覧マトリクスを切り替えて予定を組めます。</li>
-						<li><strong>右下ボタンの移動：</strong>右下の「＋ お助け募集」ボタンは長押しすると画面内の好きな位置へ移動できます。</li>
+						<li><strong>お助け募集：</strong>検索バーで過去の募集や回答を検索可能。カードをタップすると詳細と回答店舗一覧が開き、地図に回答ピンが立ちます。</li>
+						<li><strong>みんなの寄り道：</strong>店舗カードをタップすると詳細が開いて地図と連動し、店名が Google マップ店舗ページへのリンクになります。</li>
+						<li><strong>旅のしおり：</strong>タイトル・会場・訪問日だけで専用URL付きのしおりを発行。全体一覧マトリクス（時間×日程）と日別編集を切り替えられます。</li>
+						<li><strong>右下ボタンの移動：</strong>右下の「＋ お助け募集」ボタンは長押し（約0.35秒）すると好きな位置へ移動できます。</li>
 					</ul>
 				</div>
 			</div>
@@ -860,10 +1173,28 @@
 			state.venues.forEach(v => {
 				const cnt = state.spots.filter(s => Number(s.venue_id) === Number(v.id)).length;
 				const dateLabel = v.dates ? ` (${formatDatesDots(v.dates)})` : '';
-				opts.push(`<option value="${v.id}">${escapeHtml(v.name)}${escapeHtml(dateLabel)} [${cnt}件]</option>`);
+				opts.push(`<option value="${v.id}">${escapeHtml(getVenueTitle(v))}${escapeHtml(dateLabel)} (${cnt}件)</option>`);
 			});
 			el.innerHTML = opts.join('');
 		});
+
+		const venueGrid = document.getElementById('ym-spot-venue-grid');
+		if (venueGrid) {
+			venueGrid.innerHTML = state.venues.map(v => `
+				<button type="button" class="ym-push-btn" data-spot-venue-val="${v.id}">${escapeHtml(getVenueTitle(v))}</button>
+			`).join('');
+		}
+	}
+
+	function syncSpotVenueGrid(venueId) {
+		const sel = document.getElementById('ym-spot-venue');
+		if (sel) sel.value = String(venueId || (state.venues[0] ? state.venues[0].id : 0));
+		const grid = document.getElementById('ym-spot-venue-grid');
+		if (grid) {
+			grid.querySelectorAll('[data-spot-venue-val]').forEach(btn => {
+				btn.classList.toggle('selected', Number(btn.dataset.spotVenueVal) === Number(sel ? sel.value : 0));
+			});
+		}
 	}
 
 	async function setMainPoiTempMarker(lat, lng, title) {
@@ -892,12 +1223,10 @@
 		if (!drawer || !venue) return;
 		clearMainPoiTempMarker();
 
+		const vName = getVenueTitle(venue);
 		const spotCount = state.spots.filter(s => Number(s.venue_id) === Number(venue.id)).length;
-		const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(venue.name)}`;
-		const dirUrl = venue.lat && venue.lng
-			? `https://www.google.com/maps/dir/?api=1&destination=${venue.lat},${venue.lng}&travelmode=transit`
-			: `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(venue.name)}`;
-
+		const mapUrl = buildGoogleMapsPlaceUrl(vName, '');
+		const dirUrl = buildGoogleMapsDirUrl(vName, '', venue.lat, venue.lng, 'transit');
 		const isFilteredToThis = Number(state.selectedVenueId) === Number(venue.id);
 
 		drawer.innerHTML = `
@@ -908,7 +1237,7 @@
 						${venue.prefecture ? `<span class="ym-venue-badge">${escapeHtml(venue.prefecture)}</span>` : ''}
 						<span class="ym-venue-badge">周辺スポット ${spotCount}件</span>
 					</div>
-					<h3 class="ym-drawer-title">${escapeHtml(venue.name)}</h3>
+					<h3 class="ym-drawer-title">${escapeHtml(vName)}</h3>
 				</div>
 				<button type="button" class="ym-drawer-close" id="ym-close-spot-drawer">×</button>
 			</div>
@@ -917,9 +1246,9 @@
 				<div><strong>開場 / 開演:</strong> ${escapeHtml(venue.open_time || '17:00')} 開場 / ${escapeHtml(venue.start_time || '18:00')} 開演</div>
 			</div>
 			<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
-				<a href="${mapUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップで見る</a>
-				<a href="${dirUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップ経路</a>
-				${!isFilteredToThis ? `<button type="button" class="ym-btn-add-unified" style="padding:6px 10px; font-size:11.5px;" data-drawer-select-venue="${venue.id}">この会場に絞り込む</button>` : ''}
+				<a href="${mapUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップで見る ↗</a>
+				<a href="${dirUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">経路案内 ↗</a>
+				${!isFilteredToThis ? `<button type="button" class="ym-btn-primary" style="padding:6px 10px; font-size:11.5px;" data-drawer-select-venue="${venue.id}">この会場に絞り込む</button>` : ''}
 			</div>
 		`;
 		drawer.classList.add('open');
@@ -930,26 +1259,27 @@
 		if (!drawer || !spot) return;
 		clearMainPoiTempMarker();
 
-		const cat = CATEGORIES[spot.category] || CATEGORIES.other;
+		const cat = getCategoryObj(spot.category);
 		const v = getVenueById(spot.venue_id);
-		const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(spot.place_name)}&query_place_id=${encodeURIComponent(spot.google_place_id || '')}`;
-		const dirUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(spot.place_name)}&destination_place_id=${encodeURIComponent(spot.google_place_id || '')}&travelmode=walking`;
+		const mapUrl = buildGoogleMapsPlaceUrl(spot.place_name, spot.google_place_id);
 		const reports = spot.reports || [];
 		const extraReportsHtml = reports.length
 			? `<div style="margin-top:6px; padding-top:6px; border-top:1px dashed var(--ym-color-border-strong); font-size:11.5px; color:var(--ym-color-text);">
-				${reports.slice(0, 3).map(r => `<div style="margin-bottom:3px;">・${escapeHtml(r.comment)} <span style="color:var(--ym-color-text-muted);">(${escapeHtml(r.nickname || '遠征民')})</span></div>`).join('')}
+				${reports.slice(0, 3).map(r => `<div style="margin-bottom:3px;">・${escapeHtml(r.comment)} <span style="color:var(--ym-color-text-muted);">(${escapeHtml(r.nickname || '名無しの遠征民')})</span></div>`).join('')}
 			   </div>`
 			: '';
+
+		const isLiked = state.likedSpotIds.has(Number(spot.id));
 
 		drawer.innerHTML = `
 			<div class="ym-drawer-head">
 				<div style="min-width:0; flex:1;">
 					<div class="ym-badge-row" style="margin-bottom:3px;">
 						<span class="ym-venue-badge">${cat.shortLabel}</span>
-						${v ? `<span class="ym-venue-badge">${escapeHtml(v.name)}</span>` : ''}
+						${v ? `<span class="ym-venue-badge">${escapeHtml(getVenueTitle(v))}</span>` : ''}
 					</div>
 					<div class="ym-title-rating-row">
-						<h3 class="ym-drawer-title">${escapeHtml(spot.place_name)}</h3>
+						<h3 class="ym-drawer-title"><a href="${mapUrl}" target="_blank" rel="noopener" class="ym-spot-ext-link">${escapeHtml(spot.place_name)} ↗</a></h3>
 						${renderRatingHtml(spot)}
 					</div>
 				</div>
@@ -959,10 +1289,9 @@
 			<p style="margin:0 0 6px; font-size:12.5px; color:var(--ym-color-text); line-height:1.45;">${escapeHtml(spot.comment)}</p>
 			${extraReportsHtml}
 			<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
-				<a href="${mapUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップで見る</a>
-				<a href="${dirUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップ経路</a>
-				<button type="button" class="ym-btn-add-unified" style="padding:6px 10px; font-size:11.5px;" data-drawer-add-shiori="${spot.id}">＋ しおり候補へ</button>
-				<button type="button" class="ym-btn-secondary" data-drawer-like-spot="${spot.id}">助かった ${spot.likes_count || 0}</button>
+				<a href="${mapUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップで見る ↗</a>
+				<button type="button" class="ym-btn-primary" style="padding:6px 10px; font-size:11.5px;" data-drawer-add-shiori="${spot.id}">＋ しおり候補へ</button>
+				<button type="button" class="ym-btn-secondary" data-drawer-like-spot="${spot.id}" ${isLiked ? 'disabled' : ''}>${isLiked ? '助かった済' : '助かった'} ${spot.likes_count || 0}</button>
 			</div>
 		`;
 		drawer.classList.add('open');
@@ -974,8 +1303,8 @@
 		if (detail.lat && detail.lng) {
 			await setMainPoiTempMarker(detail.lat, detail.lng, detail.place_name);
 		}
-		const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(detail.place_name)}&query_place_id=${encodeURIComponent(detail.place_id || '')}`;
-		const dirUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(detail.place_name)}&destination_place_id=${encodeURIComponent(detail.place_id || '')}&travelmode=walking`;
+		const mapUrl = buildGoogleMapsPlaceUrl(detail.place_name, detail.place_id);
+		// 未登録POIタップ時は「店名」「星評価＆レビュー件数」「営業時間」のみ表示（「Googleマップ地点」「住所」は除外）
 		drawer.innerHTML = `
 			<div class="ym-drawer-head">
 				<div style="min-width:0; flex:1;">
@@ -988,9 +1317,8 @@
 			</div>
 			${renderBusinessHoursHtml(detail, false)}
 			<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
-				<a href="${mapUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップで見る</a>
-				<a href="${dirUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップ経路</a>
-				<button type="button" class="ym-btn-add-unified" style="padding:6px 10px; font-size:11.5px;" id="ym-drawer-register-poi">＋ ここを寄り道に登録</button>
+				<a href="${mapUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップで見る ↗</a>
+				<button type="button" class="ym-btn-primary" style="padding:6px 10px; font-size:11.5px;" id="ym-drawer-register-poi">＋ ここを寄り道に登録</button>
 			</div>
 		`;
 		drawer._poiDetail = detail;
@@ -1045,7 +1373,7 @@
 				await setMainPoiTempMarker(clickLat, clickLng, '取得中');
 			}
 			try {
-				const detail = await apiFetch(`/places/details?place_id=${encodeURIComponent(ev.placeId)}`, { method: 'GET' });
+				const detail = await fetchPlaceDetailsCached(ev.placeId);
 				if (detail && detail.place_name) {
 					if (!detail.lat && clickLat) detail.lat = clickLat;
 					if (!detail.lng && clickLng) detail.lng = clickLng;
@@ -1094,6 +1422,7 @@
 		const venuesToPin = targetVenue ? [targetVenue] : state.venues;
 		venuesToPin.forEach(v => {
 			if (!v || !v.lat || !v.lng) return;
+			const vName = getVenueTitle(v);
 			const openVenueDetail = () => {
 				state.mainMap.panTo({ lat: Number(v.lat), lng: Number(v.lng) });
 				if (state.mainMap.getZoom() < 14) {
@@ -1104,9 +1433,9 @@
 			const vMarker = new AdvancedMarkerElement({
 				position: { lat: Number(v.lat), lng: Number(v.lng) },
 				map: state.mainMap,
-				title: v.name,
+				title: vName,
 				gmpClickable: true,
-				content: createAdvMarkerPin('is-venue', v.name, openVenueDetail)
+				content: createAdvMarkerPin('is-venue', vName, openVenueDetail)
 			});
 			vMarker.addListener('gmp-click', openVenueDetail);
 			state.mainMarkers.push(vMarker);
@@ -1136,8 +1465,12 @@
 
 	function getFilteredSpots() {
 		return state.spots.filter(s => {
+			if (state.picksSpotIds.length > 0 && !state.picksSpotIds.includes(Number(s.id))) return false;
 			if (state.selectedVenueId > 0 && Number(s.venue_id) !== Number(state.selectedVenueId)) return false;
-			if (state.selectedCategory !== 'all' && s.category !== state.selectedCategory) return false;
+			if (state.selectedCategory !== 'all') {
+				const cats = Array.isArray(s.categories) && s.categories.length ? s.categories.map(normalizeCatKey) : [normalizeCatKey(s.category)];
+				if (!cats.includes(state.selectedCategory)) return false;
+			}
 			if (state.selectedTimeSlot !== 'all' && s.time_slot !== state.selectedTimeSlot && s.time_slot !== 'anytime') return false;
 			if (state.onlyOpenNow && !isSpotOpenNow(s)) return false;
 			return true;
@@ -1145,10 +1478,20 @@
 	}
 
 	function getFilteredQuestions() {
+		const qText = state.questionSearchQuery.trim().toLowerCase();
 		return state.questions.filter(q => {
 			if (state.selectedVenueId > 0 && Number(q.venue_id) !== Number(state.selectedVenueId)) return false;
-			if (state.selectedCategory !== 'all' && q.category !== state.selectedCategory) return false;
+			if (state.selectedCategory !== 'all' && normalizeCatKey(q.category) !== state.selectedCategory) return false;
 			if (state.selectedTimeSlot !== 'all' && q.time_slot !== state.selectedTimeSlot && q.time_slot !== 'anytime') return false;
+			if (qText) {
+				const v = getVenueById(q.venue_id);
+				const condTags = buildQuestionConditionTags(q).join(' ');
+				const answersText = getAnswersForQuestion(q.id)
+					.map(({ spot, report }) => `${spot.place_name} ${spot.comment || ''} ${report.comment || ''} ${report.nickname || ''}`)
+					.join(' ');
+				const haystack = `${q.title || ''} ${q.body || ''} ${q.nickname || ''} ${getVenueTitle(v)} ${condTags} ${answersText}`.toLowerCase();
+				if (!haystack.includes(qText)) return false;
+			}
 			return true;
 		});
 	}
@@ -1185,8 +1528,8 @@
 	}
 
 	function buildQuestionConditionTags(q) {
-		const cat = CATEGORIES[q.category] || CATEGORIES.other;
-		const timeObj = TIME_SLOTS[q.time_slot] || TIME_SLOTS.anytime;
+		const cat = getCategoryObj(q.category);
+		const timeObj = getTimeSlotLabel(q.time_slot);
 		return [
 			cat.shortLabel,
 			timeObj.shortLabel,
@@ -1208,9 +1551,9 @@
 
 		const answersHtml = answers.length
 			? answers.map(({ spot, report }) => {
-				const sCat = CATEGORIES[spot.category] || CATEGORIES.other;
+				const sCat = getCategoryObj(spot.category);
 				const photoUrl = getSpotPhotoUrl(spot);
-				const dirUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(spot.place_name)}&destination_place_id=${encodeURIComponent(spot.google_place_id || '')}&travelmode=walking`;
+				const mapUrl = buildGoogleMapsPlaceUrl(spot.place_name, spot.google_place_id);
 				return `
 					<div class="ym-answer-item" data-focus-spot-card="${spot.id}">
 						<div class="ym-spot-card-layout">
@@ -1229,9 +1572,9 @@
 						</div>
 						<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
 							<button type="button" class="ym-btn-secondary" data-focus-spot="${spot.id}">地図で見る</button>
-							<a href="${dirUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップ経路</a>
+							<a href="${mapUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップで見る ↗</a>
 							<button type="button" class="ym-btn-secondary" data-open-report-spot="${spot.id}" data-open-report-q="${q.id}">＋ 補足コメント</button>
-							<button type="button" class="ym-btn-add-unified" style="padding:6px 10px; font-size:11.5px;" data-add-candidate-spot="${spot.id}">＋ しおり候補へ</button>
+							<button type="button" class="ym-btn-primary" style="padding:6px 10px; font-size:11.5px;" data-add-candidate-spot="${spot.id}">＋ しおり候補へ</button>
 						</div>
 					</div>
 				`;
@@ -1251,7 +1594,7 @@
 		`;
 	}
 
-	function renderQuestionsTab(panel) {
+	function buildQuestionsListHtml() {
 		const list = getFilteredQuestions().slice().sort((a, b) => {
 			const mode = state.sortBy.questions;
 			const ansA = getAnswersForQuestion(a.id).length;
@@ -1265,6 +1608,7 @@
 		});
 
 		const shioriBtnLabel = state.activeShiori ? '編集中のしおりを開く' : '＋ 新しく旅のしおりを作る';
+		const queryTrim = state.questionSearchQuery.trim();
 
 		const cardsHtml = list.length
 			? list.map(q => {
@@ -1284,7 +1628,7 @@
 						<div class="ym-card-top">
 							<div class="ym-badge-row">
 								${statusBadge}
-								${v ? `<span class="ym-venue-badge">${escapeHtml(v.name)}</span>` : ''}
+								${v ? `<span class="ym-venue-badge">${escapeHtml(getVenueTitle(v))}</span>` : ''}
 							</div>
 							<span style="font-size:11.5px; font-weight:700; color:var(--ym-color-text);">回答 ${answers.length}件 ${isExpanded ? '▲' : '▼'}</span>
 						</div>
@@ -1298,7 +1642,7 @@
 							<span>${isExpanded ? 'タップで閉じる' : 'タップで回答一覧＆地図ピン表示'}</span>
 						</div>
 						<div class="ym-card-actions">
-							<button type="button" class="ym-btn-add-unified" data-answer-question="${q.id}">助っ人としてお店を教える</button>
+							<button type="button" class="ym-btn-primary" style="padding:7px 12px; font-size:12px;" data-answer-question="${q.id}">助っ人としてお店を教える</button>
 							<button type="button" class="ym-btn-secondary" data-share-question="${q.id}">Xで共有</button>
 							<button type="button" class="ym-btn-report-flag" data-abuse-type="question" data-abuse-id="${q.id}">通報</button>
 						</div>
@@ -1306,9 +1650,14 @@
 					</article>
 				`;
 			}).join('')
-			: '<div class="ym-card" style="text-align:center; color:var(--ym-color-text-muted);">条件に一致するお助け募集はまだありません。</div>';
+			: `
+				<div class="ym-card" style="text-align:center; color:var(--ym-color-text-muted); padding:18px 12px;">
+					<p style="margin:0 0 10px;">条件に一致するお助け募集はまだありません。</p>
+					${queryTrim ? `<button type="button" class="ym-btn-primary" data-create-q-with-query="${escapeHtml(queryTrim)}">＋「${escapeHtml(queryTrim)}」でお助け募集をする</button>` : ''}
+				</div>
+			`;
 
-		panel.innerHTML = `
+		return `
 			<div class="ym-toolbar-row">
 				<span class="ym-count-label">お助け募集 ${list.length}件</span>
 				<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
@@ -1325,6 +1674,25 @@
 		`;
 	}
 
+	function renderQuestionsTab(panel) {
+		const existingInput = document.getElementById('ym-q-search-input');
+		const listContainer = document.getElementById('ym-q-list-container');
+		if (existingInput && listContainer && document.activeElement === existingInput) {
+			listContainer.innerHTML = buildQuestionsListHtml();
+			return;
+		}
+
+		panel.innerHTML = `
+			<div class="ym-q-search-bar">
+				<input type="search" id="ym-q-search-input" class="ym-input" value="${escapeHtml(state.questionSearchQuery)}" placeholder="キーワード検索（募集内容・条件・回答店舗・コメント）">
+				${state.questionSearchQuery ? `<button type="button" id="ym-q-search-clear-btn" class="ym-btn-secondary">クリア</button>` : ''}
+			</div>
+			<div id="ym-q-list-container">
+				${buildQuestionsListHtml()}
+			</div>
+		`;
+	}
+
 	function renderHelperSelectedPlaceCard(placeData, statusLabel = '選択中の地点') {
 		const cardEl = document.getElementById('ym-helper-place-card');
 		if (!cardEl) return;
@@ -1336,7 +1704,7 @@
 		cardEl.innerHTML = `
 			<div style="font-size:10.5px; font-weight:700; color:var(--ym-color-text); margin-bottom:2px;">[${escapeHtml(statusLabel)}]</div>
 			<div class="ym-title-rating-row" style="margin-bottom:2px;">
-				<span style="font-size:13.5px; font-weight:700; color:var(--ym-color-text);">${escapeHtml(placeData.place_name || '（上の検索欄に店名を入力してください）')}</span>
+				<span style="font-size:13.5px; font-weight:700; color:var(--ym-color-text);">${escapeHtml(placeData.place_name || '（下の検索欄に店名を入力してください）')}</span>
 				${renderRatingHtml(placeData)}
 			</div>
 			${renderBusinessHoursHtml(placeData, true)}
@@ -1368,12 +1736,13 @@
 		if (!q) return;
 		state.helperQuestionId = q.id;
 		state.helperSelectedPlace = null;
-		state.helperLockedCategory = (q.category && q.category !== 'other') ? q.category : '';
-		state.helperLocalFoodSelected = (q.category === 'local_food');
+		const normCat = normalizeCatKey(q.category);
+		state.helperLockedCategory = (normCat && normCat !== 'other') ? normCat : '';
+		state.helperLocalFoodSelected = (normCat === 'local_food');
 
 		const v = getVenueById(q.venue_id) || getVenueById(state.selectedVenueId) || state.venues[0];
 		const conditionTags = [
-			v ? `会場: ${v.name}` : '',
+			v ? `会場: ${getVenueTitle(v)}` : '',
 			...buildQuestionConditionTags(q)
 		].filter(Boolean);
 
@@ -1395,8 +1764,8 @@
 			acList.innerHTML = '';
 			acList.classList.remove('open');
 		}
-		if (state.auth && state.auth.username) {
-			document.getElementById('ym-helper-nickname').value = state.auth.username;
+		if (state.auth && state.auth.user) {
+			document.getElementById('ym-helper-nickname').value = state.auth.user.display_name || state.auth.user.username;
 		}
 
 		const existingAnswerIds = new Set(getAnswersForQuestion(q.id).map(a => Number(a.spot.id)));
@@ -1413,11 +1782,11 @@
 				const isAns = existingAnswerIds.has(Number(s.id));
 				return `<button type="button" class="ym-helper-pin-chip ${isAns ? 'is-existing-answer' : ''}" data-pick-existing-spot="${s.id}">${isAns ? '[回答済] ' : ''}${escapeHtml(s.place_name)}</button>`;
 			}).join('')
-			: '<span style="font-size:11px; color:var(--ym-color-text-muted);">周辺の登録済みピンはまだありません。上の検索バーまたは地図タップから選択できます。</span>';
+			: '<span style="font-size:11px; color:var(--ym-color-text-muted);">周辺の登録済みピンはまだありません。地図タップまたは下の検索欄から選択できます。</span>';
 
 		document.getElementById('ym-helper-modal').classList.add('open');
 
-		setTimeout(() => initHelperGoogleMap(v, pinCandidates, existingAnswerIds), 60);
+		setTimeout(() => initHelperGoogleMap(v, pinCandidates), 60);
 	}
 
 	async function setHelperSelectionMarker(lat, lng, title) {
@@ -1437,12 +1806,12 @@
 		state.helperMap.panTo({ lat: Number(lat), lng: Number(lng) });
 	}
 
-	async function initHelperGoogleMap(venue, pinCandidates, existingAnswerIds) {
+	async function initHelperGoogleMap(venue, pinCandidates) {
 		const mapEl = document.getElementById('ym-helper-google-map');
 		if (!mapEl) return;
 		const ready = await waitForGoogleMaps();
 		if (!ready) {
-			mapEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;font-size:12px;color:var(--ym-color-text-muted);padding:12px;text-align:center;">Googleマップ未接続のため、上の検索バーからお店を登録してください。</div>';
+			mapEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;font-size:12px;color:var(--ym-color-text-muted);padding:12px;text-align:center;">Googleマップ未接続のため、下の検索欄からお店を選択してください。</div>';
 			return;
 		}
 
@@ -1475,8 +1844,8 @@
 			state.helperMarkers.push(new AdvancedMarkerElement({
 				position: center,
 				map: state.helperMap,
-				title: venue.name,
-				content: createAdvMarkerPin('is-venue', venue.name)
+				title: getVenueTitle(venue),
+				content: createAdvMarkerPin('is-venue', getVenueTitle(venue))
 			}));
 		}
 
@@ -1516,7 +1885,7 @@
 				await setHelperSelectionMarker(clickLat, clickLng, '店舗情報を取得中...');
 
 				try {
-					const detail = await apiFetch(`/places/details?place_id=${encodeURIComponent(ev.placeId)}`, { method: 'GET' });
+					const detail = await fetchPlaceDetailsCached(ev.placeId);
 					const lat = detail.lat || clickLat;
 					const lng = detail.lng || clickLng;
 					state.helperSelectedPlace = {
@@ -1526,7 +1895,7 @@
 						business_hours: detail.business_hours || '',
 						weekday_descriptions: detail.weekday_descriptions || [],
 						rating: detail.rating || 0,
-						user_rating_count: detail.user_rating_count || detail.user_ratings_total || 0,
+						user_rating_count: detail.user_rating_count || 0,
 						google_place_id: detail.place_id || ev.placeId,
 						lat,
 						lng
@@ -1540,7 +1909,7 @@
 				} catch (err) {
 					if (ymConfig.isDebug) console.error(err);
 					renderHelperSelectedPlaceCard(
-						{ place_name: '指定地点（上の検索欄に店名を入力してください）', address: '' },
+						{ place_name: '指定地点（下の検索欄に店名を入力してください）', address: '' },
 						'地図の座標を取得しました'
 					);
 				}
@@ -1558,12 +1927,122 @@
 				};
 				document.querySelectorAll('.ym-helper-pin-chip').forEach(c => c.classList.remove('active'));
 				renderHelperSelectedPlaceCard(
-					{ place_name: currentName || '指定地点（上の検索欄に店名を入力してください）', address: '' },
+					{ place_name: currentName || '指定地点（下の検索欄に店名を入力してください）', address: '' },
 					'地図上の位置を指定しました'
 				);
 				await setHelperSelectionMarker(clickLat, clickLng, currentName || '指定地点');
 			}
 		});
+	}
+
+	async function initSpotMiniMap(venue) {
+		const mapEl = document.getElementById('ym-spot-google-map');
+		if (!mapEl) return;
+		const ready = await waitForGoogleMaps();
+		if (!ready) {
+			mapEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;font-size:12px;color:var(--ym-color-text-muted);padding:12px;text-align:center;">Googleマップ未接続のため、下の店名検索候補から選択してください。</div>';
+			return;
+		}
+
+		const { Map } = await google.maps.importLibrary('maps');
+		const { AdvancedMarkerElement } = await google.maps.importLibrary('marker');
+		const center = venue && venue.lat ? { lat: Number(venue.lat), lng: Number(venue.lng) } : { lat: 35.6812, lng: 139.7671 };
+
+		state.spotMap = new Map(mapEl, {
+			center,
+			zoom: 15,
+			mapId: 'DEMO_MAP_ID',
+			gestureHandling: 'greedy',
+			keyboardShortcuts: false,
+			mapTypeControl: false,
+			streetViewControl: false,
+			fullscreenControl: false,
+			clickableIcons: true
+		});
+
+		state.spotMarkers.forEach(m => {
+			m.map = null;
+		});
+		state.spotMarkers = [];
+		if (state.spotSelectionMarker) {
+			state.spotSelectionMarker.map = null;
+			state.spotSelectionMarker = null;
+		}
+
+		if (venue && venue.lat) {
+			state.spotMarkers.push(new AdvancedMarkerElement({
+				position: center,
+				map: state.spotMap,
+				title: getVenueTitle(venue),
+				content: createAdvMarkerPin('is-venue', getVenueTitle(venue))
+			}));
+		}
+
+		state.spotMap.addListener('click', async ev => {
+			const clickLat = ev.latLng ? ev.latLng.lat() : 0;
+			const clickLng = ev.latLng ? ev.latLng.lng() : 0;
+			if (!ev.placeId) {
+				// しおり内のプライベート地点モードのみ任意地点タップを許容
+				const mode = document.getElementById('ym-spot-mode').value;
+				if (mode !== 'public_spot' && ev.latLng) {
+					state.spotSelectedPlace = {
+						existing_spot_id: 0,
+						place_name: document.getElementById('ym-spot-name').value.trim() || '指定地点',
+						address: '',
+						business_hours: '',
+						weekday_descriptions: [],
+						google_place_id: '',
+						lat: clickLat,
+						lng: clickLng
+					};
+					await setSpotSelectionMarker(clickLat, clickLng, state.spotSelectedPlace.place_name);
+					document.getElementById('ym-spot-selected-badge').textContent = '地図上の位置を選択しました';
+				}
+				return;
+			}
+			ev.stop();
+			try {
+				const detail = await fetchPlaceDetailsCached(ev.placeId);
+				if (detail && detail.place_name) {
+					const lat = detail.lat || clickLat;
+					const lng = detail.lng || clickLng;
+					state.spotSelectedPlace = {
+						existing_spot_id: 0,
+						place_name: detail.place_name,
+						address: detail.address || '',
+						business_hours: detail.business_hours || '',
+						weekday_descriptions: detail.weekday_descriptions || [],
+						rating: detail.rating || 0,
+						user_rating_count: detail.user_rating_count || 0,
+						google_place_id: detail.place_id || ev.placeId,
+						lat,
+						lng
+					};
+					document.getElementById('ym-spot-name').value = detail.place_name;
+					document.getElementById('ym-spot-selected-badge').textContent = `選択済み: ${detail.place_name}`;
+					await setSpotSelectionMarker(lat, lng, detail.place_name);
+				}
+			} catch (err) {
+				if (ymConfig.isDebug) console.error(err);
+			}
+		});
+	}
+
+	async function setSpotSelectionMarker(lat, lng, title) {
+		if (!state.spotMap || !lat || !lng) return;
+		const ready = await waitForGoogleMaps(3000);
+		if (!ready) return;
+		const { AdvancedMarkerElement } = await google.maps.importLibrary('marker');
+		if (state.spotSelectionMarker) {
+			state.spotSelectionMarker.map = null;
+		}
+		state.spotSelectionMarker = new AdvancedMarkerElement({
+			position: { lat: Number(lat), lng: Number(lng) },
+			map: state.spotMap,
+			title: title || '選択中の地点',
+			content: createAdvMarkerPin('is-poi-temp', title || '選択中の地点')
+		});
+		state.spotMap.panTo({ lat: Number(lat), lng: Number(lng) });
 	}
 
 	function bindPlacesAutocompleteInput(inputId, listId, getBiasVenueFn, onSelectPlaceFn, execBtnId = '') {
@@ -1584,6 +2063,11 @@
 		});
 
 		inputEl.addEventListener('input', () => {
+			if (inputId === 'ym-spot-name' && state.spotSelectedPlace && state.spotSelectedPlace.place_name !== inputEl.value.trim()) {
+				state.spotSelectedPlace = null;
+				const badgeEl = document.getElementById('ym-spot-selected-badge');
+				if (badgeEl) badgeEl.textContent = '';
+			}
 			if (isComposing) return;
 			triggerSearch();
 		});
@@ -1652,7 +2136,7 @@
 			inputEl.value = chosen.main_text;
 
 			try {
-				const detail = await apiFetch(`/places/details?place_id=${encodeURIComponent(chosen.place_id)}`, { method: 'GET' });
+				const detail = await fetchPlaceDetailsCached(chosen.place_id);
 				const placeData = {
 					existing_spot_id: 0,
 					place_name: detail.place_name || chosen.main_text,
@@ -1660,7 +2144,7 @@
 					business_hours: detail.business_hours || '',
 					weekday_descriptions: detail.weekday_descriptions || [],
 					rating: detail.rating || 0,
-					user_rating_count: detail.user_rating_count || detail.user_ratings_total || 0,
+					user_rating_count: detail.user_rating_count || 0,
 					google_place_id: detail.place_id || chosen.place_id,
 					lat: Number(detail.lat || 0),
 					lng: Number(detail.lng || 0)
@@ -1691,7 +2175,7 @@
 			business_hours: getFullBusinessHoursText(spot),
 			weekday_descriptions: getWeekdayDescriptions(spot),
 			rating: spot.rating || 0,
-			user_rating_count: spot.user_rating_count || spot.user_ratings_total || 0,
+			user_rating_count: spot.user_rating_count || 0,
 			google_place_id: spot.google_place_id || '',
 			lat: Number(spot.lat || 0),
 			lng: Number(spot.lng || 0)
@@ -1726,29 +2210,65 @@
 		});
 
 		const shioriBtnLabel = state.activeShiori ? '編集中のしおりを開く' : '＋ 新しく旅のしおりを作る';
+		const picksBannerHtml = state.picksSpotIds.length > 0
+			? `
+				<div class="ym-picks-banner">
+					<span>共有されたピックアップ（${state.picksSpotIds.length}件）を表示中</span>
+					<div style="display:flex; gap:6px; flex-wrap:wrap;">
+						<button type="button" id="ym-import-picks-shiori-btn" class="ym-btn-primary" style="padding:5px 10px; font-size:11.5px;">まとめてしおり候補へ</button>
+						<button type="button" id="ym-clear-picks-btn" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;">絞り込み解除</button>
+					</div>
+				</div>
+			`
+			: '';
 
 		const cardsHtml = list.length
 			? list.map(s => {
-				const cat = CATEGORIES[s.category] || CATEGORIES.other;
+				const cat = getCategoryObj(s.category);
 				const v = getVenueById(s.venue_id);
 				const groups = (s.crowd_stats && s.crowd_stats.total_groups) || 0;
 				const photoUrl = getSpotPhotoUrl(s);
-				const dirUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(s.place_name)}&destination_place_id=${encodeURIComponent(s.google_place_id || '')}&travelmode=walking`;
+				const mapUrl = buildGoogleMapsPlaceUrl(s.place_name, s.google_place_id);
 				const staticTags = (s.tags || []).map(t => TAG_LABELS[t] || t).filter(Boolean);
+				const isExpanded = Number(state.expandedSpotId) === Number(s.id);
+				const isLiked = state.likedSpotIds.has(Number(s.id));
+				const reports = s.reports || [];
+
+				const titleHtml = isExpanded
+					? `<h3 class="ym-card-title"><a href="${mapUrl}" target="_blank" rel="noopener" class="ym-spot-ext-link" data-spot-ext-link="1">${escapeHtml(s.place_name)} ↗</a></h3>`
+					: `<h3 class="ym-card-title">${escapeHtml(s.place_name)}</h3>`;
+
+				const expandedReportsHtml = isExpanded
+					? `
+						<div class="ym-spot-accordion-panel">
+							${reports.length
+								? `<div style="font-size:12px; margin-bottom:6px;">
+									<strong>みんなの追記レポ（${reports.length}件）</strong>
+									${reports.slice(0, 5).map(r => `
+										<div style="margin-top:4px; padding:5px 7px; background:var(--ym-color-bg-base); border-radius:4px;">
+											<div>${escapeHtml(r.comment)}</div>
+											<div style="font-size:10.5px; color:var(--ym-color-text-muted); margin-top:2px;">by ${escapeHtml(r.nickname || '名無しの遠征民')}</div>
+										</div>
+									`).join('')}
+								   </div>`
+								: '<div style="font-size:11.5px; color:var(--ym-color-text-muted); margin-bottom:6px;">まだ追記レポはありません。</div>'}
+						</div>
+					`
+					: '';
 
 				return `
-					<article class="ym-card">
+					<article class="ym-card ym-spot-card ${isExpanded ? 'is-expanded' : ''}" data-open-spot-card="${s.id}">
 						<div class="ym-spot-card-layout">
 							<div class="ym-spot-card-main">
 								<div class="ym-card-top">
 									<div class="ym-badge-row">
 										<span class="ym-venue-badge">${cat.shortLabel}</span>
-										${v ? `<span class="ym-venue-badge">${escapeHtml(v.name)}</span>` : ''}
+										${v ? `<span class="ym-venue-badge">${escapeHtml(getVenueTitle(v))}</span>` : ''}
 									</div>
-									<span style="font-size:11px; color:var(--ym-color-text-muted);">予定 ${groups}組</span>
+									<span style="font-size:11px; color:var(--ym-color-text-muted);">予定 ${groups}組 ${isExpanded ? '▲' : '▼'}</span>
 								</div>
 								<div class="ym-title-rating-row">
-									<h3 class="ym-card-title">${escapeHtml(s.place_name)}</h3>
+									${titleHtml}
 									${renderRatingHtml(s)}
 								</div>
 								${renderBusinessHoursHtml(s, false)}
@@ -1757,12 +2277,12 @@
 							</div>
 							${photoUrl ? `<div class="ym-spot-thumb-wrap"><img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(s.place_name)}" class="ym-spot-thumb-img" loading="lazy"></div>` : ''}
 						</div>
+						${expandedReportsHtml}
 						<div class="ym-card-actions">
-							<button type="button" class="ym-btn-secondary" data-focus-spot="${s.id}">地図で見る</button>
-							<a href="${dirUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップ経路</a>
+							<a href="${mapUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップで店舗を見る ↗</a>
 							<button type="button" class="ym-btn-secondary" data-open-report-spot="${s.id}" data-open-report-q="0">＋ 感想追記</button>
-							<button type="button" class="ym-btn-add-unified" data-add-candidate-spot="${s.id}">＋ しおり候補へ</button>
-							<button type="button" class="ym-btn-secondary" data-like-spot="${s.id}">助かった ${s.likes_count || 0}</button>
+							<button type="button" class="ym-btn-primary" style="padding:7px 12px; font-size:12px;" data-add-candidate-spot="${s.id}">＋ しおり候補へ</button>
+							<button type="button" class="ym-btn-secondary" data-like-spot="${s.id}" ${isLiked ? 'disabled' : ''}>${isLiked ? '助かった済' : '助かった！'} ${s.likes_count || 0}</button>
 							<button type="button" class="ym-btn-report-flag" data-abuse-type="spot" data-abuse-id="${s.id}">通報</button>
 						</div>
 					</article>
@@ -1771,18 +2291,20 @@
 			: '<div class="ym-card" style="text-align:center; color:var(--ym-color-text-muted);">登録されている寄り道スポットはまだありません。</div>';
 
 		panel.innerHTML = `
+			${picksBannerHtml}
 			<div class="ym-toolbar-row">
 				<span class="ym-count-label">スポット ${list.length}件</span>
 				<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
 					<button type="button" id="ym-toggle-open-now-btn" class="ym-filter-chip ${state.onlyOpenNow ? 'active' : ''}">営業中のみ</button>
+					<button type="button" id="ym-copy-picks-url-btn" class="ym-btn-secondary">一覧URL(?picks=)共有</button>
 					<button type="button" class="ym-btn-secondary" data-quick-shiori-action="1">${shioriBtnLabel}</button>
 					<select id="ym-sort-spots" class="ym-sort-select">
 						<option value="newest" ${state.sortBy.spots === 'newest' ? 'selected' : ''}>新着順</option>
+						<option value="near_venue" ${state.sortBy.spots === 'near_venue' ? 'selected' : ''}>会場から近い順</option>
+						<option value="near_gps" ${state.sortBy.spots === 'near_gps' ? 'selected' : ''}>現在地から近い順</option>
 						<option value="likes" ${state.sortBy.spots === 'likes' ? 'selected' : ''}>助かった順</option>
 						<option value="quiet" ${state.sortBy.spots === 'quiet' ? 'selected' : ''}>穴場順（予定組数少）</option>
 						<option value="reports" ${state.sortBy.spots === 'reports' ? 'selected' : ''}>レポ多い順</option>
-						<option value="near_venue" ${state.sortBy.spots === 'near_venue' ? 'selected' : ''}>会場から近い順</option>
-						<option value="near_gps" ${state.sortBy.spots === 'near_gps' ? 'selected' : ''}>現在地から近い順</option>
 					</select>
 				</div>
 			</div>
@@ -1811,15 +2333,16 @@
 					<article class="ym-card">
 						<div class="ym-card-top">
 							<div class="ym-badge-row">
-								${v ? `<span class="ym-venue-badge">${escapeHtml(v.name)}</span>` : ''}
+								${v ? `<span class="ym-venue-badge">${escapeHtml(getVenueTitle(v))}</span>` : ''}
 								<span class="ym-venue-badge">${pl.days_count}日間</span>
 							</div>
 							<span style="font-size:11px; color:var(--ym-color-text-muted);">作成: ${escapeHtml(pl.owner_username)}</span>
 						</div>
 						<h3 class="ym-card-title">${escapeHtml(pl.title)}</h3>
 						<div class="ym-card-actions">
-							<button type="button" class="ym-btn-secondary" data-open-shiori-code="${escapeHtml(pl.share_code)}">しおりを見る</button>
-							<button type="button" class="ym-btn-add-unified" data-clone-shiori-code="${escapeHtml(pl.share_code)}">このしおりをコピーして使う</button>
+							<button type="button" class="ym-btn-secondary" data-open-shiori-code="${escapeHtml(pl.share_code)}">全体一覧を見る</button>
+							<button type="button" class="ym-btn-primary" style="padding:7px 12px; font-size:12px;" data-clone-shiori-code="${escapeHtml(pl.share_code)}">このしおりをコピーして使う</button>
+							<button type="button" class="ym-btn-secondary" data-like-shiori-code="${escapeHtml(pl.share_code)}">参考になった ${pl.likes_count || 0}</button>
 							<button type="button" class="ym-btn-report-flag" data-abuse-type="plan" data-abuse-id="${pl.id}">通報</button>
 						</div>
 					</article>
@@ -1830,10 +2353,20 @@
 		panel.innerHTML = `
 			<div class="ym-toolbar-row">
 				<span class="ym-count-label">みんなの公開しおり ${plans.length}件</span>
-				<button type="button" id="ym-open-create-shiori-btn" class="ym-btn-add-unified">＋ 新しく旅のしおりを作る</button>
+				<button type="button" id="ym-open-create-shiori-btn" class="ym-btn-primary">＋ 新しく旅のしおりを作る</button>
 			</div>
 			${listHtml}
 		`;
+	}
+
+	function resolveItemRouteLink(it, spot) {
+		if (spot) {
+			return buildGoogleMapsDirUrl(spot.place_name, spot.google_place_id, spot.lat, spot.lng, 'walking');
+		}
+		if (it.custom_title) {
+			return buildGoogleMapsDirUrl(it.custom_title, '', 0, 0, 'transit');
+		}
+		return '';
 	}
 
 	function renderShioriMatrixHtml(plan, daysCount, owner) {
@@ -1862,11 +2395,15 @@
 				const itemsHtml = cellItems.map(({ it, idx }) => {
 					const spot = it.spot_id ? getSpotById(it.spot_id) : null;
 					const title = spot ? spot.place_name : (it.custom_title || '予定');
+					const routeUrl = resolveItemRouteLink(it, spot);
 					return `
 						<div class="ym-shiori-matrix-cell-item">
 							<div>${escapeHtml(title)}</div>
 							${it.memo ? `<div style="font-weight:400; font-size:10.5px; color:var(--ym-color-text-muted);">${escapeHtml(it.memo)}</div>` : ''}
-							${owner ? `<div style="text-align:right; margin-top:2px;"><button type="button" style="border:none; background:none; color:var(--ym-color-text-muted); font-size:10px; cursor:pointer; padding:0;" data-remove-shiori-item="${idx}">削除</button></div>` : ''}
+							<div style="display:flex; justify-content:space-between; align-items:center; gap:4px; margin-top:2px;">
+								${routeUrl ? `<a href="${routeUrl}" target="_blank" rel="noopener" class="ym-shiori-route-link">経路案内 ↗</a>` : '<span></span>'}
+								${owner ? `<button type="button" style="border:none; background:none; color:var(--ym-color-text-muted); font-size:10px; cursor:pointer; padding:0;" data-remove-shiori-item="${idx}">削除</button>` : ''}
+							</div>
 						</div>
 					`;
 				}).join('');
@@ -1964,11 +2501,15 @@
 			const eventsHtml = slotEvents.map(({ it, idx }) => {
 				const spot = it.spot_id ? getSpotById(it.spot_id) : null;
 				const title = spot ? spot.place_name : (it.custom_title || '予定');
+				const routeUrl = resolveItemRouteLink(it, spot);
 				return `
 					<div class="ym-cal-event-card" draggable="${owner ? 'true' : 'false'}" data-drag-item-idx="${idx}">
 						<div class="ym-cal-event-head">
 							<span>${escapeHtml(it.custom_time)} ${escapeHtml(title)}</span>
-							${owner ? `<button type="button" style="border:none; background:none; color:var(--ym-color-text-muted); cursor:pointer;" data-remove-shiori-item="${idx}">削除</button>` : ''}
+							<div style="display:flex; gap:8px; align-items:center;">
+								${routeUrl ? `<a href="${routeUrl}" target="_blank" rel="noopener" class="ym-shiori-route-link" style="margin:0;">経路案内 ↗</a>` : ''}
+								${owner ? `<button type="button" style="border:none; background:none; color:var(--ym-color-text-muted); cursor:pointer;" data-remove-shiori-item="${idx}">削除</button>` : ''}
+							</div>
 						</div>
 						${it.memo ? `<div style="font-size:11.5px; color:var(--ym-color-text-muted); margin-top:2px;">${escapeHtml(it.memo)}</div>` : ''}
 					</div>
@@ -1996,13 +2537,33 @@
 			`;
 		}).join('');
 
+		const privateSpots = (plan.extra && Array.isArray(plan.extra.private_spots)) ? plan.extra.private_spots : [];
+		const privateHtml = privateSpots.length
+			? `
+				<div class="ym-candidate-box" style="margin-top:10px;">
+					<strong style="font-size:12px;">専用プライベート地点（ホテルは最寄り駅・周辺ハブへ自動ぼかし）</strong>
+					<ul class="ym-mypage-list">
+						${privateSpots.map(ps => `
+							<li>
+								<span>
+									<strong>[${escapeHtml(PRIVATE_TYPE_LABELS[ps.type] || '拠点')}]</strong> ${escapeHtml(ps.name || '')}
+									${ps.hub_label ? `<span style="color:var(--ym-color-text-muted);">（周辺: ${escapeHtml(ps.hub_label)}）</span>` : ''}
+								</span>
+								${ps.lat && ps.lng ? `<a href="${buildGoogleMapsDirUrl(ps.hub_label || ps.name, '', ps.lat, ps.lng, 'walking')}" target="_blank" rel="noopener" class="ym-shiori-route-link" style="margin:0;">周辺ルート ↗</a>` : ''}
+							</li>
+						`).join('')}
+					</ul>
+				</div>
+			`
+			: '';
+
 		const mainScheduleHtml = state.shioriViewMode === 'matrix'
 			? renderShioriMatrixHtml(plan, daysCount, owner)
 			: `
 				<div class="ym-candidate-box">
 					<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
 						<strong style="font-size:12px;">候補ストック（カレンダーへドラッグまたはタップ配置）</strong>
-						${owner ? `<button type="button" id="ym-shiori-add-candidate-btn" class="ym-btn-add-unified">＋ 予定・地点を追加する</button>` : ''}
+						${owner ? `<button type="button" id="ym-shiori-add-candidate-btn" class="ym-btn-primary" style="padding:6px 10px; font-size:11.5px;">＋ 予定・地点を追加する</button>` : ''}
 					</div>
 					<div class="ym-candidate-list">${candidatesHtml}</div>
 				</div>
@@ -2011,6 +2572,8 @@
 				</div>
 			`;
 
+		const picksIds = Array.from(new Set(allItems.map(it => Number(it.spot_id)).filter(n => n > 0)));
+
 		panel.innerHTML = `
 			<div class="ym-shiori-workspace">
 				<div class="ym-shiori-top-nav">
@@ -2018,22 +2581,25 @@
 					<div style="display:flex; gap:6px; flex-wrap:wrap;">
 						<button type="button" id="ym-close-shiori-workspace-btn" class="ym-btn-secondary">公開しおり一覧へ</button>
 						<button type="button" id="ym-copy-shiori-url-btn" class="ym-btn-secondary">共有URLコピー</button>
-						<button type="button" class="ym-btn-secondary" data-clone-shiori-code="${escapeHtml(plan.share_code)}">コピーして自分のしおりにする</button>
-						${owner ? `<button type="button" id="ym-shiori-add-point-btn" class="ym-btn-add-unified">＋ 予定・地点を追加する</button>` : ''}
+						${picksIds.length ? `<button type="button" class="ym-btn-secondary" data-copy-picks="${picksIds.join(',')}">店舗リスト(?picks=)共有</button>` : ''}
+						<button type="button" class="ym-btn-secondary" data-like-shiori-code="${escapeHtml(plan.share_code)}">参考になった ${plan.likes_count || 0}</button>
+						<button type="button" class="ym-btn-primary" style="padding:7px 12px; font-size:12px;" data-clone-shiori-code="${escapeHtml(plan.share_code)}">コピーして自分用にアレンジ</button>
+						${owner ? `<button type="button" id="ym-shiori-add-point-btn" class="ym-btn-primary" style="padding:7px 12px; font-size:12px;">＋ 予定・地点を追加</button>` : ''}
 					</div>
 				</div>
 
 				<div style="margin-bottom:10px;">
-					<div style="font-size:11px; color:var(--ym-color-text-muted);">${v ? escapeHtml(v.name) : ''} / 作成: ${escapeHtml(plan.owner_username)}</div>
+					<div style="font-size:11px; color:var(--ym-color-text-muted);">${v ? escapeHtml(getVenueTitle(v)) : ''} / 作成: ${escapeHtml(plan.owner_username)}</div>
 					<h2 style="margin:2px 0 0; font-size:16px; font-weight:700;">${escapeHtml(plan.title)}</h2>
 				</div>
 
 				<div class="ym-day-tabs">
-					${dayTabsHtml}
 					<button type="button" class="ym-day-tab ${state.shioriViewMode === 'matrix' ? 'active' : ''}" id="ym-shiori-matrix-mode-btn">全体一覧（時間×日程）</button>
+					${dayTabsHtml}
 				</div>
 
 				${mainScheduleHtml}
+				${privateHtml}
 			</div>
 		`;
 	}
@@ -2054,7 +2620,7 @@
 		wrap.innerHTML = `
 			<div class="ym-active-shiori-dock">
 				<span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">編集中: ${escapeHtml(state.activeShiori.title)}</span>
-				<button type="button" id="ym-return-shiori-btn" style="background:var(--ym-color-bg-card); color:var(--ym-color-text); border:none; border-radius:4px; padding:4px 8px; font-size:11px; font-weight:700; cursor:pointer; flex-shrink:0;">しおりへ戻る</button>
+				<button type="button" id="ym-return-shiori-btn" class="ym-btn-secondary" style="padding:4px 8px; font-size:11px; flex-shrink:0;">しおりへ戻る</button>
 			</div>
 		`;
 
@@ -2127,9 +2693,7 @@
 				fabStack.releasePointerCapture(e.pointerId);
 			} catch (err) {}
 			const rect = fabStack.getBoundingClientRect();
-			try {
-				localStorage.setItem(STORAGE_KEYS.fabPos, JSON.stringify({ left: rect.left, top: rect.top }));
-			} catch (err) {}
+			saveJson(STORAGE_KEYS.fabPos, { left: rect.left, top: rect.top });
 
 			const suppressClick = ev => {
 				ev.stopPropagation();
@@ -2140,6 +2704,40 @@
 
 		fabStack.addEventListener('pointerup', finishDrag);
 		fabStack.addEventListener('pointercancel', finishDrag);
+	}
+
+	function openSpotModal({ mode = 'public_spot', targetHour = '', modalTitle = 'おすすめ地点を登録する', venueId = 0 } = {}) {
+		state.spotSelectedPlace = null;
+		state.spotPrivateType = 'spot';
+		document.getElementById('ym-spot-mode').value = mode;
+		document.getElementById('ym-spot-target-hour').value = targetHour;
+		document.getElementById('ym-spot-modal-title').textContent = modalTitle;
+		document.getElementById('ym-spot-name').value = '';
+		document.getElementById('ym-spot-comment').value = '';
+		const fileEl = document.getElementById('ym-spot-image-file');
+		if (fileEl) fileEl.value = '';
+		document.getElementById('ym-spot-selected-badge').textContent = '';
+
+		const acList = document.getElementById('ym-spot-autocomplete-list');
+		if (acList) acList.classList.remove('open');
+
+		const isShiori = mode !== 'public_spot';
+		document.getElementById('ym-spot-venue-wrap').style.display = isShiori ? 'none' : 'block';
+		document.getElementById('ym-spot-cat-wrap').style.display = isShiori ? 'none' : 'block';
+		document.getElementById('ym-spot-image-wrap').style.display = isShiori ? 'none' : 'block';
+		document.getElementById('ym-spot-private-type-wrap').style.display = isShiori ? 'block' : 'none';
+		document.getElementById('ym-hotel-blur-note').style.display = 'none';
+
+		document.querySelectorAll('#ym-spot-private-grid .ym-push-btn').forEach(b => {
+			b.classList.toggle('selected', b.dataset.ptype === 'spot');
+		});
+
+		const effectiveVenueId = venueId || state.selectedVenueId || (state.venues[0] ? state.venues[0].id : 0);
+		syncSpotVenueGrid(effectiveVenueId);
+
+		document.getElementById('ym-spot-modal').classList.add('open');
+		const v = getVenueById(effectiveVenueId);
+		setTimeout(() => initSpotMiniMap(v), 60);
 	}
 
 	function openCreateShioriModal() {
@@ -2157,7 +2755,7 @@
 	function syncShioriDefaultDateFromVenue() {
 		const vid = Number(document.getElementById('ym-shiori-venue').value || 0);
 		const v = getVenueById(vid);
-		const dates = (v && v.event_dates && v.event_dates.length) ? v.event_dates : [new Date().toISOString().slice(0, 10)];
+		const dates = (v && v.event_dates && v.event_dates.length) ? v.event_dates : [ymConfig.serverToday || new Date().toISOString().slice(0, 10)];
 		const defaultDate = dates[0];
 		const lastEventDate = dates[dates.length - 1];
 
@@ -2167,7 +2765,7 @@
 
 		const titleInput = document.getElementById('ym-shiori-title');
 		if ((!titleInput.value || titleInput.dataset.autoTitle === '1') && v) {
-			titleInput.value = `${v.name} 遠征しおり`;
+			titleInput.value = `${getVenueTitle(v)} 遠征しおり`;
 			titleInput.dataset.autoTitle = '1';
 		}
 		updateMultiDayPreview();
@@ -2175,32 +2773,13 @@
 
 	async function cloneShioriByCode(code) {
 		try {
-			const res = await apiFetch(`/shiori/${encodeURIComponent(code)}`, { method: 'GET' });
-			if (!res || !res.plan) return;
-			const src = res.plan;
-			const createRes = await apiFetch('/shiori', {
+			const createRes = await apiFetch(`/shiori/${encodeURIComponent(code)}/duplicate`, {
 				method: 'POST',
-				body: JSON.stringify({
-					is_guest: state.auth ? 0 : 1,
-					username: state.auth ? state.auth.username : '',
-					password: state.auth ? state.auth.password : '',
-					title: `${src.title}（コピー）`,
-					venue_id: src.venue_id,
-					start_date: src.start_date,
-					days_count: src.days_count,
-					is_public: state.auth ? 1 : 0,
-					items: (src.items || []).map(it => ({
-						item_type: it.item_type,
-						spot_id: it.spot_id,
-						day_number: it.day_number,
-						custom_time: it.custom_time,
-						custom_title: it.custom_title,
-						memo: it.memo
-					}))
-				})
+				body: JSON.stringify({})
 			});
 			if (createRes && createRes.plan) {
 				applyPayload(createRes.payload);
+				recordGuestShioriCode(createRes.plan.share_code);
 				state.activeShiori = createRes.plan;
 				state.activeShioriDay = 1;
 				state.shioriViewMode = 'day';
@@ -2210,7 +2789,7 @@
 				syncTabButtons();
 				renderActivePanel();
 				renderActiveShioriDock();
-				alert('しおりを自分のものとしてコピーしました！自由に時間を編集できます。');
+				alert('しおりを自分用にコピーしました！自由に時間を編集できます。');
 			}
 		} catch (err) {
 			alert(err.message);
@@ -2224,14 +2803,12 @@
 			method: 'POST',
 			body: JSON.stringify({
 				share_code: p.share_code,
-				is_guest: state.auth ? 0 : 1,
-				username: state.auth ? state.auth.username : '',
-				password: state.auth ? state.auth.password : '',
 				title: p.title,
 				venue_id: p.venue_id,
 				start_date: p.start_date,
 				days_count: p.days_count,
-				is_public: p.is_public,
+				is_public: state.auth ? (p.is_public ? 1 : 0) : 0,
+				extra: p.extra || {},
 				items: p.items || []
 			})
 		});
@@ -2240,6 +2817,144 @@
 			applyPayload(res.payload);
 			renderActivePanel();
 		}
+	}
+
+	function renderAuthModalContent() {
+		const titleEl = document.getElementById('ym-auth-modal-title');
+		const bodyEl = document.getElementById('ym-auth-modal-body');
+		if (!bodyEl) return;
+
+		if (state.pendingCredentials) {
+			titleEl.textContent = '登録完了・ログイン情報の保管';
+			const creds = state.pendingCredentials;
+			bodyEl.innerHTML = `
+				<div class="ym-cred-box">
+					<p style="margin:0 0 8px; font-size:13px; font-weight:700;">このままスクリーンショットまたはメモで保管してください（パスワードは再表示できません）</p>
+					<div class="ym-cred-row">
+						<span>ID: ${escapeHtml(creds.username)}</span>
+						<button type="button" class="ym-btn-secondary" style="padding:3px 8px; font-size:11px;" data-copy-text="${escapeHtml(creds.username)}">コピー</button>
+					</div>
+					<div class="ym-cred-row">
+						<span>PW: ${escapeHtml(creds.password)}</span>
+						<button type="button" class="ym-btn-secondary" style="padding:3px 8px; font-size:11px;" data-copy-text="${escapeHtml(creds.password)}">コピー</button>
+					</div>
+					<button type="button" class="ym-btn-primary" style="width:100%; margin-top:10px;" data-copy-text="ID: ${escapeHtml(creds.username)}\nPW: ${escapeHtml(creds.password)}">IDとパスワードをまとめてコピー</button>
+				</div>
+				<button type="button" id="ym-cred-done-btn" class="ym-btn-secondary" style="width:100%;">確認しました（マイページへ）</button>
+			`;
+			return;
+		}
+
+		if (state.auth && state.auth.user) {
+			titleEl.textContent = 'マイページ';
+			const u = state.auth.user;
+			const mp = state.mypageData || { plans: [], spots: [], questions: [], liked_spots: [] };
+
+			bodyEl.innerHTML = `
+				<div style="font-size:12px; color:var(--ym-color-text-muted); margin-bottom:10px;">
+					ユーザーID: <code>${escapeHtml(u.username)}</code>
+				</div>
+				<form id="ym-profile-form">
+					<div class="ym-form-group">
+						<label class="ym-label">ニックネーム（あとから変更可能）</label>
+						<input type="text" id="ym-profile-nickname" class="ym-input" maxlength="30" value="${escapeHtml(u.display_name || u.username)}" required>
+					</div>
+					<div class="ym-form-group">
+						<label style="display:flex; align-items:center; gap:6px; font-size:12.5px; cursor:pointer;">
+							<input type="checkbox" id="ym-profile-anon" ${u.default_anonymous ? 'checked' : ''}> 投稿時のデフォルトを匿名（名無しの遠征民）にする
+						</label>
+					</div>
+					<button type="submit" class="ym-btn-primary" style="width:100%;">プロフィール設定を保存</button>
+				</form>
+
+				<div style="display:flex; gap:8px; margin-top:10px;">
+					<button type="button" id="ym-reissue-pw-btn" class="ym-btn-secondary" style="flex:1;">パスワード再発行</button>
+					<button type="button" id="ym-logout-btn" class="ym-btn-secondary" style="flex:1;">ログアウト</button>
+				</div>
+
+				<div class="ym-mypage-section">
+					<strong style="font-size:12.5px;">自分のしおり（${(mp.plans || []).length}件）</strong>
+					<ul class="ym-mypage-list">
+						${(mp.plans || []).length
+							? mp.plans.map(pl => `<li><span>${escapeHtml(pl.title)}</span><button type="button" class="ym-btn-secondary" style="padding:3px 8px; font-size:11px;" data-mypage-open-shiori="${escapeHtml(pl.share_code)}">開く</button></li>`).join('')
+							: '<li style="color:var(--ym-color-text-muted);">作成したしおりはありません</li>'}
+					</ul>
+				</div>
+
+				<div class="ym-mypage-section">
+					<strong style="font-size:12.5px;">投稿したスポット（${(mp.spots || []).length}件） / お助け募集（${(mp.questions || []).length}件）</strong>
+					<ul class="ym-mypage-list">
+						${(mp.spots || []).slice(0, 5).map(s => `<li><span>[スポット] ${escapeHtml(s.place_name)}</span><span style="color:var(--ym-color-text-muted);">助かった ${s.likes_count || 0}</span></li>`).join('')}
+						${(mp.questions || []).slice(0, 5).map(q => `<li><span>[募集] ${escapeHtml(q.title)}</span><span>${q.is_closed ? '解決済' : '募集中'}</span></li>`).join('')}
+						${!(mp.spots || []).length && !(mp.questions || []).length ? '<li style="color:var(--ym-color-text-muted);">まだ投稿はありません</li>' : ''}
+					</ul>
+				</div>
+
+				<div class="ym-mypage-section">
+					<strong style="font-size:12.5px;">「助かった！」したスポット（${(mp.liked_spots || []).length}件）</strong>
+					<ul class="ym-mypage-list">
+						${(mp.liked_spots || []).length
+							? mp.liked_spots.slice(0, 5).map(ls => `<li><span>${escapeHtml(ls.place_name)}</span></li>`).join('')
+							: '<li style="color:var(--ym-color-text-muted);">履歴はありません</li>'}
+					</ul>
+				</div>
+			`;
+			return;
+		}
+
+		titleEl.textContent = 'アカウント登録 / ログイン';
+		const isSignup = state.authModalTab !== 'login';
+
+		bodyEl.innerHTML = `
+			<div class="ym-auth-tabs">
+				<button type="button" class="ym-auth-tab-btn ${isSignup ? 'active' : ''}" data-auth-tab="signup">新規登録（1ステップ）</button>
+				<button type="button" class="ym-auth-tab-btn ${!isSignup ? 'active' : ''}" data-auth-tab="login">ログイン</button>
+			</div>
+			${isSignup
+				? `
+					<form id="ym-register-form">
+						<p style="font-size:12px; color:var(--ym-color-text-muted); margin-top:0;">ニックネームだけで登録できます（あとで変更可能）。IDとパスワードは自動発行されます。</p>
+						<div class="ym-form-group">
+							<label class="ym-label">ニックネーム（必須・あとで変更可）</label>
+							<input type="text" id="ym-reg-nickname" class="ym-input" maxlength="30" placeholder="例：アピクラ遠征民" required>
+						</div>
+						<button type="submit" class="ym-submit-btn">登録してIDを発行する</button>
+					</form>
+				`
+				: `
+					<form id="ym-login-form">
+						<p style="font-size:12px; color:var(--ym-color-text-muted); margin-top:0;">登録時に発行されたユーザーIDとパスワードでログインします。</p>
+						<div class="ym-form-group">
+							<label class="ym-label">ユーザーID</label>
+							<input type="text" id="ym-login-username" class="ym-input" maxlength="60" placeholder="例：ym_xxxxxxxx" required>
+						</div>
+						<div class="ym-form-group">
+							<label class="ym-label">パスワード</label>
+							<input type="password" id="ym-login-password" class="ym-input" maxlength="32" required>
+						</div>
+						<button type="submit" class="ym-submit-btn">ログインする</button>
+					</form>
+				`
+			}
+		`;
+	}
+
+	async function openAuthModal(tab = 'signup') {
+		state.authModalTab = tab;
+		state.pendingCredentials = null;
+		if (state.auth && state.auth.token) {
+			try {
+				const me = await apiFetch('/auth/me', { method: 'GET' });
+				state.mypageData = me;
+				if (me && me.user) {
+					state.auth.user = me.user;
+					saveAuth(state.auth);
+					state.likedSpotIds = new Set((me.liked_spots || []).map(s => Number(s.id)));
+				}
+			} catch (e) {}
+		}
+		renderAuthModalContent();
+		document.getElementById('ym-auth-modal').classList.add('open');
 	}
 
 	function bindGlobalEvents() {
@@ -2276,7 +2991,10 @@
 				state.spotSelectedPlace = placeData;
 				const badgeEl = document.getElementById('ym-spot-selected-badge');
 				if (badgeEl) {
-					badgeEl.textContent = ymConfig.isDebug ? `地図データ取得済み: ${placeData.place_name}` : '';
+					badgeEl.textContent = `選択済み: ${placeData.place_name}`;
+				}
+				if (placeData.lat && placeData.lng) {
+					await setSpotSelectionMarker(placeData.lat, placeData.lng, placeData.place_name);
 				}
 			}
 		);
@@ -2329,19 +3047,16 @@
 			const likeBtn = e.target.closest('[data-drawer-like-spot]');
 			if (likeBtn) {
 				const sid = Number(likeBtn.dataset.drawerLikeSpot);
-				const res = await apiFetch(`/spots/${sid}/like`, { method: 'POST' });
+				await handleLikeSpot(sid);
 				const sp = getSpotById(sid);
-				if (sp && res) {
-					sp.likes_count = res.likes_count;
-					showMainSpotDrawer(sp);
-				}
-				renderActivePanel();
+				if (sp) showMainSpotDrawer(sp);
 				return;
 			}
 			if (e.target.id === 'ym-drawer-register-poi') {
 				const drawer = document.getElementById('ym-selected-spot-drawer');
 				const poi = drawer ? drawer._poiDetail : null;
 				if (!poi) return;
+				openSpotModal({ mode: 'public_spot', modalTitle: 'おすすめ地点を登録する', venueId: state.selectedVenueId });
 				state.spotSelectedPlace = {
 					existing_spot_id: 0,
 					place_name: poi.place_name,
@@ -2349,19 +3064,13 @@
 					business_hours: poi.business_hours || '',
 					weekday_descriptions: poi.weekday_descriptions || [],
 					rating: poi.rating || 0,
-					user_rating_count: poi.user_rating_count || poi.user_ratings_total || 0,
+					user_rating_count: poi.user_rating_count || 0,
 					google_place_id: poi.place_id || '',
 					lat: Number(poi.lat || 0),
 					lng: Number(poi.lng || 0)
 				};
-				document.getElementById('ym-spot-mode').value = 'public_spot';
-				document.getElementById('ym-spot-modal-title').textContent = 'おすすめ地点を登録する';
 				document.getElementById('ym-spot-name').value = poi.place_name;
-				document.getElementById('ym-spot-selected-badge').textContent = ymConfig.isDebug ? `地図データ取得済み: ${poi.place_name}` : '';
-				if (state.selectedVenueId > 0) {
-					document.getElementById('ym-spot-venue').value = String(state.selectedVenueId);
-				}
-				document.getElementById('ym-spot-modal').classList.add('open');
+				document.getElementById('ym-spot-selected-badge').textContent = `選択済み: ${poi.place_name}`;
 			}
 		});
 
@@ -2447,30 +3156,24 @@
 		document.getElementById('ym-open-help-btn').addEventListener('click', () => {
 			document.getElementById('ym-help-modal').classList.add('open');
 		});
-		document.getElementById('ym-open-auth-btn').addEventListener('click', () => {
-			document.getElementById('ym-auth-modal').classList.add('open');
+		document.getElementById('ym-open-auth-btn').addEventListener('click', () => openAuthModal('signup'));
+		document.getElementById('ym-nudge-open-signup-btn').addEventListener('click', () => {
+			document.getElementById('ym-guest-nudge-modal').classList.remove('open');
+			openAuthModal('signup');
 		});
 
 		document.getElementById('ym-fab-question').addEventListener('click', () => {
 			if (state.selectedVenueId > 0) {
 				document.getElementById('ym-q-venue').value = String(state.selectedVenueId);
 			}
-			if (state.auth && state.auth.username) {
-				document.getElementById('ym-q-nickname').value = state.auth.username;
+			if (state.auth && state.auth.user) {
+				document.getElementById('ym-q-nickname').value = state.auth.user.display_name || state.auth.user.username;
+				document.getElementById('ym-q-anonymous').checked = Boolean(state.auth.user.default_anonymous);
 			}
 			document.getElementById('ym-question-modal').classList.add('open');
 		});
 		document.getElementById('ym-fab-spot').addEventListener('click', () => {
-			state.spotSelectedPlace = null;
-			document.getElementById('ym-spot-mode').value = 'public_spot';
-			document.getElementById('ym-spot-modal-title').textContent = 'おすすめ地点を登録する';
-			document.getElementById('ym-spot-selected-badge').textContent = '';
-			const acList = document.getElementById('ym-spot-autocomplete-list');
-			if (acList) acList.classList.remove('open');
-			if (state.selectedVenueId > 0) {
-				document.getElementById('ym-spot-venue').value = String(state.selectedVenueId);
-			}
-			document.getElementById('ym-spot-modal').classList.add('open');
+			openSpotModal({ mode: 'public_spot', modalTitle: 'おすすめ地点を登録する', venueId: state.selectedVenueId });
 		});
 
 		document.body.addEventListener('click', e => {
@@ -2479,6 +3182,27 @@
 				const modalId = closeBtn.dataset.closeModal;
 				document.getElementById(modalId).classList.remove('open');
 			}
+		});
+
+		// スポット登録モーダル内の会場・プライベート種別プッシュボタン
+		document.getElementById('ym-spot-venue-grid').addEventListener('click', e => {
+			const btn = e.target.closest('[data-spot-venue-val]');
+			if (!btn) return;
+			const vid = Number(btn.dataset.spotVenueVal || 0);
+			syncSpotVenueGrid(vid);
+			const v = getVenueById(vid);
+			if (v && state.spotMap && v.lat && v.lng) {
+				state.spotMap.panTo({ lat: Number(v.lat), lng: Number(v.lng) });
+			}
+		});
+
+		document.getElementById('ym-spot-private-grid').addEventListener('click', e => {
+			const btn = e.target.closest('[data-ptype]');
+			if (!btn) return;
+			state.spotPrivateType = btn.dataset.ptype;
+			document.querySelectorAll('#ym-spot-private-grid .ym-push-btn').forEach(b => b.classList.remove('selected'));
+			btn.classList.add('selected');
+			document.getElementById('ym-hotel-blur-note').style.display = (state.spotPrivateType === 'hotel') ? 'block' : 'none';
 		});
 
 		document.getElementById('ym-helper-cat-grid').addEventListener('click', e => {
@@ -2512,8 +3236,200 @@
 			if (btn) btn.classList.toggle('selected');
 		});
 
-		document.getElementById('ym-panel-content').addEventListener('click', async e => {
-			if (e.target.id === 'ym-sort-questions' || e.target.id === 'ym-sort-spots') return;
+		// 認証・マイページモーダルイベント
+		const authBody = document.getElementById('ym-auth-modal-body');
+		authBody.addEventListener('click', async e => {
+			const tabBtn = e.target.closest('[data-auth-tab]');
+			if (tabBtn) {
+				state.authModalTab = tabBtn.dataset.authTab;
+				renderAuthModalContent();
+				return;
+			}
+			const copyBtn = e.target.closest('[data-copy-text]');
+			if (copyBtn) {
+				try {
+					await navigator.clipboard.writeText(copyBtn.dataset.copyText);
+					copyBtn.textContent = 'コピー済み';
+				} catch (err) {}
+				return;
+			}
+			if (e.target.id === 'ym-cred-done-btn') {
+				state.pendingCredentials = null;
+				await openAuthModal('mypage');
+				renderActivePanel();
+				return;
+			}
+			if (e.target.id === 'ym-reissue-pw-btn') {
+				if (!window.confirm('パスワードを再発行しますか？以前のパスワードは使えなくなります。')) return;
+				try {
+					const res = await apiFetch('/auth/reissue-password', { method: 'POST', body: JSON.stringify({}) });
+					if (res && res.token) {
+						saveAuth({ token: res.token, user: res.user });
+						state.pendingCredentials = { username: res.username, password: res.generated_password };
+						renderAuthModalContent();
+					}
+				} catch (err) {
+					alert(err.message);
+				}
+				return;
+			}
+			if (e.target.id === 'ym-logout-btn') {
+				try {
+					await apiFetch('/auth/logout', { method: 'POST', body: JSON.stringify({}) });
+				} catch (err) {}
+				saveAuth(null);
+				document.getElementById('ym-auth-modal').classList.remove('open');
+				renderActivePanel();
+				return;
+			}
+			const openMyShiori = e.target.closest('[data-mypage-open-shiori]');
+			if (openMyShiori) {
+				const code = openMyShiori.dataset.mypageOpenShiori;
+				document.getElementById('ym-auth-modal').classList.remove('open');
+				await openShioriByCode(code, 'day');
+			}
+		});
+
+		authBody.addEventListener('submit', async e => {
+			e.preventDefault();
+			if (e.target.id === 'ym-register-form') {
+				const nickname = document.getElementById('ym-reg-nickname').value.trim();
+				try {
+					const res = await apiFetch('/auth/register', {
+						method: 'POST',
+						body: JSON.stringify({ nickname })
+					});
+					if (res && res.token) {
+						saveAuth({ token: res.token, user: res.user });
+						state.pendingCredentials = {
+							username: res.generated_username,
+							password: res.generated_password
+						};
+						renderAuthModalContent();
+						renderActivePanel();
+					}
+				} catch (err) {
+					alert(err.message);
+				}
+			} else if (e.target.id === 'ym-login-form') {
+				const username = document.getElementById('ym-login-username').value.trim();
+				const password = document.getElementById('ym-login-password').value;
+				try {
+					const res = await apiFetch('/auth/login', {
+						method: 'POST',
+						body: JSON.stringify({ username, password })
+					});
+					if (res && res.token) {
+						saveAuth({ token: res.token, user: res.user });
+						state.mypageData = res;
+						state.likedSpotIds = new Set((res.liked_spots || []).map(s => Number(s.id)));
+						renderAuthModalContent();
+						renderActivePanel();
+					}
+				} catch (err) {
+					alert(err.message);
+				}
+			} else if (e.target.id === 'ym-profile-form') {
+				const display_name = document.getElementById('ym-profile-nickname').value.trim();
+				const default_anonymous = document.getElementById('ym-profile-anon').checked ? 1 : 0;
+				try {
+					const res = await apiFetch('/auth/profile', {
+						method: 'POST',
+						body: JSON.stringify({ display_name, default_anonymous })
+					});
+					if (res && res.user && state.auth) {
+						state.auth.user = res.user;
+						saveAuth(state.auth);
+						alert('プロフィール設定を保存しました。');
+						renderAuthModalContent();
+					}
+				} catch (err) {
+					alert(err.message);
+				}
+			}
+		});
+
+		// メインパネル内イベント
+		const panelEl = document.getElementById('ym-panel-content');
+		panelEl.addEventListener('input', e => {
+			if (e.target.id === 'ym-q-search-input') {
+				state.questionSearchQuery = e.target.value;
+				renderActivePanel();
+			}
+		});
+
+		panelEl.addEventListener('click', async e => {
+			if (e.target.id === 'ym-sort-questions' || e.target.id === 'ym-sort-spots' || e.target.id === 'ym-q-search-input') return;
+
+			if (e.target.id === 'ym-q-search-clear-btn') {
+				state.questionSearchQuery = '';
+				renderActivePanel();
+				return;
+			}
+
+			const createQQueryBtn = e.target.closest('[data-create-q-with-query]');
+			if (createQQueryBtn) {
+				const query = createQQueryBtn.dataset.createQWithQuery || '';
+				if (state.selectedVenueId > 0) {
+					document.getElementById('ym-q-venue').value = String(state.selectedVenueId);
+				}
+				document.getElementById('ym-q-title').value = query.slice(0, 60);
+				if (state.auth && state.auth.user) {
+					document.getElementById('ym-q-nickname').value = state.auth.user.display_name || state.auth.user.username;
+				}
+				document.getElementById('ym-question-modal').classList.add('open');
+				return;
+			}
+
+			if (e.target.id === 'ym-clear-picks-btn') {
+				state.picksSpotIds = [];
+				updateUrlParam('picks', null, false);
+				await refreshMainMapPins();
+				renderActivePanel();
+				return;
+			}
+
+			if (e.target.id === 'ym-import-picks-shiori-btn') {
+				if (!state.activeShiori) {
+					state.pendingCandidateSpotId = state.picksSpotIds[0] || 0;
+					openCreateShioriModal();
+					return;
+				}
+				state.activeShiori.items = state.activeShiori.items || [];
+				state.picksSpotIds.forEach(sid => {
+					if (!state.activeShiori.items.some(it => Number(it.spot_id) === sid)) {
+						state.activeShiori.items.push({
+							item_type: 'candidate',
+							spot_id: sid,
+							day_number: state.activeShioriDay,
+							custom_time: '',
+							custom_title: '',
+							memo: ''
+						});
+					}
+				});
+				await persistActiveShiori();
+				renderActiveShioriDock();
+				alert('ピックアップ店舗をしおり候補へ追加しました！');
+				return;
+			}
+
+			if (e.target.id === 'ym-copy-picks-url-btn') {
+				const ids = getFilteredSpots().slice(0, 20).map(s => s.id);
+				if (!ids.length) return;
+				const url = `${window.location.origin}${window.location.pathname}?picks=${ids.join(',')}`;
+				await navigator.clipboard.writeText(url);
+				alert('絞り込み中の店舗リスト共有URL (?picks=) をコピーしました！');
+				return;
+			}
+
+			const copyPicksBtn = e.target.closest('[data-copy-picks]');
+			if (copyPicksBtn) {
+				const url = `${window.location.origin}${window.location.pathname}?picks=${copyPicksBtn.dataset.copyPicks}`;
+				await navigator.clipboard.writeText(url);
+				alert('店舗リスト共有URL (?picks=) をコピーしました！');
+				return;
+			}
 
 			const abuseBtn = e.target.closest('[data-abuse-type][data-abuse-id]');
 			if (abuseBtn) {
@@ -2521,7 +3437,7 @@
 				const reason = window.prompt('通報理由を入力してください（任意）：', '');
 				if (reason === null) return;
 				try {
-					const res = await apiFetch('/abuse/report', {
+					const res = await apiFetch('/report', {
 						method: 'POST',
 						body: JSON.stringify({
 							target_type: abuseBtn.dataset.abuseType,
@@ -2544,8 +3460,10 @@
 				document.getElementById('ym-report-spot-id').value = reportOpenBtn.dataset.openReportSpot;
 				document.getElementById('ym-report-question-id').value = reportOpenBtn.dataset.openReportQ || '0';
 				document.getElementById('ym-report-comment').value = '';
-				if (state.auth && state.auth.username) {
-					document.getElementById('ym-report-nickname').value = state.auth.username;
+				const rFile = document.getElementById('ym-report-image-file');
+				if (rFile) rFile.value = '';
+				if (state.auth && state.auth.user) {
+					document.getElementById('ym-report-nickname').value = state.auth.user.display_name || state.auth.user.username;
 				}
 				document.getElementById('ym-report-modal').classList.add('open');
 				return;
@@ -2555,6 +3473,30 @@
 			if (cloneBtn) {
 				e.stopPropagation();
 				await cloneShioriByCode(cloneBtn.dataset.cloneShioriCode);
+				return;
+			}
+
+			const likeShioriBtn = e.target.closest('[data-like-shiori-code]');
+			if (likeShioriBtn) {
+				e.stopPropagation();
+				const code = likeShioriBtn.dataset.likeShioriCode;
+				try {
+					const res = await apiFetch(`/shiori/${encodeURIComponent(code)}/like`, {
+						method: 'POST',
+						body: JSON.stringify({})
+					});
+					const pl = state.publicPlans.find(p => p.share_code === code);
+					if (pl && res) pl.likes_count = res.likes_count;
+					if (state.activeShiori && state.activeShiori.share_code === code && res) {
+						state.activeShiori.likes_count = res.likes_count;
+					}
+					renderActivePanel();
+					if (res && res.already_liked) {
+						alert('すでに「参考になった」を押しています。');
+					}
+				} catch (err) {
+					alert(err.message);
+				}
 				return;
 			}
 
@@ -2606,11 +3548,7 @@
 				try {
 					const res = await apiFetch(`/questions/${qid}/close`, {
 						method: 'POST',
-						body: JSON.stringify({
-							reopen,
-							auth_username: state.auth ? state.auth.username : '',
-							auth_password: state.auth ? state.auth.password : ''
-						})
+						body: JSON.stringify({ reopen })
 					});
 					applyPayload(res.payload);
 					renderActivePanel();
@@ -2662,9 +3600,23 @@
 			if (likeBtn) {
 				e.stopPropagation();
 				const sid = Number(likeBtn.dataset.likeSpot);
-				const res = await apiFetch(`/spots/${sid}/like`, { method: 'POST' });
-				const sp = getSpotById(sid);
-				if (sp && res) sp.likes_count = res.likes_count;
+				await handleLikeSpot(sid);
+				return;
+			}
+
+			// スポットカード1タップで展開＋地図起動・ピン強調＋店名リンク化
+			const spotCard = e.target.closest('[data-open-spot-card]');
+			if (spotCard && !e.target.closest('button') && !e.target.closest('a') && !e.target.closest('.ym-spot-accordion-panel')) {
+				const sid = Number(spotCard.dataset.openSpotCard);
+				state.expandedSpotId = (Number(state.expandedSpotId) === sid) ? 0 : sid;
+				const s = getSpotById(sid);
+				if (s && state.expandedSpotId === sid) {
+					showMainSpotDrawer(s);
+					if (state.mainMap && s.lat && s.lng) {
+						state.mainMap.panTo({ lat: Number(s.lat), lng: Number(s.lng) });
+						state.mainMap.setZoom(16);
+					}
+				}
 				renderActivePanel();
 				return;
 			}
@@ -2707,16 +3659,7 @@
 
 			const openShioriBtn = e.target.closest('[data-open-shiori-code]');
 			if (openShioriBtn) {
-				const code = openShioriBtn.dataset.openShioriCode;
-				const res = await apiFetch(`/shiori/${encodeURIComponent(code)}`, { method: 'GET' });
-				if (res && res.plan) {
-					state.activeShiori = res.plan;
-					state.activeShioriDay = 1;
-					state.shioriViewMode = 'day';
-					updateUrlParam('shiori', code, true);
-					localStorage.setItem(STORAGE_KEYS.activeShioriCode, code);
-					renderActivePanel();
-				}
+				await openShioriByCode(openShioriBtn.dataset.openShioriCode, 'matrix');
 				return;
 			}
 
@@ -2746,15 +3689,11 @@
 			}
 
 			if (e.target.id === 'ym-shiori-add-point-btn' || e.target.id === 'ym-shiori-add-candidate-btn') {
-				state.spotSelectedPlace = null;
-				document.getElementById('ym-spot-mode').value = 'shiori_candidate';
-				document.getElementById('ym-spot-target-hour').value = '';
-				document.getElementById('ym-spot-modal-title').textContent = '予定・地点を追加する';
-				document.getElementById('ym-spot-selected-badge').textContent = '';
-				if (state.activeShiori && state.activeShiori.venue_id) {
-					document.getElementById('ym-spot-venue').value = String(state.activeShiori.venue_id);
-				}
-				document.getElementById('ym-spot-modal').classList.add('open');
+				openSpotModal({
+					mode: 'shiori_candidate',
+					modalTitle: '予定・地点を追加する',
+					venueId: state.activeShiori ? state.activeShiori.venue_id : state.selectedVenueId
+				});
 				return;
 			}
 
@@ -2791,16 +3730,16 @@
 			}
 
 			const matrixCell = e.target.closest('[data-matrix-day][data-matrix-hour]');
-			if (matrixCell && state.activeShiori && isShioriOwner(state.activeShiori) && !e.target.closest('button')) {
+			if (matrixCell && state.activeShiori && isShioriOwner(state.activeShiori) && !e.target.closest('button') && !e.target.closest('a')) {
 				const dayNum = Number(matrixCell.dataset.matrixDay);
 				const hour = matrixCell.dataset.matrixHour;
 				state.activeShioriDay = dayNum;
-				state.spotSelectedPlace = null;
-				document.getElementById('ym-spot-mode').value = 'shiori_scheduled';
-				document.getElementById('ym-spot-target-hour').value = hour;
-				document.getElementById('ym-spot-modal-title').textContent = `${dayNum}日目 ${hour} に予定・地点を追加する`;
-				document.getElementById('ym-spot-selected-badge').textContent = '';
-				document.getElementById('ym-spot-modal').classList.add('open');
+				openSpotModal({
+					mode: 'shiori_scheduled',
+					targetHour: hour,
+					modalTitle: `${dayNum}日目 ${hour} に予定・地点を追加する`,
+					venueId: state.activeShiori.venue_id
+				});
 				return;
 			}
 
@@ -2817,17 +3756,17 @@
 					state.selectedCandidateIndex = null;
 					await persistActiveShiori();
 				} else if (!e.target.closest('.ym-cal-event-card')) {
-					state.spotSelectedPlace = null;
-					document.getElementById('ym-spot-mode').value = 'shiori_scheduled';
-					document.getElementById('ym-spot-target-hour').value = hour;
-					document.getElementById('ym-spot-modal-title').textContent = `${hour} に予定・地点を追加する`;
-					document.getElementById('ym-spot-selected-badge').textContent = '';
-					document.getElementById('ym-spot-modal').classList.add('open');
+					openSpotModal({
+						mode: 'shiori_scheduled',
+						targetHour: hour,
+						modalTitle: `${hour} に予定・地点を追加する`,
+						venueId: state.activeShiori.venue_id
+					});
 				}
 			}
 		});
 
-		document.getElementById('ym-panel-content').addEventListener('change', e => {
+		panelEl.addEventListener('change', e => {
 			if (e.target.id === 'ym-sort-questions') {
 				state.sortBy.questions = e.target.value;
 				renderActivePanel();
@@ -2837,7 +3776,6 @@
 			}
 		});
 
-		const panelEl = document.getElementById('ym-panel-content');
 		panelEl.addEventListener('dragstart', e => {
 			const dragEl = e.target.closest('[data-drag-item-idx]');
 			if (!dragEl) return;
@@ -2901,37 +3839,45 @@
 			})();
 
 			const tags = Array.from(document.querySelectorAll('#ym-helper-tags-grid .ym-push-btn.selected')).map(b => b.dataset.tag);
+			const categories = [primaryCat];
 			if (state.helperLocalFoodSelected && primaryCat !== 'local_food') {
+				categories.push('local_food');
 				tags.push('名物・ご当地');
 			}
 
 			const budget = document.getElementById('ym-helper-budget').value;
 			const typedName = document.getElementById('ym-helper-place-search').value.trim();
 			const placeName = typedName || (state.helperSelectedPlace ? state.helperSelectedPlace.place_name : '');
-			const selRating = state.helperSelectedPlace ? Number(state.helperSelectedPlace.rating || 0) : 0;
-			const selRatingCount = state.helperSelectedPlace
-				? Number(state.helperSelectedPlace.user_rating_count || state.helperSelectedPlace.user_ratings_total || 0)
-				: 0;
-			const selWeekdays = (state.helperSelectedPlace && Array.isArray(state.helperSelectedPlace.weekday_descriptions))
+			if (!placeName || !state.helperSelectedPlace) {
+				alert('地図上のピン・候補チップ・検索候補からお店を選択してください。');
+				return;
+			}
+
+			const selRating = Number(state.helperSelectedPlace.rating || 0);
+			const selRatingCount = Number(state.helperSelectedPlace.user_rating_count || 0);
+			const selWeekdays = Array.isArray(state.helperSelectedPlace.weekday_descriptions)
 				? state.helperSelectedPlace.weekday_descriptions
 				: [];
 
 			try {
+				const hpVal = e.target.querySelector('[name="website"]').value;
 				const res = await apiFetch('/spots', {
 					method: 'POST',
 					body: JSON.stringify({
-						existing_spot_id: state.helperSelectedPlace ? state.helperSelectedPlace.existing_spot_id : 0,
+						website: hpVal,
+						existing_spot_id: state.helperSelectedPlace.existing_spot_id || 0,
 						venue_id: q.venue_id,
 						question_id: q.id,
 						spot_type: 'local_rec',
 						category: primaryCat,
+						categories,
 						time_slot: q.time_slot || 'anytime',
 						place_name: placeName,
-						address: state.helperSelectedPlace ? state.helperSelectedPlace.address : '',
+						address: state.helperSelectedPlace.address || '',
 						business_hours: document.getElementById('ym-helper-hours').value.trim(),
-						google_place_id: state.helperSelectedPlace ? state.helperSelectedPlace.google_place_id : '',
-						lat: state.helperSelectedPlace ? state.helperSelectedPlace.lat : 0,
-						lng: state.helperSelectedPlace ? state.helperSelectedPlace.lng : 0,
+						google_place_id: state.helperSelectedPlace.google_place_id || '',
+						lat: state.helperSelectedPlace.lat || 0,
+						lng: state.helperSelectedPlace.lng || 0,
 						comment: document.getElementById('ym-helper-comment').value.trim(),
 						nickname: document.getElementById('ym-helper-nickname').value.trim(),
 						tags,
@@ -2940,9 +3886,7 @@
 							budget ? { budget } : {},
 							selRating ? { rating: selRating, user_rating_count: selRatingCount } : {},
 							selWeekdays.length ? { weekday_descriptions: selWeekdays } : {}
-						),
-						auth_username: state.auth ? state.auth.username : '',
-						auth_password: state.auth ? state.auth.password : ''
+						)
 					})
 				});
 				applyPayload(res.payload);
@@ -2950,6 +3894,7 @@
 				state.expandedQuestionId = q.id;
 				await refreshMainMapPins();
 				renderActivePanel();
+				maybeShowGuestSignupNudge();
 			} catch (err) {
 				alert(err.message);
 			}
@@ -2959,19 +3904,40 @@
 			e.preventDefault();
 			const spotId = Number(document.getElementById('ym-report-spot-id').value || 0);
 			const questionId = Number(document.getElementById('ym-report-question-id').value || 0);
+			const comment = document.getElementById('ym-report-comment').value.trim();
+			const shareX = document.getElementById('ym-report-share-x').checked;
 			if (!spotId) return;
+			if (containsUrlText(comment)) {
+				alert('追記レポにはURLやリンクを含めることはできません。');
+				return;
+			}
 			try {
+				let imageUrl = '';
+				const fileInput = document.getElementById('ym-report-image-file');
+				if (fileInput && fileInput.files && fileInput.files[0]) {
+					imageUrl = await uploadImageFile(fileInput.files[0]);
+				}
+				const hpVal = e.target.querySelector('[name="website"]').value;
 				const res = await apiFetch(`/spots/${spotId}/reports`, {
 					method: 'POST',
 					body: JSON.stringify({
+						website: hpVal,
 						question_id: questionId,
-						comment: document.getElementById('ym-report-comment').value.trim(),
+						comment,
+						image_url: imageUrl,
 						nickname: document.getElementById('ym-report-nickname').value.trim()
 					})
 				});
 				applyPayload(res.payload);
 				document.getElementById('ym-report-modal').classList.remove('open');
 				renderActivePanel();
+
+				if (shareX) {
+					const sp = getSpotById(spotId);
+					const xText = `${sp ? sp.place_name + ' ' : ''}${comment}\n${window.location.origin}${window.location.pathname}\n${ymConfig.hashtag}`;
+					window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(xText)}`, '_blank', 'noopener');
+				}
+				maybeShowGuestSignupNudge();
 			} catch (err) {
 				alert(err.message);
 			}
@@ -2982,9 +3948,11 @@
 			const catBtn = document.querySelector('#ym-q-cat-grid .ym-push-btn.selected');
 			const timeBtn = document.querySelector('#ym-q-time-grid .ym-push-btn.selected');
 			try {
+				const hpVal = e.target.querySelector('[name="website"]').value;
 				const res = await apiFetch('/questions', {
 					method: 'POST',
 					body: JSON.stringify({
+						website: hpVal,
 						venue_id: Number(document.getElementById('ym-q-venue').value || 0),
 						category: catBtn ? catBtn.dataset.val : 'ramen',
 						time_slot: timeBtn ? timeBtn.dataset.val : 'before_live',
@@ -2994,14 +3962,17 @@
 						body: document.getElementById('ym-q-body').value.trim(),
 						is_urgent: document.getElementById('ym-q-urgent').checked ? 1 : 0,
 						nickname: document.getElementById('ym-q-nickname').value.trim(),
-						auth_username: state.auth ? state.auth.username : '',
-						auth_password: state.auth ? state.auth.password : ''
+						post_anonymous: document.getElementById('ym-q-anonymous').checked ? 1 : 0
 					})
 				});
+				if (res && res.question_id) {
+					recordGuestQuestionId(res.question_id);
+				}
 				applyPayload(res.payload);
 				document.getElementById('ym-question-modal').classList.remove('open');
 				e.target.reset();
 				renderActivePanel();
+				maybeShowGuestSignupNudge();
 			} catch (err) {
 				alert(err.message);
 			}
@@ -3056,9 +4027,6 @@
 				const res = await apiFetch('/shiori', {
 					method: 'POST',
 					body: JSON.stringify({
-						is_guest: state.auth ? 0 : 1,
-						username: state.auth ? state.auth.username : '',
-						password: state.auth ? state.auth.password : '',
 						title,
 						venue_id: venueId,
 						start_date: startDate,
@@ -3069,6 +4037,7 @@
 				});
 				if (res && res.plan) {
 					applyPayload(res.payload);
+					recordGuestShioriCode(res.plan.share_code);
 					state.activeShiori = res.plan;
 					state.activeShioriDay = 1;
 					state.shioriViewMode = 'day';
@@ -3096,6 +4065,17 @@
 
 			if ((mode === 'shiori_candidate' || mode === 'shiori_scheduled') && state.activeShiori) {
 				state.activeShiori.items = state.activeShiori.items || [];
+				if (state.spotPrivateType !== 'spot') {
+					state.activeShiori.extra = state.activeShiori.extra || {};
+					const pList = Array.isArray(state.activeShiori.extra.private_spots) ? state.activeShiori.extra.private_spots : [];
+					pList.push({
+						type: state.spotPrivateType,
+						name: name || PRIVATE_TYPE_LABELS[state.spotPrivateType],
+						lat: state.spotSelectedPlace ? Number(state.spotSelectedPlace.lat || 0) : 0,
+						lng: state.spotSelectedPlace ? Number(state.spotSelectedPlace.lng || 0) : 0
+					});
+					state.activeShiori.extra.private_spots = pList;
+				}
 				state.activeShiori.items.push({
 					item_type: targetHour ? 'custom' : 'candidate',
 					spot_id: 0,
@@ -3110,34 +4090,44 @@
 				return;
 			}
 
-			const selRating = state.spotSelectedPlace ? Number(state.spotSelectedPlace.rating || 0) : 0;
-			const selRatingCount = state.spotSelectedPlace
-				? Number(state.spotSelectedPlace.user_rating_count || state.spotSelectedPlace.user_ratings_total || 0)
-				: 0;
-			const selWeekdays = (state.spotSelectedPlace && Array.isArray(state.spotSelectedPlace.weekday_descriptions))
+			// 公開スポット登録は自由テキスト登録禁止（実在候補の選択必須）
+			if (!state.spotSelectedPlace || (!state.spotSelectedPlace.google_place_id && (!state.spotSelectedPlace.lat || !state.spotSelectedPlace.lng))) {
+				alert('自由入力のみの登録はできません。上の地図をタップするか、検索候補から実在する店舗・施設を選択してください。');
+				return;
+			}
+
+			const selRating = Number(state.spotSelectedPlace.rating || 0);
+			const selRatingCount = Number(state.spotSelectedPlace.user_rating_count || 0);
+			const selWeekdays = Array.isArray(state.spotSelectedPlace.weekday_descriptions)
 				? state.spotSelectedPlace.weekday_descriptions
 				: [];
 
 			try {
+				let imageUrl = '';
+				const fileInput = document.getElementById('ym-spot-image-file');
+				if (fileInput && fileInput.files && fileInput.files[0]) {
+					imageUrl = await uploadImageFile(fileInput.files[0]);
+				}
+				const hpVal = e.target.querySelector('[name="website"]').value;
 				const res = await apiFetch('/spots', {
 					method: 'POST',
 					body: JSON.stringify({
+						website: hpVal,
 						venue_id: venueId,
 						category: catBtn ? catBtn.dataset.val : 'ramen',
-						place_name: name || (state.spotSelectedPlace ? state.spotSelectedPlace.place_name : ''),
-						address: state.spotSelectedPlace ? state.spotSelectedPlace.address : '',
-						business_hours: state.spotSelectedPlace ? state.spotSelectedPlace.business_hours : '',
-						google_place_id: state.spotSelectedPlace ? state.spotSelectedPlace.google_place_id : '',
-						lat: state.spotSelectedPlace ? state.spotSelectedPlace.lat : 0,
-						lng: state.spotSelectedPlace ? state.spotSelectedPlace.lng : 0,
+						place_name: state.spotSelectedPlace.place_name || name,
+						address: state.spotSelectedPlace.address || '',
+						business_hours: state.spotSelectedPlace.business_hours || '',
+						google_place_id: state.spotSelectedPlace.google_place_id || '',
+						lat: state.spotSelectedPlace.lat || 0,
+						lng: state.spotSelectedPlace.lng || 0,
 						comment: comment || 'おすすめスポット',
+						image_url: imageUrl,
 						extra: Object.assign(
 							{},
 							selRating ? { rating: selRating, user_rating_count: selRatingCount } : {},
 							selWeekdays.length ? { weekday_descriptions: selWeekdays } : {}
-						),
-						auth_username: state.auth ? state.auth.username : '',
-						auth_password: state.auth ? state.auth.password : ''
+						)
 					})
 				});
 				applyPayload(res.payload);
@@ -3146,39 +4136,47 @@
 				e.target.reset();
 				await refreshMainMapPins();
 				renderActivePanel();
+				maybeShowGuestSignupNudge();
 			} catch (err) {
 				alert(err.message);
 			}
 		});
+	}
 
-		document.getElementById('ym-auth-form').addEventListener('submit', async e => {
-			e.preventDefault();
-			const username = document.getElementById('ym-auth-username').value.trim();
-			const password = document.getElementById('ym-auth-password').value;
-			try {
-				const res = await apiFetch('/shiori/auth', {
-					method: 'POST',
-					body: JSON.stringify({ username, password })
-				});
-				saveAuth({ username: res.username, password, is_official: res.is_official });
-				document.getElementById('ym-open-auth-btn').textContent = res.username;
-				document.getElementById('ym-open-auth-btn').classList.add('logged-in');
-				document.getElementById('ym-auth-modal').classList.remove('open');
-				renderActivePanel();
-			} catch (err) {
-				alert(err.message);
+	async function handleLikeSpot(sid) {
+		if (!state.auth || !state.auth.token) {
+			if (window.confirm('「助かった！」を押すにはニックネーム登録（無料・10秒）またはログインが必要です。登録・ログイン画面を開きますか？')) {
+				openAuthModal('signup');
 			}
-		});
+			return;
+		}
+		try {
+			const res = await apiFetch(`/spots/${sid}/like`, { method: 'POST', body: JSON.stringify({}) });
+			const sp = getSpotById(sid);
+			if (sp && res) sp.likes_count = res.likes_count;
+			state.likedSpotIds.add(Number(sid));
+			renderActivePanel();
+		} catch (err) {
+			alert(err.message);
+		}
+	}
 
-		const logoutBtn = document.getElementById('ym-logout-btn');
-		if (logoutBtn) {
-			logoutBtn.addEventListener('click', () => {
-				saveAuth(null);
-				document.getElementById('ym-open-auth-btn').textContent = 'ログイン';
-				document.getElementById('ym-open-auth-btn').classList.remove('logged-in');
-				document.getElementById('ym-auth-modal').classList.remove('open');
+	async function openShioriByCode(code, defaultView = 'matrix') {
+		try {
+			const res = await apiFetch(`/shiori/${encodeURIComponent(code)}`, { method: 'GET' });
+			if (res && res.plan) {
+				state.activeShiori = res.plan;
+				state.activeShioriDay = 1;
+				state.shioriViewMode = defaultView;
+				state.activeTab = 'plans';
+				updateUrlParam('shiori', code, true);
+				localStorage.setItem(STORAGE_KEYS.activeShioriCode, code);
+				syncTabButtons();
 				renderActivePanel();
-			});
+				renderActiveShioriDock();
+			}
+		} catch (err) {
+			alert(err.message);
 		}
 	}
 
