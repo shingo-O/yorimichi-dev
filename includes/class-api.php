@@ -160,6 +160,16 @@ class YM_API {
 
 		register_rest_route(
 			$ns,
+			'/shiori/(?P<id>\d+)/delete',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'delete_shiori' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			$ns,
 			'/shiori/auth',
 			array(
 				'methods'             => 'POST',
@@ -1463,11 +1473,7 @@ class YM_API {
 
 		$plan_data = self::fetch_plan_with_items( $share_code );
 		if ( $plan_data ) {
-			if ( ! empty( $plan_data['is_public'] ) ) {
-				YM_Snapshot_Cache::write_shiori_json( $plan_data );
-			} else {
-				YM_Snapshot_Cache::delete_shiori_json( $share_code );
-			}
+			YM_Snapshot_Cache::delete_shiori_json( $share_code );
 			$plan_data['can_edit'] = true;
 		}
 
@@ -1555,11 +1561,7 @@ class YM_API {
 
 	public static function get_shiori( WP_REST_Request $request ) {
 		global $wpdb;
-		$code      = sanitize_text_field( (string) $request['code'] );
-		$safe_code = preg_replace( '/[^a-zA-Z0-9\-]/', '', $code );
-		$paths     = YM_Snapshot_Cache::get_cache_paths();
-		$json_file = $paths['dir'] . '/shiori-' . $safe_code . '.json';
-
+		$code    = sanitize_text_field( (string) $request['code'] );
 		$t_plans = $wpdb->prefix . 'ym_plans';
 		$db_row  = $wpdb->get_row(
 			$wpdb->prepare(
@@ -1576,28 +1578,88 @@ class YM_API {
 		$actor    = self::resolve_actor( $request, array() );
 		$can_edit = self::can_request_edit_plan_row( $db_row, $request, $actor );
 
-		if ( ! empty( $db_row['is_public'] ) && '' !== $safe_code && file_exists( $json_file ) ) {
-			$raw = file_get_contents( $json_file );
-			if ( false !== $raw ) {
-				$decoded = json_decode( $raw, true );
-				if ( is_array( $decoded ) ) {
-					$decoded['can_edit'] = $can_edit;
-					return rest_ensure_response( array( 'plan' => $decoded ) );
-				}
-			}
-		}
-
 		$plan = self::fetch_plan_with_items( $code );
 		if ( ! $plan ) {
 			return new WP_Error( 'not_found', '指定されたしおりが見つかりませんでした。', array( 'status' => 404 ) );
 		}
-		if ( ! empty( $plan['is_public'] ) ) {
-			YM_Snapshot_Cache::write_shiori_json( $plan );
-		} else {
-			YM_Snapshot_Cache::delete_shiori_json( $code );
-		}
+		YM_Snapshot_Cache::delete_shiori_json( $code );
 		$plan['can_edit'] = $can_edit;
 		return rest_ensure_response( array( 'plan' => $plan ) );
+	}
+
+	public static function delete_shiori( WP_REST_Request $request ) {
+		global $wpdb;
+		$is_admin = current_user_can( 'manage_options' );
+		$user     = YM_Security::get_current_user_row( $request );
+		if ( ! $is_admin && ! $user ) {
+			return new WP_Error( 'auth_required', 'しおりを削除するにはログインが必要です。', array( 'status' => 401 ) );
+		}
+
+		$plan_id = absint( $request['id'] );
+		$t_plans = $wpdb->prefix . 'ym_plans';
+		$t_items = $wpdb->prefix . 'ym_plan_items';
+		$t_likes = $wpdb->prefix . 'ym_likes';
+
+		$plan = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT id, share_code, owner_user_id, owner_username, is_public FROM {$t_plans} WHERE id = %d",
+				$plan_id
+			),
+			ARRAY_A
+		);
+		if ( ! $plan ) {
+			return new WP_Error( 'not_found', '削除対象のしおりが見つかりませんでした。', array( 'status' => 404 ) );
+		}
+
+		$is_owner = false;
+		if ( $is_admin ) {
+			$is_owner = true;
+		} elseif ( $user ) {
+			if ( ! empty( $user['is_official'] ) ) {
+				$is_owner = true;
+			} elseif ( (int) ( $plan['owner_user_id'] ?? 0 ) > 0 && (int) $plan['owner_user_id'] === (int) $user['id'] ) {
+				$is_owner = true;
+			} elseif ( 0 === (int) ( $plan['owner_user_id'] ?? 0 ) && (string) ( $plan['owner_username'] ?? '' ) === (string) $user['username'] ) {
+				$is_owner = true;
+			}
+		}
+
+		if ( ! $is_owner ) {
+			return new WP_Error( 'forbidden', 'このしおりを削除する権限がありません。', array( 'status' => 403 ) );
+		}
+
+		$wpdb->query( 'START TRANSACTION' );
+		$del_items = $wpdb->delete( $t_items, array( 'plan_id' => $plan_id ), array( '%d' ) );
+		$del_likes = $wpdb->delete(
+			$t_likes,
+			array(
+				'target_type' => 'plan',
+				'target_id'   => $plan_id,
+			),
+			array( '%s', '%d' )
+		);
+		$del_plan  = $wpdb->delete( $t_plans, array( 'id' => $plan_id ), array( '%d' ) );
+
+		if ( false === $del_items || false === $del_likes || false === $del_plan ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'delete_failed', 'しおりの削除処理に失敗しました。', array( 'status' => 500 ) );
+		}
+		$wpdb->query( 'COMMIT' );
+
+		$share_code = (string) ( $plan['share_code'] ?? '' );
+		if ( '' !== $share_code ) {
+			YM_Snapshot_Cache::delete_shiori_json( $share_code );
+		}
+		$payload = self::rebuild_snapshot_json();
+
+		return rest_ensure_response(
+			array(
+				'deleted'    => true,
+				'deleted_id' => $plan_id,
+				'share_code' => $share_code,
+				'payload'    => $payload,
+			)
+		);
 	}
 
 	public static function like_shiori( WP_REST_Request $request ) {
@@ -1643,11 +1705,7 @@ class YM_API {
 			$liked = true;
 		}
 
-		$cnt          = (int) $wpdb->get_var( $wpdb->prepare( "SELECT likes_count FROM {$t_plans} WHERE id = %d", $pid ) );
-		$updated_plan = self::fetch_plan_with_items( $code );
-		if ( $updated_plan && ! empty( $updated_plan['is_public'] ) ) {
-			YM_Snapshot_Cache::write_shiori_json( $updated_plan );
-		}
+		$cnt     = (int) $wpdb->get_var( $wpdb->prepare( "SELECT likes_count FROM {$t_plans} WHERE id = %d", $pid ) );
 		$payload = self::rebuild_snapshot_json();
 
 		return rest_ensure_response(
