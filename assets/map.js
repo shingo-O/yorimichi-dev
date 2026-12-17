@@ -93,12 +93,13 @@
 		'16:00', '17:00', '18:00', '19:00', '20:00', '21:00', '22:00', '23:00', '24:00'
 	];
 
-	const HALF_HOURS_OPTIONS = (() => {
+	const QUARTER_HOURS_OPTIONS = (() => {
 		const opts = [];
 		for (let h = 6; h <= 24; h++) {
 			const hh = String(h).padStart(2, '0');
-			opts.push(`${hh}:00`);
-			opts.push(`${hh}:30`);
+			for (const mm of ['00', '15', '30', '45']) {
+				opts.push(`${hh}:${mm}`);
+			}
 		}
 		return opts;
 	})();
@@ -133,9 +134,11 @@
 		selectedCategory: 'all',
 		selectedTimeSlot: 'all',
 		filterOpen: false,
-		mapCollapsed: false,
+		filterPinned: false,
+		mapCollapsed: true,
+		mapsLoadFailed: false,
 		activeTab: 'questions',
-		questionSearchQuery: '',
+		searchQuery: '',
 		expandedQuestionId: 0,
 		expandedSpotId: 0,
 		onlyOpenNow: false,
@@ -536,7 +539,6 @@
 			headers['X-WP-Nonce'] = ymConfig.nonce;
 		}
 		if (state.auth && state.auth.token) {
-			headers['Authorization'] = `Bearer ${state.auth.token}`;
 			headers['X-YM-Auth-Token'] = state.auth.token;
 		}
 		headers['X-YM-Guest-Token'] = getGuestToken();
@@ -632,11 +634,29 @@
 		return upcoming || state.venues[0].id;
 	}
 
-	function waitForGoogleMaps(timeoutMs = 10000) {
-		return new Promise(resolve => {
-			if (window.google && window.google.maps && typeof window.google.maps.importLibrary === 'function') {
-				resolve(true);
-				return;
+	let mapsLoadPromise = null;
+
+	function loadGoogleMapsApi(timeoutMs = 10000) {
+		if (window.google && window.google.maps && typeof window.google.maps.importLibrary === 'function') {
+			return Promise.resolve(true);
+		}
+		if (!ymConfig.hasApiKey || !ymConfig.mapsApiKey || state.mapsLoadFailed) {
+			return Promise.resolve(false);
+		}
+		if (mapsLoadPromise) {
+			return mapsLoadPromise;
+		}
+		mapsLoadPromise = new Promise(resolve => {
+			if (!document.getElementById('ym-google-maps-sdk')) {
+				const script = document.createElement('script');
+				script.id = 'ym-google-maps-sdk';
+				script.async = true;
+				script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(ymConfig.mapsApiKey)}&libraries=places,marker&language=ja&region=JP&loading=async`;
+				script.onerror = () => {
+					state.mapsLoadFailed = true;
+					resolve(false);
+				};
+				document.head.appendChild(script);
 			}
 			const start = Date.now();
 			const timer = setInterval(() => {
@@ -645,10 +665,16 @@
 					resolve(true);
 				} else if (Date.now() - start >= timeoutMs) {
 					clearInterval(timer);
+					state.mapsLoadFailed = true;
 					resolve(false);
 				}
 			}, 100);
 		});
+		return mapsLoadPromise;
+	}
+
+	function waitForGoogleMaps(timeoutMs = 10000) {
+		return loadGoogleMapsApi(timeoutMs);
 	}
 
 	function createAdvMarkerPin(variant = '', tooltipTitle = '', onClickFn = null) {
@@ -719,17 +745,25 @@
 	function syncFilterToggleUi() {
 		const filterBtn = document.getElementById('ym-toggle-filter-btn');
 		const filterBox = document.getElementById('ym-filter-collapsible');
+		const pinBtn = document.getElementById('ym-pin-filter-btn');
 		const mapBtn = document.getElementById('ym-toggle-map-btn');
 		const mapWrap = document.getElementById('ym-map-wrap');
 
-		const activeCount = (state.selectedCategory !== 'all' ? 1 : 0) + (state.selectedTimeSlot !== 'all' ? 1 : 0);
+		const activeCount = (state.selectedCategory !== 'all' ? 1 : 0)
+			+ (state.selectedTimeSlot !== 'all' ? 1 : 0)
+			+ (state.searchQuery.trim() ? 1 : 0);
+		const isOpen = state.filterOpen || state.filterPinned;
 		if (filterBtn) {
-			const arrow = state.filterOpen ? '▴' : '▾';
+			const arrow = isOpen ? '▴' : '▾';
 			filterBtn.textContent = activeCount > 0 ? `絞込(${activeCount}) ${arrow}` : `絞込 ${arrow}`;
 			filterBtn.classList.toggle('has-active', activeCount > 0);
 		}
 		if (filterBox) {
-			filterBox.classList.toggle('open', state.filterOpen);
+			filterBox.classList.toggle('open', isOpen);
+		}
+		if (pinBtn) {
+			pinBtn.classList.toggle('active', state.filterPinned);
+			pinBtn.textContent = state.filterPinned ? '固定中' : 'ピン留め';
 		}
 		if (mapBtn) {
 			mapBtn.textContent = state.mapCollapsed ? '地図 ▾' : '地図 ▴';
@@ -740,10 +774,13 @@
 		}
 	}
 
-	function ensureMapVisible() {
+	async function ensureMapVisible() {
 		if (state.mapCollapsed) {
 			state.mapCollapsed = false;
 			syncFilterToggleUi();
+		}
+		if (!state.mainMap) {
+			await initMainGoogleMap();
 		}
 	}
 
@@ -784,7 +821,7 @@
 			}
 		}
 
-		await initMainGoogleMap();
+		// 地図は Lazy Load（ユーザーが地図を開くか地図操作時に読み込み）
 		renderActivePanel();
 		handleInitialDeepLinks();
 	});
@@ -853,7 +890,7 @@
 			.map(([k, v]) => `<button type="button" class="ym-filter-chip" data-filter-time="${k}">${v.shortLabel}</button>`)
 			.join('');
 
-		const timeSelectOptions = HALF_HOURS_OPTIONS
+		const timeSelectOptions = QUARTER_HOURS_OPTIONS
 			.map(t => `<option value="${t}">${t}</option>`)
 			.join('');
 
@@ -881,6 +918,11 @@
 								<button type="button" id="ym-toggle-map-btn" class="ym-dock-toggle-btn">地図 ▴</button>
 							</div>
 							<div id="ym-filter-collapsible" class="ym-filter-collapsible">
+								<div class="ym-shared-search-row">
+									<input type="search" id="ym-shared-search-input" class="ym-input" value="" placeholder="共通検索（店名・募集・条件・しおり）">
+									<button type="button" id="ym-shared-search-clear-btn" class="ym-btn-secondary" style="display:none; padding:6px 9px; font-size:11.5px;">消去</button>
+									<button type="button" id="ym-pin-filter-btn" class="ym-pin-toggle-btn" title="絞り込み欄を開いたまま固定">ピン留め</button>
+								</div>
 								<div class="ym-chip-row-wrap">
 									<div id="ym-cat-filter-row" class="ym-chip-scroll-row">
 										<span class="ym-row-tag">種類:</span>
@@ -1141,7 +1183,7 @@
 						</div>
 
 						<div class="ym-form-group" id="ym-spot-time-wrap" style="display:none;">
-							<label class="ym-label">時間（30分刻み・未指定なら候補ストックへ）</label>
+							<label class="ym-label">時間（15分刻み・未指定なら候補ストックへ）</label>
 							<select id="ym-spot-target-hour" class="ym-select">
 								<option value="">時間未定（候補ストック / 拠点メモ）</option>
 								${timeSelectOptions}
@@ -1430,6 +1472,7 @@
 			${extraReportsHtml}
 			<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
 				<a href="${mapUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップ ↗</a>
+				<button type="button" class="ym-btn-secondary" data-drawer-jump-spot="${spot.id}">詳細・レポを見る</button>
 				<button type="button" class="ym-btn-secondary" data-drawer-like-spot="${spot.id}" ${isLiked ? 'disabled' : ''}>${isLiked ? '助かった済' : '助かった'} ${spot.likes_count || 0}</button>
 				<button type="button" class="ym-btn-primary" style="padding:6px 10px; font-size:11.5px;" data-drawer-add-shiori="${spot.id}">＋ しおりへ</button>
 			</div>
@@ -1603,6 +1646,7 @@
 	}
 
 	function getFilteredSpots() {
+		const qText = state.searchQuery.trim().toLowerCase();
 		return state.spots.filter(s => {
 			if (state.picksSpotIds.length > 0 && !state.picksSpotIds.includes(Number(s.id))) return false;
 			if (state.selectedVenueId > 0 && Number(s.venue_id) !== Number(state.selectedVenueId)) return false;
@@ -1612,12 +1656,19 @@
 			}
 			if (state.selectedTimeSlot !== 'all' && s.time_slot !== state.selectedTimeSlot && s.time_slot !== 'anytime') return false;
 			if (state.onlyOpenNow && !isSpotOpenNow(s)) return false;
+			if (qText) {
+				const v = getVenueById(s.venue_id);
+				const reportsText = (s.reports || []).map(r => `${r.comment || ''} ${r.nickname || ''}`).join(' ');
+				const tagsText = (s.tags || []).map(t => TAG_LABELS[t] || t).join(' ');
+				const haystack = `${s.place_name || ''} ${s.comment || ''} ${s.nickname || ''} ${getVenueTitle(v)} ${tagsText} ${reportsText}`.toLowerCase();
+				if (!haystack.includes(qText)) return false;
+			}
 			return true;
 		});
 	}
 
 	function getFilteredQuestions() {
-		const qText = state.questionSearchQuery.trim().toLowerCase();
+		const qText = state.searchQuery.trim().toLowerCase();
 		return state.questions.filter(q => {
 			if (state.selectedVenueId > 0 && Number(q.venue_id) !== Number(state.selectedVenueId)) return false;
 			if (state.selectedCategory !== 'all' && normalizeCatKey(q.category) !== state.selectedCategory) return false;
@@ -1747,7 +1798,7 @@
 		});
 
 		const shioriBtnLabel = state.activeShiori ? 'しおりを開く' : '＋ しおり作成';
-		const queryTrim = state.questionSearchQuery.trim();
+		const queryTrim = state.searchQuery.trim();
 
 		const cardsHtml = list.length
 			? list.map(q => {
@@ -1819,22 +1870,7 @@
 	}
 
 	function renderQuestionsTab(panel) {
-		const existingInput = document.getElementById('ym-q-search-input');
-		const listContainer = document.getElementById('ym-q-list-container');
-		if (existingInput && listContainer && document.activeElement === existingInput) {
-			listContainer.innerHTML = buildQuestionsListHtml();
-			return;
-		}
-
-		panel.innerHTML = `
-			<div class="ym-q-search-bar">
-				<input type="search" id="ym-q-search-input" class="ym-input" value="${escapeHtml(state.questionSearchQuery)}" placeholder="検索（募集・条件・店名・コメント）">
-				${state.questionSearchQuery ? `<button type="button" id="ym-q-search-clear-btn" class="ym-btn-secondary">クリア</button>` : ''}
-			</div>
-			<div id="ym-q-list-container">
-				${buildQuestionsListHtml()}
-			</div>
-		`;
+		panel.innerHTML = `<div id="ym-q-list-container">${buildQuestionsListHtml()}</div>`;
 	}
 
 	function renderHelperSelectedPlaceCard(placeData, statusLabel = '選択中の地点') {
@@ -2465,8 +2501,17 @@
 			return;
 		}
 
+		const qText = state.searchQuery.trim().toLowerCase();
 		const plans = state.publicPlans
-			.filter(pl => state.selectedVenueId === 0 || Number(pl.venue_id) === Number(state.selectedVenueId))
+			.filter(pl => {
+				if (state.selectedVenueId !== 0 && Number(pl.venue_id) !== Number(state.selectedVenueId)) return false;
+				if (qText) {
+					const v = getVenueById(pl.venue_id);
+					const haystack = `${pl.title || ''} ${pl.owner_username || ''} ${getVenueTitle(v)}`.toLowerCase();
+					if (!haystack.includes(qText)) return false;
+				}
+				return true;
+			})
 			.slice()
 			.sort((a, b) => {
 				if (state.sortBy.plans === 'likes') return (b.likes_count || 0) - (a.likes_count || 0);
@@ -3201,16 +3246,54 @@
 	}
 
 	function bindGlobalEvents() {
-		// 絞り込み・地図の折りたたみトグル
+		// 絞り込み・ピン留め・共通検索・地図の折りたたみトグル
 		document.getElementById('ym-toggle-filter-btn').addEventListener('click', () => {
-			state.filterOpen = !state.filterOpen;
+			if (state.filterPinned) {
+				state.filterPinned = false;
+				state.filterOpen = false;
+			} else {
+				state.filterOpen = !state.filterOpen;
+			}
 			syncFilterToggleUi();
 		});
 
-		document.getElementById('ym-toggle-map-btn').addEventListener('click', () => {
-			state.mapCollapsed = !state.mapCollapsed;
-			if (state.mapCollapsed) closeMainSpotDrawer();
+		document.getElementById('ym-pin-filter-btn').addEventListener('click', () => {
+			state.filterPinned = !state.filterPinned;
+			state.filterOpen = state.filterPinned;
 			syncFilterToggleUi();
+		});
+
+		const sharedSearchInput = document.getElementById('ym-shared-search-input');
+		const sharedSearchClear = document.getElementById('ym-shared-search-clear-btn');
+		sharedSearchInput.addEventListener('input', async e => {
+			state.searchQuery = e.target.value;
+			if (sharedSearchClear) {
+				sharedSearchClear.style.display = state.searchQuery ? 'inline-flex' : 'none';
+			}
+			syncFilterToggleUi();
+			await refreshMainMapPins();
+			renderActivePanel();
+		});
+		sharedSearchClear.addEventListener('click', async () => {
+			state.searchQuery = '';
+			sharedSearchInput.value = '';
+			sharedSearchClear.style.display = 'none';
+			syncFilterToggleUi();
+			await refreshMainMapPins();
+			renderActivePanel();
+		});
+
+		document.getElementById('ym-toggle-map-btn').addEventListener('click', async () => {
+			state.mapCollapsed = !state.mapCollapsed;
+			if (state.mapCollapsed) {
+				closeMainSpotDrawer();
+				syncFilterToggleUi();
+			} else {
+				syncFilterToggleUi();
+				if (!state.mainMap) {
+					await initMainGoogleMap();
+				}
+			}
 		});
 
 		// 開いている「⋯」メニューを外側タップで閉じる
@@ -3282,6 +3365,21 @@
 				}
 				await refreshMainMapPins();
 				renderActivePanel();
+				return;
+			}
+			const jumpSpotBtn = e.target.closest('[data-drawer-jump-spot]');
+			if (jumpSpotBtn) {
+				const sid = Number(jumpSpotBtn.dataset.drawerJumpSpot || 0);
+				closeMainSpotDrawer();
+				state.activeTab = 'spots';
+				state.expandedSpotId = sid;
+				syncTabButtons();
+				await refreshMainMapPins();
+				renderActivePanel();
+				setTimeout(() => {
+					const cardEl = document.querySelector(`[data-open-spot-card="${sid}"]`);
+					if (cardEl) cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+				}, 80);
 				return;
 			}
 			const addShioriBtn = e.target.closest('[data-drawer-add-shiori]');
@@ -3655,21 +3753,8 @@
 
 		// メインパネル内イベント
 		const panelEl = document.getElementById('ym-panel-content');
-		panelEl.addEventListener('input', e => {
-			if (e.target.id === 'ym-q-search-input') {
-				state.questionSearchQuery = e.target.value;
-				renderActivePanel();
-			}
-		});
-
 		panelEl.addEventListener('click', async e => {
-			if (e.target.id === 'ym-sort-questions' || e.target.id === 'ym-sort-spots' || e.target.id === 'ym-q-search-input') return;
-
-			if (e.target.id === 'ym-q-search-clear-btn') {
-				state.questionSearchQuery = '';
-				renderActivePanel();
-				return;
-			}
+			if (e.target.id === 'ym-sort-questions' || e.target.id === 'ym-sort-spots') return;
 
 			const createQQueryBtn = e.target.closest('[data-create-q-with-query]');
 			if (createQQueryBtn) {
@@ -3870,7 +3955,7 @@
 				e.stopPropagation();
 				const s = getSpotById(Number(focusBtn.dataset.focusSpot));
 				if (s) {
-					ensureMapVisible();
+					await ensureMapVisible();
 					showMainSpotDrawer(s);
 					if (state.mainMap && s.lat && s.lng) {
 						state.mainMap.panTo({ lat: Number(s.lat), lng: Number(s.lng) });
@@ -3900,7 +3985,7 @@
 				state.expandedSpotId = (Number(state.expandedSpotId) === sid) ? 0 : sid;
 				const s = getSpotById(sid);
 				if (s && state.expandedSpotId === sid) {
-					ensureMapVisible();
+					await ensureMapVisible();
 					showMainSpotDrawer(s);
 					if (state.mainMap && s.lat && s.lng) {
 						state.mainMap.panTo({ lat: Number(s.lat), lng: Number(s.lng) });
@@ -3918,7 +4003,7 @@
 				e.stopPropagation();
 				const s = getSpotById(Number(focusCard.dataset.focusSpotCard));
 				if (s) {
-					ensureMapVisible();
+					await ensureMapVisible();
 					showMainSpotDrawer(s);
 					if (state.mainMap && s.lat && s.lng) {
 						state.mainMap.panTo({ lat: Number(s.lat), lng: Number(s.lng) });
@@ -3939,7 +4024,7 @@
 				state.expandedQuestionId = nextId;
 				updateUrlParam('q', nextId > 0 ? nextId : null, false);
 				closeMainSpotDrawer();
-				if (nextId > 0) ensureMapVisible();
+				if (nextId > 0) await ensureMapVisible();
 				await refreshMainMapPins();
 				renderActivePanel();
 				return;
@@ -4337,6 +4422,52 @@
 					memo: ''
 				});
 				state.pendingCandidateSpotId = 0;
+			}
+
+			// ライブ当日のみ、ライブ本番時間（開場・開演）の自動配置と「グッズ受け取り」未配置プリセットを追加
+			const targetVenue = getVenueById(venueId);
+			if (targetVenue && Array.isArray(targetVenue.event_dates) && startDate) {
+				const baseDate = new Date(startDate + 'T00:00:00');
+				let goodsPresetAdded = false;
+				if (!isNaN(baseDate.getTime())) {
+					for (let dIdx = 0; dIdx < daysCount; dIdx++) {
+						const cur = new Date(baseDate.getTime() + dIdx * 86400000);
+						const yyyy = cur.getFullYear();
+						const mm = String(cur.getMonth() + 1).padStart(2, '0');
+						const dd = String(cur.getDate()).padStart(2, '0');
+						const dateIso = `${yyyy}-${mm}-${dd}`;
+						if (targetVenue.event_dates.includes(dateIso)) {
+							const dayNum = dIdx + 1;
+							if (!goodsPresetAdded) {
+								initialItems.push({
+									item_type: 'candidate',
+									spot_id: 0,
+									day_number: dayNum,
+									custom_time: '',
+									custom_title: 'グッズ受け取り',
+									memo: '受取枠に合わせて15分枠へ配置'
+								});
+								goodsPresetAdded = true;
+							}
+							initialItems.push({
+								item_type: 'custom',
+								spot_id: 0,
+								day_number: dayNum,
+								custom_time: targetVenue.open_time || '17:00',
+								custom_title: `${getVenueTitle(targetVenue)} 開場`,
+								memo: ''
+							});
+							initialItems.push({
+								item_type: 'custom',
+								spot_id: 0,
+								day_number: dayNum,
+								custom_time: targetVenue.start_time || '18:00',
+								custom_title: `${getVenueTitle(targetVenue)} 開演`,
+								memo: ''
+							});
+						}
+					}
+				}
 			}
 
 			const submitBtn = e.target.querySelector('button[type="submit"]');

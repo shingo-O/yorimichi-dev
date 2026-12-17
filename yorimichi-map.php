@@ -743,15 +743,21 @@ function ym_handle_admin_post_action(): void {
 				ym_set_admin_notice( 'error', '対象IDが不正です。' );
 				break;
 			}
+			$plan_share_code = (string) $wpdb->get_var( $wpdb->prepare( "SELECT share_code FROM {$p}ym_plans WHERE id = %d", $id ) );
 			if ( 'delete' === $subact ) {
 				$wpdb->delete( "{$p}ym_plans", array( 'id' => $id ), array( '%d' ) );
 				$wpdb->delete( "{$p}ym_plan_items", array( 'plan_id' => $id ), array( '%d' ) );
+				if ( '' !== $plan_share_code && class_exists( 'YM_Snapshot_Cache' ) ) {
+					YM_Snapshot_Cache::delete_shiori_json( $plan_share_code );
+				}
 				ym_rebuild_snapshot();
 				ym_set_admin_notice( 'success', '旅のしおり（ID:' . $id . '）を削除しました。' );
 			} else {
 				$start_date = ym_validate_event_dates_csv( sanitize_text_field( (string) wp_unslash( $_POST['start_date'] ?? '' ) ) );
 				$start_one  = '' !== $start_date ? explode( ',', $start_date )[0] : '';
 				$max_days   = class_exists( 'YM_Config' ) ? YM_Config::SHIORI_MAX_DAYS : 7;
+				$is_public  = isset( $_POST['is_public'] ) ? 1 : 0;
+				$is_hidden  = isset( $_POST['is_hidden'] ) ? 1 : 0;
 				$wpdb->update(
 					"{$p}ym_plans",
 					array(
@@ -761,14 +767,17 @@ function ym_handle_admin_post_action(): void {
 						'days_count'     => max( 1, min( $max_days, absint( $_POST['days_count'] ?? 1 ) ) ),
 						'owner_username' => mb_substr( sanitize_text_field( (string) wp_unslash( $_POST['owner_username'] ?? 'ゲスト遠征民' ) ), 0, 60 ),
 						'note'           => sanitize_textarea_field( (string) wp_unslash( $_POST['note'] ?? '' ) ),
-						'is_public'      => isset( $_POST['is_public'] ) ? 1 : 0,
-						'is_hidden'      => isset( $_POST['is_hidden'] ) ? 1 : 0,
+						'is_public'      => $is_public,
+						'is_hidden'      => $is_hidden,
 						'updated_at'     => current_time( 'mysql' ),
 					),
 					array( 'id' => $id ),
 					array( '%d', '%s', '%s', '%d', '%s', '%s', '%d', '%d', '%s' ),
 					array( '%d' )
 				);
+				if ( '' !== $plan_share_code && class_exists( 'YM_Snapshot_Cache' ) && ( ! $is_public || $is_hidden ) ) {
+					YM_Snapshot_Cache::delete_shiori_json( $plan_share_code );
+				}
 				ym_rebuild_snapshot();
 				ym_set_admin_notice( 'success', '旅のしおり（ID:' . $id . '）を更新しました。' );
 			}
@@ -1482,21 +1491,7 @@ function ym_render_map_shortcode(): string {
 	$browser_key = ym_get_browser_maps_key();
 
 	wp_enqueue_style( 'ym-map-css', YM_URL . 'assets/map.css', array(), YM_VERSION );
-
-	// ※遅延ロードへの切り替えは map.js 完全版統合時に実施（現行map.jsは即時読み込み前提のため維持）
-	if ( '' !== $browser_key ) {
-		wp_enqueue_script(
-			'google-maps-api',
-			'https://maps.googleapis.com/maps/api/js?key=' . rawurlencode( $browser_key ) . '&libraries=places,marker&language=ja&region=JP&loading=async',
-			array(),
-			null,
-			array(
-				'in_footer' => true,
-				'strategy'  => 'async',
-			)
-		);
-	}
-
+	// Google Maps JavaScript API は map.js 側で地図表示・操作時に Lazy Load する
 	wp_enqueue_script( 'ym-map-js', YM_URL . 'assets/map.js', array(), YM_VERSION, true );
 
 	$cache_info = ym_ensure_snapshot();

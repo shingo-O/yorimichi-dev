@@ -293,6 +293,37 @@ body.ym-fullscreen-body {
 	display: block;
 }
 
+.ym-shared-search-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-bottom: 6px;
+}
+
+.ym-shared-search-row .ym-input {
+	flex: 1;
+	min-width: 0;
+}
+
+.ym-pin-toggle-btn {
+	flex-shrink: 0;
+	border: 1px solid var(--ym-color-border-strong);
+	background: var(--ym-color-btn-normal);
+	color: var(--ym-color-text);
+	border-radius: var(--ym-radius-md);
+	padding: 6px 9px;
+	font-size: 11.5px;
+	font-weight: 700;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.ym-pin-toggle-btn.active {
+	background: var(--ym-active-bg);
+	color: var(--ym-active-text);
+	border-color: var(--ym-active-bg);
+}
+
 .ym-select,
 .ym-input,
 .ym-textarea {

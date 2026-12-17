@@ -1385,7 +1385,11 @@ class YM_API {
 
 		$plan_data = self::fetch_plan_with_items( $share_code );
 		if ( $plan_data ) {
-			YM_Snapshot_Cache::write_shiori_json( $plan_data );
+			if ( ! empty( $plan_data['is_public'] ) ) {
+				YM_Snapshot_Cache::write_shiori_json( $plan_data );
+			} else {
+				YM_Snapshot_Cache::delete_shiori_json( $share_code );
+			}
 			$plan_data['can_edit'] = true;
 		}
 
@@ -1458,7 +1462,6 @@ class YM_API {
 
 		$plan_data = self::fetch_plan_with_items( $new_share_code );
 		if ( $plan_data ) {
-			YM_Snapshot_Cache::write_shiori_json( $plan_data );
 			$plan_data['can_edit'] = true;
 		}
 
@@ -1480,7 +1483,7 @@ class YM_API {
 		$t_plans = $wpdb->prefix . 'ym_plans';
 		$db_row  = $wpdb->get_row(
 			$wpdb->prepare(
-				"SELECT id, owner_user_id, owner_username, is_guest, guest_token_hash FROM {$t_plans} WHERE (share_code = %s OR guest_id = %s) AND is_hidden = 0",
+				"SELECT id, owner_user_id, owner_username, is_guest, is_public, guest_token_hash FROM {$t_plans} WHERE (share_code = %s OR guest_id = %s) AND is_hidden = 0",
 				$code,
 				$code
 			),
@@ -1493,7 +1496,7 @@ class YM_API {
 		$actor    = self::resolve_actor( $request, array() );
 		$can_edit = self::can_request_edit_plan_row( $db_row, $request, $actor );
 
-		if ( '' !== $safe_code && file_exists( $json_file ) ) {
+		if ( ! empty( $db_row['is_public'] ) && '' !== $safe_code && file_exists( $json_file ) ) {
 			$raw = file_get_contents( $json_file );
 			if ( false !== $raw ) {
 				$decoded = json_decode( $raw, true );
@@ -1508,7 +1511,11 @@ class YM_API {
 		if ( ! $plan ) {
 			return new WP_Error( 'not_found', '指定されたしおりが見つかりませんでした。', array( 'status' => 404 ) );
 		}
-		YM_Snapshot_Cache::write_shiori_json( $plan );
+		if ( ! empty( $plan['is_public'] ) ) {
+			YM_Snapshot_Cache::write_shiori_json( $plan );
+		} else {
+			YM_Snapshot_Cache::delete_shiori_json( $code );
+		}
 		$plan['can_edit'] = $can_edit;
 		return rest_ensure_response( array( 'plan' => $plan ) );
 	}
@@ -1938,6 +1945,12 @@ class YM_API {
 				'plan'     => $wpdb->prefix . 'ym_plans',
 			);
 			$wpdb->update( $table_map[ $target_type ], array( 'is_hidden' => 1 ), array( 'id' => $target_id ) );
+			if ( 'plan' === $target_type ) {
+				$code = (string) $wpdb->get_var( $wpdb->prepare( "SELECT share_code FROM {$table_map['plan']} WHERE id = %d", $target_id ) );
+				if ( '' !== $code ) {
+					YM_Snapshot_Cache::delete_shiori_json( $code );
+				}
+			}
 			$hidden = true;
 			self::rebuild_snapshot_json();
 		}

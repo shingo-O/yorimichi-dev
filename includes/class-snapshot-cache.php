@@ -93,7 +93,10 @@ class YM_Snapshot_Cache {
 	}
 
 	public static function write_shiori_json( array $plan ): bool {
-		if ( empty( $plan['share_code'] ) ) {
+		if ( empty( $plan['share_code'] ) || empty( $plan['is_public'] ) ) {
+			if ( ! empty( $plan['share_code'] ) ) {
+				self::delete_shiori_json( (string) $plan['share_code'] );
+			}
 			return false;
 		}
 		$safe_code = preg_replace( '/[^a-zA-Z0-9\-]/', '', (string) $plan['share_code'] );
@@ -109,6 +112,19 @@ class YM_Snapshot_Cache {
 			return false;
 		}
 		return self::atomic_write( $paths['dir'] . '/shiori-' . $safe_code . '.json', $paths['dir'], $json );
+	}
+
+	public static function delete_shiori_json( string $share_code ): bool {
+		$safe_code = preg_replace( '/[^a-zA-Z0-9\-]/', '', $share_code );
+		if ( '' === $safe_code ) {
+			return false;
+		}
+		$paths = self::get_cache_paths();
+		$file  = $paths['dir'] . '/shiori-' . $safe_code . '.json';
+		if ( file_exists( $file ) ) {
+			return @unlink( $file );
+		}
+		return true;
 	}
 
 	private static function atomic_write( string $dest_path, string $dir, string $content ): bool {
