@@ -3097,7 +3097,7 @@
 
 		const actionsHtml = isMine
 			? `
-				<button type="button" class="ym-btn-primary" style="padding:5px 11px; font-size:12px;" data-open-shiori-code="${escapeHtml(code)}">開く</button>
+				<button type="button" class="ym-btn-primary" style="padding:5px 11px; font-size:12px;" data-edit-shiori-code="${escapeHtml(code)}">編集する</button>
 				${Number(pl.id) > 0 ? `<button type="button" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;" data-request-delete-shiori="${pl.id}" data-delete-shiori-title="${escapeHtml(pl.title)}">削除</button>` : ''}
 				<button type="button" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px; margin-left:auto;" data-toggle-plan-preview="${escapeHtml(code)}" data-plan-is-mine="1" data-plan-default-open="${defaultExpanded ? '1' : '0'}">${isExpanded ? '予定を隠す ▴' : '予定を見る ▾'}</button>
 			`
@@ -3183,7 +3183,7 @@
 							</div>
 							<h3 class="ym-card-title">しおりコード: ${escapeHtml(code)}</h3>
 							<div class="ym-card-actions">
-								<button type="button" class="ym-btn-secondary" data-open-shiori-code="${escapeHtml(code)}">開く</button>
+								<button type="button" class="ym-btn-secondary" data-edit-shiori-code="${escapeHtml(code)}">編集する</button>
 							</div>
 						</article>
 					`).join('')
@@ -3999,6 +3999,9 @@
 				state.activeShiori = createRes.plan;
 				state.activeShioriDay = 1;
 				state.shioriViewMode = 'day';
+				state.shioriMode = 'edit';
+				state.plansSubTab = 'mine';
+				state.shioriSaveState = '変更は自動で保存されます';
 				state.activeTab = 'plans';
 				localStorage.setItem(STORAGE_KEYS.activeShioriCode, createRes.plan.share_code);
 				syncTabButtons();
@@ -4384,6 +4387,11 @@
 
 	async function exitMypageView(pushHistory = true) {
 		state.viewMode = 'map';
+		state.mypageShioriFullscreen = false;
+		if (state.activeShiori && state.shioriMode === 'view' && isShioriOwner(state.activeShiori)) {
+			state.activeShiori = null;
+			state.selectedShioriSlot = '';
+		}
 		if (pushHistory) {
 			const url = new URL(window.location.href);
 			url.searchParams.delete('view');
@@ -5804,6 +5812,13 @@
 				return;
 			}
 
+			const editShioriBtn = e.target.closest('[data-edit-shiori-code]');
+			if (editShioriBtn) {
+				e.stopPropagation();
+				await openShioriByCode(editShioriBtn.dataset.editShioriCode, 'day', 'edit');
+				return;
+			}
+
 			const openShioriBtn = e.target.closest('[data-open-shiori-code]');
 			if (openShioriBtn) {
 				e.stopPropagation();
@@ -5973,7 +5988,9 @@
 			if (backToListBtn) {
 				e.stopPropagation();
 				await withSubmitLock(backToListBtn, async () => {
-					if (isShioriEditing()) {
+					const wasEditing = isShioriEditing();
+					const prevCode = state.activeShiori ? String(state.activeShiori.share_code || '') : '';
+					if (wasEditing) {
 						rootEl.querySelectorAll('[data-slot-memo-idx]').forEach(ta => {
 							const idx = Number(ta.dataset.slotMemoIdx);
 							if (state.activeShiori && state.activeShiori.items && state.activeShiori.items[idx]) {
@@ -5983,6 +6000,11 @@
 						clearTimeout(shioriSaveTimer);
 						shioriSaveTimer = null;
 						await persistActiveShioriImmediate();
+					}
+					if (wasEditing && prevCode) {
+						state.plansSubTab = 'mine';
+						state.myPlansCollapsedCodes.delete(prevCode);
+						state.myPlansExpandedCodes.add(prevCode);
 					}
 					state.activeShiori = null;
 					state.shioriMode = 'view';
@@ -6016,15 +6038,33 @@
 					}
 				});
 				await withSubmitLock(finishEditBtn, async () => {
+					const editedCode = state.activeShiori ? String(state.activeShiori.share_code || '') : '';
 					clearTimeout(shioriSaveTimer);
 					shioriSaveTimer = null;
 					const ok = await persistActiveShioriImmediate();
 					if (ok) {
-						state.shioriMode = 'view';
-						state.selectedShioriSlot = '';
-						state.selectedCandidateIndex = null;
-						rerenderCurrentShioriHost();
-						showToast('編集を終了しました（保存済み）');
+						if (state.viewMode === 'mypage' && state.mypageShioriFullscreen) {
+							state.shioriMode = 'view';
+							state.selectedShioriSlot = '';
+							state.selectedCandidateIndex = null;
+							rerenderCurrentShioriHost();
+							showToast('編集を終了しました（保存済み）');
+						} else {
+							if (editedCode) {
+								state.myPlansCollapsedCodes.delete(editedCode);
+								state.myPlansExpandedCodes.add(editedCode);
+							}
+							state.activeShiori = null;
+							state.shioriMode = 'view';
+							state.plansSubTab = 'mine';
+							state.selectedShioriSlot = '';
+							state.selectedCandidateIndex = null;
+							localStorage.removeItem(STORAGE_KEYS.activeShioriCode);
+							await ensureMyPlansLoaded(true);
+							renderActivePanel();
+							renderActiveShioriDock();
+							showToast('編集を終了しました（保存済み）');
+						}
 					}
 				});
 				return;
@@ -6176,6 +6216,12 @@
 			}
 
 			if (e.target.id === 'ym-shiori-copy-text-btn' && state.activeShiori) {
+				rootEl.querySelectorAll('[data-slot-memo-idx]').forEach(ta => {
+					const idx = Number(ta.dataset.slotMemoIdx);
+					if (state.activeShiori.items && state.activeShiori.items[idx]) {
+						state.activeShiori.items[idx].memo = ta.value.trim();
+					}
+				});
 				const text = formatShioriAsPlainText(state.activeShiori);
 				try {
 					await navigator.clipboard.writeText(text);
@@ -6187,6 +6233,12 @@
 			}
 
 			if (e.target.id === 'ym-shiori-share-preview-btn' && state.activeShiori) {
+				rootEl.querySelectorAll('[data-slot-memo-idx]').forEach(ta => {
+					const idx = Number(ta.dataset.slotMemoIdx);
+					if (state.activeShiori.items && state.activeShiori.items[idx]) {
+						state.activeShiori.items[idx].memo = ta.value.trim();
+					}
+				});
 				openShioriSharePreview(state.activeShiori);
 				return;
 			}
@@ -6956,14 +7008,18 @@
 		}
 	}
 
-	async function openShioriByCode(code, defaultView = 'matrix') {
+	async function openShioriByCode(code, defaultView = 'matrix', initialMode = 'view') {
 		try {
 			const res = await apiFetch(`/shiori/${encodeURIComponent(code)}`, { method: 'GET' });
 			if (res && res.plan) {
 				state.activeShiori = res.plan;
 				state.activeShioriDay = 1;
 				state.shioriViewMode = defaultView;
-				state.shioriMode = 'view';
+				state.shioriMode = initialMode === 'edit' ? 'edit' : 'view';
+				if (state.shioriMode === 'edit') {
+					state.plansSubTab = 'mine';
+					state.shioriSaveState = '変更は自動で保存されます';
+				}
 				state.selectedShioriSlot = '';
 				state.activeTab = 'plans';
 				localStorage.setItem(STORAGE_KEYS.activeShioriCode, code);
