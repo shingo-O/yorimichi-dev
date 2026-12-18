@@ -508,6 +508,7 @@ function ym_register_settings(): void {
 	register_setting( 'ym_settings_group', 'ym_site_title', 'sanitize_text_field' );
 	register_setting( 'ym_settings_group', 'ym_google_maps_browser_api_key', 'sanitize_text_field' );
 	register_setting( 'ym_settings_group', 'ym_google_maps_server_api_key', 'sanitize_text_field' );
+	register_setting( 'ym_settings_group', 'ym_google_maps_map_id', 'sanitize_text_field' );
 	register_setting( 'ym_settings_group', 'ym_daily_api_limit', 'ym_sanitize_daily_api_limit' );
 	register_setting( 'ym_settings_group', 'ym_image_approval_mode', 'ym_sanitize_approval_mode' );
 	register_setting( 'ym_settings_group', 'ym_admin_x_id', 'sanitize_text_field' );
@@ -911,6 +912,7 @@ function ym_render_settings_page(): void {
 	$legacy_key  = trim( (string) get_option( 'ym_google_maps_api_key', '' ) );
 	$browser_key = trim( (string) get_option( 'ym_google_maps_browser_api_key', '' ) );
 	$server_key  = trim( (string) get_option( 'ym_google_maps_server_api_key', '' ) );
+	$map_id      = trim( (string) get_option( 'ym_google_maps_map_id', '' ) );
 
 	$cat_options       = ym_get_category_options();
 	$slot_options      = ym_get_time_slot_options();
@@ -979,6 +981,13 @@ function ym_render_settings_page(): void {
 					<td>
 						<input type="password" name="ym_google_maps_server_api_key" value="<?php echo esc_attr( $server_key ); ?>" class="regular-text" autocomplete="new-password">
 						<p class="description">Places API（REST）/ Cron / 種まきツール専用。ブラウザには一切出力されません。必ず <strong>サーバーIP制限</strong> をかけてください。</p>
+					</td>
+				</tr>
+				<tr>
+					<th>Google Maps Map ID（ベクター推奨）</th>
+					<td>
+						<input type="text" name="ym_google_maps_map_id" value="<?php echo esc_attr( $map_id ); ?>" class="regular-text" autocomplete="off" placeholder="例：a1b2c3d4e5f6g7h8">
+						<p class="description">Google Cloud Console（マップの管理）で作成した「JavaScript（ベクター）」のマップIDを入力すると、ピンと重なるGoogle標準アイコンが自動で非表示になります。未入力時は DEMO_MAP_ID を使用します。</p>
 					</td>
 				</tr>
 				<tr>
@@ -1510,6 +1519,7 @@ function ym_render_map_shortcode(): string {
 			'cacheDirUrl' => $cache_info['cache_dir_url'] ?? '',
 			'nonce'       => wp_create_nonce( 'wp_rest' ),
 			'hasApiKey'   => '' !== $browser_key,
+			'mapId'       => trim( (string) get_option( 'ym_google_maps_map_id', '' ) ),
 			'isAdmin'     => current_user_can( 'manage_options' ),
 			'isDebug'     => ( defined( 'WP_DEBUG' ) && WP_DEBUG ),
 			'adminXId'    => (string) get_option( 'ym_admin_x_id', '' ),

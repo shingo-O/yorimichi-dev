@@ -1603,15 +1603,14 @@
 		if (!ready) return;
 		const { AdvancedMarkerElement } = await google.maps.importLibrary('marker');
 		clearMainPoiTempMarker();
-		const collisionBehavior = (window.google && google.maps && google.maps.CollisionBehavior)
-			? google.maps.CollisionBehavior.REQUIRED_AND_HIDES_OPTIONAL
-			: undefined;
+		const collisionBehavior = (window.google && google.maps && google.maps.CollisionBehavior && google.maps.CollisionBehavior.REQUIRED_AND_HIDES_OPTIONAL)
+			|| 'REQUIRED_AND_HIDES_OPTIONAL';
 		const tempMarker = new AdvancedMarkerElement({
 			position: { lat: Number(lat), lng: Number(lng) },
 			map: state.mainMap,
 			title: title || '選択中の地点',
 			zIndex: 250,
-			...(collisionBehavior ? { collisionBehavior } : {}),
+			collisionBehavior,
 			content: createAdvMarkerPin('is-poi-temp', title || '選択中の地点')
 		});
 		tempMarker._ymPinType = 'poi';
@@ -1795,7 +1794,7 @@
 		state.mainMap = new Map(mapEl, {
 			center,
 			zoom: v ? 14 : 6,
-			mapId: 'DEMO_MAP_ID',
+			mapId: ymConfig.mapId || 'DEMO_MAP_ID',
 			gestureHandling: 'greedy',
 			keyboardShortcuts: false,
 			mapTypeControl: false,
@@ -1879,9 +1878,8 @@
 			spotsToPin = getFilteredSpots();
 		}
 
-		const collisionBehavior = (window.google && google.maps && google.maps.CollisionBehavior)
-			? google.maps.CollisionBehavior.REQUIRED_AND_HIDES_OPTIONAL
-			: undefined;
+		const collisionBehavior = (window.google && google.maps && google.maps.CollisionBehavior && google.maps.CollisionBehavior.REQUIRED_AND_HIDES_OPTIONAL)
+			|| 'REQUIRED_AND_HIDES_OPTIONAL';
 
 		const venuesToPin = targetVenue ? [targetVenue] : state.venues;
 		venuesToPin.forEach(v => {
@@ -1899,7 +1897,7 @@
 				map: state.mainMap,
 				title: vName,
 				zIndex: 300,
-				...(collisionBehavior ? { collisionBehavior } : {}),
+				collisionBehavior,
 				gmpClickable: true,
 				content: createAdvMarkerPin('is-venue', vName, openVenueDetail)
 			});
@@ -1927,7 +1925,7 @@
 				map: state.mainMap,
 				title: s.place_name,
 				zIndex: baseZ,
-				...(collisionBehavior ? { collisionBehavior } : {}),
+				collisionBehavior,
 				gmpClickable: true,
 				content: createAdvMarkerPin(isBookmarked ? 'is-spot-bookmarked' : 'is-spot', s.place_name, openSpotDetail)
 			});
@@ -2303,7 +2301,7 @@
 		state.helperMap = new Map(mapEl, {
 			center,
 			zoom: 15,
-			mapId: 'DEMO_MAP_ID',
+			mapId: ymConfig.mapId || 'DEMO_MAP_ID',
 			gestureHandling: 'greedy',
 			keyboardShortcuts: false,
 			mapTypeControl: false,
@@ -2432,7 +2430,7 @@
 		state.spotMap = new Map(mapEl, {
 			center,
 			zoom: 15,
-			mapId: 'DEMO_MAP_ID',
+			mapId: ymConfig.mapId || 'DEMO_MAP_ID',
 			gestureHandling: 'greedy',
 			keyboardShortcuts: false,
 			mapTypeControl: false,

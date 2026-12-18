@@ -235,6 +235,7 @@ class YM_Config {
 			'snapshotUrl'   => $cache_info['snapshot_url'] ?? '',
 			'cacheDirUrl'   => $cache_info['cache_dir_url'] ?? '',
 			'mapsApiKey'    => $browser_key,
+			'mapId'         => trim( (string) get_option( 'ym_google_maps_map_id', '' ) ),
 			'hasApiKey'     => '' !== $browser_key,
 			'dailyApiLimit' => $daily_limit,
 			'dailyApiUsed'  => $daily_used,
