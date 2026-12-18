@@ -890,6 +890,32 @@ body.ym-fullscreen-body {
 	padding: 6px 11px;
 }
 
+.ym-my-plans-toolbar {
+	flex-wrap: nowrap;
+}
+
+.ym-my-plans-toolbar-actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: nowrap;
+	min-width: 0;
+}
+
+#ym-sort-my-plans {
+	min-width: 0;
+	max-width: 140px;
+}
+
+@media (max-width: 420px) {
+	.ym-my-plans-toolbar {
+		flex-wrap: wrap;
+	}
+	.ym-my-plans-toolbar-actions {
+		flex-wrap: wrap;
+	}
+}
+
 .ym-btn-secondary.ym-toggle-btn {
 	padding: 5px 10px;
 	font-size: 12px;

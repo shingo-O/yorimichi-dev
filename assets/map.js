@@ -3299,9 +3299,9 @@
 
 			panel.innerHTML = `
 				${subTabsHtml}
-				<div class="ym-toolbar-row">
+				<div class="ym-toolbar-row ym-my-plans-toolbar">
 					<span class="ym-count-label">${countLabel}</span>
-					<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+					<div class="ym-my-plans-toolbar-actions">
 						${mySortSelectHtml}
 						<button type="button" id="ym-open-create-shiori-btn" class="ym-btn-primary">＋ 新しく旅のしおりを作る</button>
 					</div>
