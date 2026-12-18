@@ -1734,10 +1734,9 @@ class YM_API {
 		$uname   = (string) $user['username'];
 		$p       = $wpdb->prefix;
 
-		$plans = (array) $wpdb->get_results(
+		$plan_rows = (array) $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT pl.id, pl.share_code, pl.owner_user_id, pl.owner_username, pl.venue_id, pl.title, pl.start_date, pl.days_count, pl.is_public, pl.likes_count, pl.created_at, pl.updated_at,
-				        (SELECT COUNT(*) FROM {$p}ym_plan_items it WHERE it.plan_id = pl.id) AS item_count
+				"SELECT pl.id, pl.share_code, pl.owner_user_id, pl.owner_username, pl.venue_id, pl.title, pl.start_date, pl.days_count, pl.is_public, pl.is_official, pl.is_guest, pl.note, pl.extra_json, pl.likes_count, pl.created_at, pl.updated_at
 				 FROM {$p}ym_plans pl
 				 WHERE (pl.owner_user_id = %d OR (pl.owner_user_id = 0 AND pl.owner_username = %s)) AND pl.is_hidden = 0
 				 ORDER BY pl.updated_at DESC",
@@ -1746,6 +1745,14 @@ class YM_API {
 			),
 			ARRAY_A
 		);
+
+		$plans = YM_Snapshot_Cache::hydrate_plans_batch( $plan_rows );
+		foreach ( $plans as $idx => &$hp ) {
+			$hp['owner_user_id'] = (int) ( $plan_rows[ $idx ]['owner_user_id'] ?? 0 );
+			$hp['created_at']    = (string) ( $plan_rows[ $idx ]['created_at'] ?? '' );
+			$hp['item_count']    = is_array( $hp['items'] ?? null ) ? count( $hp['items'] ) : 0;
+		}
+		unset( $hp );
 
 		$spots = (array) $wpdb->get_results(
 			$wpdb->prepare(
