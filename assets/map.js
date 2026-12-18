@@ -234,6 +234,10 @@
 		plansSubTab: 'public',
 		myPlansLoading: false,
 		myPlansError: '',
+		planPreviewTabByCode: {},
+		planPreviewOpenDetailKey: '',
+		myPlansCollapsedCodes: new Set(),
+		myPlansExpandedCodes: new Set(),
 		mypageShioriFullscreen: false,
 		shioriZoom: 60,
 		selectedShioriSlot: '',
@@ -2950,72 +2954,177 @@
 		return Boolean(state.activeShiori && state.shioriMode === 'edit');
 	}
 
-	function renderPlanCardHtml(pl, isMine = false) {
-		const v = getVenueById(pl.venue_id);
-		const isExpanded = state.expandedPublicShioriCode === pl.share_code;
-		const isLiked = state.likedPlanIds.has(Number(pl.id));
-		const isPub = Boolean(Number(pl.is_public));
-		const hasItemsArr = Array.isArray(pl.items);
-		const itemCount = hasItemsArr ? pl.items.length : Number(pl.item_count || 0);
-		const showVenueBadge = Boolean(v && (isMine || Number(state.selectedVenueId) === 0));
+	function renderShioriViewScheduleHtml(plan, options = {}) {
+		const mode = options.mode || 'preview';
+		const includeTabs = Boolean(options.includeTabs);
+		const v = getVenueById(plan.venue_id);
+		const daysCount = Math.max(1, Number(plan.days_count || 1));
+		const allItems = Array.isArray(plan.items) ? plan.items : [];
+		const allScheduled = allItems
+			.map((it, idx) => ({ it, idx }))
+			.filter(({ it }) => it && it.item_type !== 'candidate' && Boolean(it.custom_time));
 
-		let expandedBodyHtml = '';
-		if (isExpanded) {
-			const scheduleHtml = (hasItemsArr && pl.items.length > 0)
-				? renderShioriMatrixHtml(pl, pl.days_count || 1, false)
-				: (itemCount > 0 && !hasItemsArr
-					? '<p style="font-size:12px; color:var(--ym-color-text-muted); margin:0 0 8px;">予定を読み込み中...</p>'
-					: '<p style="font-size:12px; color:var(--ym-color-text-muted); margin:0 0 8px;">予定はまだ登録されていません</p>');
-			expandedBodyHtml = `
-				<div class="ym-public-shiori-accordion" data-stop-card-click="1">
-					${scheduleHtml}
-					<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
-						${isMine
-							? `<button type="button" class="ym-btn-primary" style="padding:7px 12px; font-size:12px;" data-open-shiori-code="${escapeHtml(pl.share_code)}">開く</button>
-							   ${Number(pl.id) > 0 ? `<button type="button" class="ym-btn-secondary" data-request-delete-shiori="${pl.id}" data-delete-shiori-title="${escapeHtml(pl.title)}">削除</button>` : ''}`
-							: `<button type="button" class="ym-btn-primary" style="padding:7px 12px; font-size:12px;" data-clone-shiori-code="${escapeHtml(pl.share_code)}">コピーして使う</button>
-							   <button type="button" class="ym-btn-secondary" data-open-shiori-code="${escapeHtml(pl.share_code)}">しおり画面で開く</button>`}
-					</div>
+		let viewTab = options.viewTab;
+		if (viewTab === undefined || viewTab === null || viewTab === '') {
+			if (allScheduled.length > 0) {
+				viewTab = Math.min(daysCount, Math.max(1, Number(allScheduled[0].it.day_number || 1)));
+			} else {
+				viewTab = 1;
+			}
+		}
+
+		let tabsHtml = '';
+		if (includeTabs) {
+			const codeEsc = escapeHtml(plan.share_code || '');
+			const dayBtns = Array.from({ length: daysCount }, (_, i) => {
+				const dayNum = i + 1;
+				let dateText = '';
+				if (plan.start_date) {
+					const d = new Date(plan.start_date + 'T00:00:00');
+					if (!isNaN(d.getTime())) {
+						d.setDate(d.getDate() + i);
+						dateText = ` (${d.getMonth() + 1}/${d.getDate()})`;
+					}
+				}
+				const isActive = viewTab !== 'matrix' && Number(viewTab) === dayNum;
+				return `<button type="button" class="ym-day-tab ${isActive ? 'active' : ''}" data-preview-plan-tab="${dayNum}" data-plan-code="${codeEsc}">${dayNum}日目${dateText}</button>`;
+			}).join('');
+			tabsHtml = `
+				<div class="ym-day-tabs" style="margin-bottom:8px;">
+					<button type="button" class="ym-day-tab ${viewTab === 'matrix' ? 'active' : ''}" data-preview-plan-tab="matrix" data-plan-code="${codeEsc}">全体表</button>
+					${dayBtns}
 				</div>
 			`;
 		}
 
+		if (viewTab === 'matrix') {
+			return `${tabsHtml}${renderShioriMatrixHtml(plan, daysCount, false)}`;
+		}
+
+		if (allScheduled.length === 0) {
+			return `${tabsHtml}<div class="ym-shiori-view-empty">配置された予定はまだありません</div>`;
+		}
+
+		const targetDay = Math.min(daysCount, Math.max(1, Number(viewTab || 1)));
+		const sortedDay = allScheduled
+			.filter(({ it }) => Number(it.day_number || 1) === targetDay)
+			.sort((a, b) => String(a.it.custom_time || '').localeCompare(String(b.it.custom_time || '')));
+
+		if (!sortedDay.length) {
+			return `${tabsHtml}<div class="ym-shiori-view-empty">この日の予定はまだありません</div>`;
+		}
+
+		const openDetailKey = String(options.openDetailKey || '');
+		const openAttr = mode === 'workspace' ? 'data-open-slot-detail' : 'data-open-preview-detail';
+		const closeAttr = mode === 'workspace' ? 'data-close-slot-detail="1"' : 'data-close-preview-detail="1"';
+		const keyPrefix = mode === 'workspace' ? 'view' : `prev:${plan.share_code || plan.id}`;
+
+		const rowsHtml = sortedDay.map(({ it, idx }) => {
+			const spot = it.spot_id ? getSpotById(it.spot_id) : null;
+			const title = spot ? spot.place_name : (it.custom_title || '予定');
+			const dur = Number(it.duration_minutes || 15);
+			const endStr = it.end_time || computeEndTime(it.custom_time, dur);
+			const detailKey = `${keyPrefix}:${idx}`;
+			const isOpen = openDetailKey === detailKey;
+			const memoText = String(it.memo || '').trim();
+			const routeUrl = resolveItemRouteLink(it, spot, v);
+			const hoursHtml = spot ? renderBusinessHoursHtml(spot, true) : '';
+			return `
+				<div class="ym-shiori-view-card ${isOpen ? 'is-detail-open' : ''}" ${openAttr}="${escapeHtml(detailKey)}">
+					<div class="ym-shiori-view-row">
+						<div class="ym-shiori-view-time">${escapeHtml(it.custom_time)}${endStr ? '〜' + escapeHtml(endStr) : ''}</div>
+						<div class="ym-shiori-view-main">
+							<div class="ym-cal-event-head">
+								<strong>${escapeHtml(title)}</strong>
+								<span style="font-size:10.5px; color:var(--ym-color-text-muted); flex-shrink:0;">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span>
+							</div>
+							${(!isOpen && memoText) ? `<div class="ym-cal-event-memo-preview">${escapeHtml(memoText)}</div>` : ''}
+						</div>
+					</div>
+					${isOpen ? `
+						<div class="ym-cal-inline-detail">
+							${hoursHtml}
+							${memoText ? `<div style="font-size:12px; color:var(--ym-color-text); margin:4px 0 6px; white-space:pre-wrap;">${escapeHtml(memoText)}</div>` : ''}
+							<div style="display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-top:4px;">
+								${routeUrl ? `<a href="${routeUrl}" target="_blank" rel="noopener" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;">Googleマップ経路 ↗</a>` : '<span></span>'}
+								<button type="button" class="ym-btn-secondary" style="padding:4px 9px; font-size:11px;" ${closeAttr}>閉じる</button>
+							</div>
+						</div>
+					` : ''}
+				</div>
+			`;
+		}).join('');
+
+		return `${tabsHtml}<div class="ym-shiori-view-list">${rowsHtml}</div>`;
+	}
+
+	function renderPlanCardHtml(pl, isMine = false, defaultExpanded = false) {
+		const v = getVenueById(pl.venue_id);
+		const code = String(pl.share_code || '');
+		const isExpanded = isMine
+			? (defaultExpanded ? !state.myPlansCollapsedCodes.has(code) : state.myPlansExpandedCodes.has(code))
+			: (state.expandedPublicShioriCode === code);
+		const isLiked = state.likedPlanIds.has(Number(pl.id));
+		const isPub = Boolean(Number(pl.is_public));
+		const hasItemsArr = Array.isArray(pl.items);
+		const scheduledCount = hasItemsArr
+			? pl.items.filter(it => it && it.item_type !== 'candidate' && Boolean(it.custom_time)).length
+			: Number(pl.item_count || 0);
+		const candidateCount = hasItemsArr
+			? pl.items.filter(it => it && (it.item_type === 'candidate' || !it.custom_time)).length
+			: 0;
+		const showVenueName = Boolean(v && (isMine || Number(state.selectedVenueId) === 0));
+
+		const metaParts = [];
+		if (isMine) metaParts.push(isPub ? '公開中' : '非公開');
+		if (showVenueName) metaParts.push(getVenueTitle(v));
+		if (!isMine && pl.owner_username) metaParts.push(`作成: ${pl.owner_username}`);
+		metaParts.push(`${pl.days_count || 1}日間`);
+		metaParts.push(`予定 ${scheduledCount}件${candidateCount > 0 ? `（候補 ${candidateCount}件）` : ''}`);
+
+		let previewHtml = '';
+		if (isExpanded) {
+			const scheduleHtml = (!hasItemsArr && Number(pl.item_count || 0) > 0)
+				? '<div class="ym-shiori-view-empty">予定を読み込み中...</div>'
+				: renderShioriViewScheduleHtml(pl, {
+					mode: 'preview',
+					includeTabs: true,
+					viewTab: state.planPreviewTabByCode[code],
+					openDetailKey: state.planPreviewOpenDetailKey
+				});
+			previewHtml = `<div class="ym-plan-flat-preview">${scheduleHtml}</div>`;
+		}
+
 		const actionsHtml = isMine
 			? `
-				<button type="button" class="ym-btn-secondary" data-open-shiori-code="${escapeHtml(pl.share_code)}">開く</button>
-				${Number(pl.id) > 0 ? `<button type="button" class="ym-btn-secondary" data-request-delete-shiori="${pl.id}" data-delete-shiori-title="${escapeHtml(pl.title)}">削除</button>` : ''}
+				<button type="button" class="ym-btn-primary" style="padding:5px 11px; font-size:12px;" data-open-shiori-code="${escapeHtml(code)}">開く</button>
+				${Number(pl.id) > 0 ? `<button type="button" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;" data-request-delete-shiori="${pl.id}" data-delete-shiori-title="${escapeHtml(pl.title)}">削除</button>` : ''}
+				<button type="button" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px; margin-left:auto;" data-toggle-plan-preview="${escapeHtml(code)}" data-plan-is-mine="1" data-plan-default-open="${defaultExpanded ? '1' : '0'}">${isExpanded ? '予定を隠す ▴' : '予定を見る ▾'}</button>
 			`
 			: `
-				<button type="button" class="ym-icon-btn ${isLiked ? 'is-active' : ''}" data-like-shiori-code="${escapeHtml(pl.share_code)}" aria-label="いいね">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${pl.likes_count || 0}</span></button>
-				<button type="button" class="ym-btn-secondary" data-clone-shiori-code="${escapeHtml(pl.share_code)}">コピーして使う</button>
+				<button type="button" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;" data-clone-shiori-code="${escapeHtml(code)}">コピーして使う</button>
+				<button type="button" class="ym-icon-btn ym-icon-btn-sm ${isLiked ? 'is-active' : ''}" data-like-shiori-code="${escapeHtml(code)}" aria-label="いいね">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${pl.likes_count || 0}</span></button>
 				<details class="ym-more-menu" data-stop-card-click="1">
 					<summary aria-label="その他の操作">⋯</summary>
 					<div class="ym-more-dropdown">
+						<button type="button" class="ym-more-item" data-open-shiori-code="${escapeHtml(code)}">しおり画面で開く</button>
 						<button type="button" class="ym-more-item is-muted" data-abuse-type="plan" data-abuse-id="${pl.id}">通報する</button>
 					</div>
 				</details>
+				<button type="button" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;" data-toggle-plan-preview="${escapeHtml(code)}" data-plan-is-mine="0">${isExpanded ? '予定を隠す ▴' : '予定を見る ▾'}</button>
 			`;
 
 		return `
-			<article class="ym-card ${isExpanded ? 'is-expanded' : ''}" data-toggle-public-shiori="${escapeHtml(pl.share_code)}">
-				<div class="ym-card-top">
-					<div class="ym-badge-row">
-						${isMine ? `<span class="ym-status-badge ${isPub ? 'ym-status-open' : 'ym-status-closed'}">${isPub ? '公開中' : '非公開'}</span>` : ''}
-						${showVenueBadge ? `<span class="ym-venue-badge">${escapeHtml(getVenueTitle(v))}</span>` : ''}
-						<span class="ym-venue-badge">${pl.days_count || 1}日間</span>
-						<span class="ym-venue-badge">予定 ${itemCount}件</span>
-					</div>
-					<div class="ym-card-meta-icons">
-						${(!isMine || isPub) ? `<span class="ym-card-meta-badge" data-plan-like-badge="${pl.id}">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} ${pl.likes_count || 0}</span>` : ''}
-						${!isMine ? `<span>作成: ${escapeHtml(pl.owner_username)} ${isExpanded ? '▲' : '▼'}</span>` : `<span>${isExpanded ? '▲' : '▼'}</span>`}
-					</div>
+			<section class="ym-plan-flat-item">
+				<div class="ym-plan-flat-head" data-toggle-plan-preview="${escapeHtml(code)}" data-plan-is-mine="${isMine ? '1' : '0'}" data-plan-default-open="${defaultExpanded ? '1' : '0'}">
+					<div class="ym-plan-flat-meta">${escapeHtml(metaParts.join(' / '))}</div>
+					<h3 class="ym-plan-flat-title">${escapeHtml(pl.title)}</h3>
 				</div>
-				<h3 class="ym-card-title">${escapeHtml(pl.title)}</h3>
-				<div class="ym-card-actions">
+				<div class="ym-plan-flat-actions">
 					${actionsHtml}
 				</div>
-				${expandedBodyHtml}
-			</article>
+				${previewHtml}
+			</section>
 		`;
 	}
 
@@ -3114,7 +3223,7 @@
 					? `自分のしおり ${myPlans.length}件（全${allMyPlans.length}件）`
 					: `自分のしおり ${myPlans.length}件`;
 				bodyHtml = myPlans.length
-					? myPlans.map(pl => renderPlanCardHtml(pl, true)).join('')
+					? `<div class="ym-plan-flat-list">${myPlans.map((pl, idx) => renderPlanCardHtml(pl, true, myPlans.length <= 3 || idx === 0)).join('')}</div>`
 					: (allMyPlans.length > 0 && qText
 						? `<div class="ym-card" style="text-align:center; color:var(--ym-color-text-muted); padding:18px 12px;">
 								<p style="margin:0 0 10px;">検索条件に一致する自分のしおりはありません（全${allMyPlans.length}件）。</p>
@@ -3143,7 +3252,7 @@
 			});
 
 		const publicHtml = publicFiltered.length
-			? publicFiltered.map(pl => renderPlanCardHtml(pl, false)).join('')
+			? `<div class="ym-plan-flat-list">${publicFiltered.map(pl => renderPlanCardHtml(pl, false, false)).join('')}</div>`
 			: '<div class="ym-card" style="text-align:center; color:var(--ym-color-text-muted);">公開されているしおりはまだありません。</div>';
 
 		panel.innerHTML = `
@@ -3585,53 +3694,12 @@
 		const calendarRowsHtml = gridBgHtml + gridEventsHtml;
 		const slotDetailHtml = '';
 
-		const viewModeDayHtml = (() => {
-			const sortedDay = dayScheduled
-				.slice()
-				.sort((a, b) => String(a.it.custom_time || '').localeCompare(String(b.it.custom_time || '')));
-			if (!sortedDay.length) {
-				return '<div class="ym-shiori-view-empty">この日の予定はまだありません</div>';
-			}
-			return `
-				<div class="ym-shiori-view-list">
-					${sortedDay.map(({ it, idx }) => {
-						const spot = it.spot_id ? getSpotById(it.spot_id) : null;
-						const title = spot ? spot.place_name : (it.custom_title || '予定');
-						const dur = Number(it.duration_minutes || 15);
-						const endStr = it.end_time || computeEndTime(it.custom_time, dur);
-						const viewKey = `view:${idx}`;
-						const isOpen = state.selectedShioriSlot === viewKey;
-						const memoText = String(it.memo || '').trim();
-						const routeUrl = resolveItemRouteLink(it, spot, v);
-						const hoursHtml = spot ? renderBusinessHoursHtml(spot, true) : '';
-						return `
-							<div class="ym-shiori-view-card ${isOpen ? 'is-detail-open' : ''}" data-open-slot-detail="${viewKey}">
-								<div class="ym-shiori-view-row">
-									<div class="ym-shiori-view-time">${escapeHtml(it.custom_time)}${endStr ? '〜' + escapeHtml(endStr) : ''}</div>
-									<div class="ym-shiori-view-main">
-										<div class="ym-cal-event-head">
-											<strong>${escapeHtml(title)}</strong>
-											<span style="font-size:10.5px; color:var(--ym-color-text-muted); flex-shrink:0;">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span>
-										</div>
-										${(!isOpen && memoText) ? `<div class="ym-cal-event-memo-preview">${escapeHtml(memoText)}</div>` : ''}
-									</div>
-								</div>
-								${isOpen ? `
-									<div class="ym-cal-inline-detail">
-										${hoursHtml}
-										${memoText ? `<div style="font-size:12px; color:var(--ym-color-text); margin:4px 0 6px; white-space:pre-wrap;">${escapeHtml(memoText)}</div>` : ''}
-										<div style="display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-top:4px;">
-											${routeUrl ? `<a href="${routeUrl}" target="_blank" rel="noopener" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;">Googleマップ経路 ↗</a>` : '<span></span>'}
-											<button type="button" class="ym-btn-secondary" style="padding:4px 9px; font-size:11px;" data-close-slot-detail="1">閉じる</button>
-										</div>
-									</div>
-								` : ''}
-							</div>
-						`;
-					}).join('')}
-				</div>
-			`;
-		})();
+		const viewModeDayHtml = renderShioriViewScheduleHtml(plan, {
+			mode: 'workspace',
+			includeTabs: false,
+			viewTab: state.activeShioriDay,
+			openDetailKey: state.selectedShioriSlot
+		});
 
 		const privateSpots = (plan.extra && Array.isArray(plan.extra.private_spots)) ? plan.extra.private_spots : [];
 		const privateHtml = privateSpots.length
@@ -5740,6 +5808,85 @@
 			if (openShioriBtn) {
 				e.stopPropagation();
 				await openShioriByCode(openShioriBtn.dataset.openShioriCode, 'matrix');
+				return;
+			}
+
+			const previewTabBtn = e.target.closest('[data-preview-plan-tab]');
+			if (previewTabBtn) {
+				e.stopPropagation();
+				const code = previewTabBtn.dataset.planCode || '';
+				const rawTab = previewTabBtn.dataset.previewPlanTab;
+				if (code) {
+					state.planPreviewTabByCode[code] = rawTab === 'matrix' ? 'matrix' : Number(rawTab || 1);
+					state.planPreviewOpenDetailKey = '';
+					renderActivePanel();
+				}
+				return;
+			}
+
+			if (e.target.closest('[data-close-preview-detail]')) {
+				e.stopPropagation();
+				state.planPreviewOpenDetailKey = '';
+				renderActivePanel();
+				return;
+			}
+
+			const openPreviewDetailEl = e.target.closest('[data-open-preview-detail]');
+			if (openPreviewDetailEl && !e.target.closest('button') && !e.target.closest('a') && !e.target.closest('.ym-cal-inline-detail')) {
+				e.stopPropagation();
+				const key = openPreviewDetailEl.dataset.openPreviewDetail || '';
+				state.planPreviewOpenDetailKey = (state.planPreviewOpenDetailKey === key) ? '' : key;
+				renderActivePanel();
+				return;
+			}
+
+			const togglePlanPreviewEl = e.target.closest('[data-toggle-plan-preview]');
+			if (togglePlanPreviewEl) {
+				e.stopPropagation();
+				const code = togglePlanPreviewEl.dataset.togglePlanPreview || '';
+				const isMine = togglePlanPreviewEl.dataset.planIsMine === '1';
+				const defaultOpen = togglePlanPreviewEl.dataset.planDefaultOpen === '1';
+				let isNowOpen = false;
+				if (isMine) {
+					if (defaultOpen) {
+						if (state.myPlansCollapsedCodes.has(code)) {
+							state.myPlansCollapsedCodes.delete(code);
+							isNowOpen = true;
+						} else {
+							state.myPlansCollapsedCodes.add(code);
+							isNowOpen = false;
+						}
+					} else {
+						if (state.myPlansExpandedCodes.has(code)) {
+							state.myPlansExpandedCodes.delete(code);
+							isNowOpen = false;
+						} else {
+							state.myPlansExpandedCodes.add(code);
+							isNowOpen = true;
+						}
+					}
+					if (isNowOpen) state.expandedPublicShioriCode = code;
+				} else {
+					state.expandedPublicShioriCode = (state.expandedPublicShioriCode === code) ? '' : code;
+					isNowOpen = Boolean(state.expandedPublicShioriCode);
+				}
+
+				if (isNowOpen) {
+					const myPlansAll = (state.mypageData && Array.isArray(state.mypageData.plans)) ? state.mypageData.plans : [];
+					const targetPlan = state.publicPlans.find(p => p.share_code === code) || myPlansAll.find(p => p.share_code === code);
+					if (targetPlan && !Array.isArray(targetPlan.items) && Number(targetPlan.item_count || 0) > 0) {
+						renderActivePanel();
+						try {
+							const res = await apiFetch(`/shiori/${encodeURIComponent(code)}`, { method: 'GET' });
+							if (res && res.plan) {
+								upsertMyPlanInState(res.plan);
+							}
+						} catch (err) {}
+					}
+					await ensureMapVisible();
+				}
+				await refreshMainMapPins();
+				renderActivePanel();
 				return;
 			}
 

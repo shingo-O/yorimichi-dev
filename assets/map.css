@@ -2026,6 +2026,52 @@ body.ym-fullscreen-body {
 	border-color: var(--ym-active-bg);
 }
 
+.ym-plan-flat-list {
+	background: var(--ym-color-bg-card);
+	border-top: 1px solid var(--ym-color-border);
+	border-bottom: 1px solid var(--ym-color-border);
+}
+
+.ym-plan-flat-item {
+	padding: 12px 4px;
+	border-bottom: 1px solid var(--ym-color-border);
+}
+
+.ym-plan-flat-item:last-child {
+	border-bottom: none;
+}
+
+.ym-plan-flat-head {
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.ym-plan-flat-meta {
+	font-size: 11px;
+	color: var(--ym-color-text-muted);
+	line-height: 1.4;
+	margin-bottom: 2px;
+}
+
+.ym-plan-flat-title {
+	margin: 0 0 6px;
+	font-size: 15px;
+	font-weight: 700;
+	color: var(--ym-color-text);
+	line-height: 1.35;
+}
+
+.ym-plan-flat-actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+.ym-plan-flat-preview {
+	margin-top: 10px;
+}
+
 .ym-cal-hour {
 	font-size: 11.5px;
 	font-weight: 700;
