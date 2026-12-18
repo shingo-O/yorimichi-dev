@@ -814,12 +814,19 @@ body.ym-fullscreen-body {
    ========================================================================== */
 .ym-panel {
 	flex: 1 0 auto;
-	padding: 12px 12px 110px;
+	padding: 12px 12px calc(144px + env(safe-area-inset-bottom, 0px));
 	max-width: 780px;
 	width: 100%;
 	margin: 0 auto;
 	overscroll-behavior-y: contain;
 	overflow-anchor: none;
+}
+
+#ym-venue-select {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .ym-toolbar-row {
@@ -886,33 +893,42 @@ body.ym-fullscreen-body {
 #ym-open-create-shiori-btn {
 	white-space: nowrap;
 	flex-shrink: 0;
-	font-size: 12px;
-	padding: 6px 11px;
+	font-size: 11.5px;
+	padding: 6px 10px;
 }
 
 .ym-my-plans-toolbar {
 	flex-wrap: nowrap;
+	gap: 6px;
+}
+
+.ym-my-plans-toolbar .ym-count-label {
+	white-space: nowrap;
+	flex-shrink: 0;
 }
 
 .ym-my-plans-toolbar-actions {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: 5px;
 	flex-wrap: nowrap;
 	min-width: 0;
 }
 
 #ym-sort-my-plans {
 	min-width: 0;
-	max-width: 140px;
+	max-width: 126px;
+	font-size: 11.5px;
+	padding: 5px 6px;
 }
 
-@media (max-width: 420px) {
+@media (max-width: 360px) {
 	.ym-my-plans-toolbar {
 		flex-wrap: wrap;
 	}
 	.ym-my-plans-toolbar-actions {
-		flex-wrap: wrap;
+		width: 100%;
+		justify-content: flex-end;
 	}
 }
 

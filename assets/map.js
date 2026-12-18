@@ -3303,7 +3303,7 @@
 					<span class="ym-count-label">${countLabel}</span>
 					<div class="ym-my-plans-toolbar-actions">
 						${mySortSelectHtml}
-						<button type="button" id="ym-open-create-shiori-btn" class="ym-btn-primary">＋ 新しく旅のしおりを作る</button>
+						<button type="button" id="ym-open-create-shiori-btn" class="ym-btn-primary">＋ しおり新規作成</button>
 					</div>
 				</div>
 				${bodyHtml}
@@ -3332,7 +3332,7 @@
 						<option value="newest" ${state.sortBy.plans === 'newest' ? 'selected' : ''}>新着順</option>
 						<option value="likes" ${state.sortBy.plans === 'likes' ? 'selected' : ''}>いいね順</option>
 					</select>
-					<button type="button" id="ym-open-create-shiori-btn" class="ym-btn-primary">＋ 新しく旅のしおりを作る</button>
+					<button type="button" id="ym-open-create-shiori-btn" class="ym-btn-primary">＋ しおり新規作成</button>
 				</div>
 			</div>
 			${publicHtml}
@@ -3859,7 +3859,7 @@
 						${isEditMode ? `<button type="button" id="ym-shiori-add-point-btn" class="ym-btn-secondary" style="padding:7px 12px; font-size:12px;">＋ 予定追加</button>` : ''}
 						${isEditMode ? `<button type="button" class="ym-btn-primary ym-shiori-save-btn" style="padding:7px 12px; font-size:12px;" data-finish-shiori-edit="1">編集を終える</button>` : ''}
 						${(owner && !isEditMode) ? `<button type="button" class="ym-btn-primary ym-shiori-save-btn" style="padding:7px 12px; font-size:12px;" data-enter-shiori-edit="1">編集する</button>` : ''}
-						${(!isEditMode && !isMypageFs) ? `<button type="button" id="ym-open-create-shiori-btn" class="ym-btn-secondary" style="padding:7px 12px; font-size:12px;">＋ 新しく旅のしおりを作る</button>` : ''}
+						${(!isEditMode && !isMypageFs) ? `<button type="button" id="ym-open-create-shiori-btn" class="ym-btn-secondary" style="padding:7px 12px; font-size:12px;">＋ しおり新規作成</button>` : ''}
 					</div>
 				</div>
 
