@@ -880,9 +880,9 @@
 				</g>
 			`;
 		} else if (variant === 'is-spot-bookmarked') {
-			fillColor = '#d97706';
-			strokeColor = '#333333';
-			innerMark = '<path d="M10.5 8.5h7a1 1 0 0 1 1 1v9l-4.5-3.2-4.5 3.2v-9a1 1 0 0 1 1-1z" fill="#f7f7f7"/>';
+			fillColor = '#eff6ff';
+			strokeColor = '#2563eb';
+			innerMark = '<path d="M10.5 8.5h7a1 1 0 0 1 1 1v9l-4.5-3.2-4.5 3.2v-9a1 1 0 0 1 1-1z" fill="#1d4ed8"/>';
 		} else if (variant === 'is-poi-temp') {
 			fillColor = '#2563eb';
 		}
@@ -1602,7 +1602,7 @@
 						<ul class="ym-legend-list">
 							<li class="ym-legend-item"><span class="ym-legend-pin-badge is-venue">${BEE_LEGEND_SVG}</span><span><strong>ミント＋蜂ピン：</strong>ライブ会場（タップで日程・開場時間）</span></li>
 							<li class="ym-legend-item"><span class="ym-legend-dot is-spot"></span><span><strong>赤ピン：</strong>登録・回答された寄り道スポット</span></li>
-							<li class="ym-legend-item"><span class="ym-legend-pin-badge is-bookmarked">${BOOKMARK_FILLED_SVG}</span><span><strong>黄＋しおりピン：</strong>「行きたい」保存・しおり追加済みスポット</span></li>
+							<li class="ym-legend-item"><span class="ym-legend-pin-badge is-bookmarked">${BOOKMARK_FILLED_SVG}</span><span><strong>青枠＋しおりピン：</strong>「行きたい」保存・しおり追加済みスポット</span></li>
 							<li class="ym-legend-item"><span class="ym-legend-dot is-temp"></span><span><strong>青ピン：</strong>地図タップで一時選択中の未登録施設</span></li>
 							<li class="ym-legend-item"><span class="ym-card-meta-badge">${BOOKMARK_FILLED_SVG}</span><span><strong>しおりマーク：</strong>「行きたい」保存・しおり候補へ追加</span></li>
 							<li class="ym-legend-item"><span class="ym-card-meta-badge">${HEART_FILLED_SVG}</span><span><strong>♡ いいね：</strong>共感・応援（タップで解除も可能）</span></li>
