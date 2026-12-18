@@ -2072,6 +2072,23 @@ body.ym-fullscreen-body {
 	margin-top: 10px;
 }
 
+.ym-shiori-all-day-sec {
+	margin-bottom: 12px;
+}
+
+.ym-shiori-all-day-sec:last-child {
+	margin-bottom: 0;
+}
+
+.ym-shiori-all-day-heading {
+	font-size: 12px;
+	font-weight: 700;
+	color: var(--ym-color-text);
+	padding: 4px 0;
+	margin-bottom: 6px;
+	border-bottom: 1px solid var(--ym-color-border-strong);
+}
+
 .ym-cal-hour {
 	font-size: 11.5px;
 	font-weight: 700;

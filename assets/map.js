@@ -217,7 +217,8 @@
 		sortBy: {
 			questions: 'recommended',
 			spots: 'newest',
-			plans: 'newest'
+			plans: 'newest',
+			myPlans: 'updated'
 		},
 		auth: loadSavedJson(STORAGE_KEYS.auth, null),
 		likedSpotIds: new Set(),
@@ -2964,6 +2965,18 @@
 			.map((it, idx) => ({ it, idx }))
 			.filter(({ it }) => it && it.item_type !== 'candidate' && Boolean(it.custom_time));
 
+		const formatDayLabel = dayNum => {
+			let dateText = '';
+			if (plan.start_date) {
+				const d = new Date(plan.start_date + 'T00:00:00');
+				if (!isNaN(d.getTime())) {
+					d.setDate(d.getDate() + (dayNum - 1));
+					dateText = ` (${d.getMonth() + 1}/${d.getDate()})`;
+				}
+			}
+			return `${dayNum}日目${dateText}`;
+		};
+
 		let viewTab = options.viewTab;
 		if (viewTab === undefined || viewTab === null || viewTab === '') {
 			if (allScheduled.length > 0) {
@@ -2972,46 +2985,28 @@
 				viewTab = 1;
 			}
 		}
+		if (daysCount <= 1 && (viewTab === 'matrix' || viewTab === 'all')) {
+			viewTab = 1;
+		}
 
 		let tabsHtml = '';
 		if (includeTabs) {
 			const codeEsc = escapeHtml(plan.share_code || '');
 			const dayBtns = Array.from({ length: daysCount }, (_, i) => {
 				const dayNum = i + 1;
-				let dateText = '';
-				if (plan.start_date) {
-					const d = new Date(plan.start_date + 'T00:00:00');
-					if (!isNaN(d.getTime())) {
-						d.setDate(d.getDate() + i);
-						dateText = ` (${d.getMonth() + 1}/${d.getDate()})`;
-					}
-				}
-				const isActive = viewTab !== 'matrix' && Number(viewTab) === dayNum;
-				return `<button type="button" class="ym-day-tab ${isActive ? 'active' : ''}" data-preview-plan-tab="${dayNum}" data-plan-code="${codeEsc}">${dayNum}日目${dateText}</button>`;
+				const isActive = viewTab !== 'matrix' && viewTab !== 'all' && Number(viewTab) === dayNum;
+				return `<button type="button" class="ym-day-tab ${isActive ? 'active' : ''}" data-preview-plan-tab="${dayNum}" data-plan-code="${codeEsc}">${formatDayLabel(dayNum)}</button>`;
 			}).join('');
 			tabsHtml = `
 				<div class="ym-day-tabs" style="margin-bottom:8px;">
-					<button type="button" class="ym-day-tab ${viewTab === 'matrix' ? 'active' : ''}" data-preview-plan-tab="matrix" data-plan-code="${codeEsc}">全体表</button>
+					${daysCount >= 2 ? `<button type="button" class="ym-day-tab ${(viewTab === 'matrix' || viewTab === 'all') ? 'active' : ''}" data-preview-plan-tab="matrix" data-plan-code="${codeEsc}">全体表</button>` : ''}
 					${dayBtns}
 				</div>
 			`;
 		}
 
-		if (viewTab === 'matrix') {
-			return `${tabsHtml}${renderShioriMatrixHtml(plan, daysCount, false)}`;
-		}
-
 		if (allScheduled.length === 0) {
 			return `${tabsHtml}<div class="ym-shiori-view-empty">配置された予定はまだありません</div>`;
-		}
-
-		const targetDay = Math.min(daysCount, Math.max(1, Number(viewTab || 1)));
-		const sortedDay = allScheduled
-			.filter(({ it }) => Number(it.day_number || 1) === targetDay)
-			.sort((a, b) => String(a.it.custom_time || '').localeCompare(String(b.it.custom_time || '')));
-
-		if (!sortedDay.length) {
-			return `${tabsHtml}<div class="ym-shiori-view-empty">この日の予定はまだありません</div>`;
 		}
 
 		const openDetailKey = String(options.openDetailKey || '');
@@ -3019,43 +3014,70 @@
 		const closeAttr = mode === 'workspace' ? 'data-close-slot-detail="1"' : 'data-close-preview-detail="1"';
 		const keyPrefix = mode === 'workspace' ? 'view' : `prev:${plan.share_code || plan.id}`;
 
-		const rowsHtml = sortedDay.map(({ it, idx }) => {
-			const spot = it.spot_id ? getSpotById(it.spot_id) : null;
-			const title = spot ? spot.place_name : (it.custom_title || '予定');
-			const dur = Number(it.duration_minutes || 15);
-			const endStr = it.end_time || computeEndTime(it.custom_time, dur);
-			const detailKey = `${keyPrefix}:${idx}`;
-			const isOpen = openDetailKey === detailKey;
-			const memoText = String(it.memo || '').trim();
-			const routeUrl = resolveItemRouteLink(it, spot, v);
-			const hoursHtml = spot ? renderBusinessHoursHtml(spot, true) : '';
-			return `
-				<div class="ym-shiori-view-card ${isOpen ? 'is-detail-open' : ''}" ${openAttr}="${escapeHtml(detailKey)}">
-					<div class="ym-shiori-view-row">
-						<div class="ym-shiori-view-time">${escapeHtml(it.custom_time)}${endStr ? '〜' + escapeHtml(endStr) : ''}</div>
-						<div class="ym-shiori-view-main">
-							<div class="ym-cal-event-head">
-								<strong>${escapeHtml(title)}</strong>
-								<span style="font-size:10.5px; color:var(--ym-color-text-muted); flex-shrink:0;">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span>
+		const renderDayRows = (dayNum, sortedDay) => {
+			if (!sortedDay.length) {
+				return '<div class="ym-shiori-view-empty">この日の予定はまだありません</div>';
+			}
+			const rowsHtml = sortedDay.map(({ it, idx }) => {
+				const spot = it.spot_id ? getSpotById(it.spot_id) : null;
+				const title = spot ? spot.place_name : (it.custom_title || '予定');
+				const dur = Number(it.duration_minutes || 15);
+				const endStr = it.end_time || computeEndTime(it.custom_time, dur);
+				const detailKey = `${keyPrefix}:d${dayNum}:${idx}`;
+				const isOpen = openDetailKey === detailKey;
+				const memoText = String(it.memo || '').trim();
+				const routeUrl = resolveItemRouteLink(it, spot, v);
+				const hoursHtml = spot ? renderBusinessHoursHtml(spot, true) : '';
+				return `
+					<div class="ym-shiori-view-card ${isOpen ? 'is-detail-open' : ''}" ${openAttr}="${escapeHtml(detailKey)}">
+						<div class="ym-shiori-view-row">
+							<div class="ym-shiori-view-time">${escapeHtml(it.custom_time)}${endStr ? '〜' + escapeHtml(endStr) : ''}</div>
+							<div class="ym-shiori-view-main">
+								<div class="ym-cal-event-head">
+									<strong>${escapeHtml(title)}</strong>
+									<span style="font-size:10.5px; color:var(--ym-color-text-muted); flex-shrink:0;">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span>
+								</div>
+								${(!isOpen && memoText) ? `<div class="ym-cal-event-memo-preview">${escapeHtml(memoText)}</div>` : ''}
 							</div>
-							${(!isOpen && memoText) ? `<div class="ym-cal-event-memo-preview">${escapeHtml(memoText)}</div>` : ''}
 						</div>
+						${isOpen ? `
+							<div class="ym-cal-inline-detail">
+								${hoursHtml}
+								${memoText ? `<div style="font-size:12px; color:var(--ym-color-text); margin:4px 0 6px; white-space:pre-wrap;">${escapeHtml(memoText)}</div>` : ''}
+								<div style="display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-top:4px;">
+									${routeUrl ? `<a href="${routeUrl}" target="_blank" rel="noopener" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;">Googleマップ経路 ↗</a>` : '<span></span>'}
+									<button type="button" class="ym-btn-secondary" style="padding:4px 9px; font-size:11px;" ${closeAttr}>閉じる</button>
+								</div>
+							</div>
+						` : ''}
 					</div>
-					${isOpen ? `
-						<div class="ym-cal-inline-detail">
-							${hoursHtml}
-							${memoText ? `<div style="font-size:12px; color:var(--ym-color-text); margin:4px 0 6px; white-space:pre-wrap;">${escapeHtml(memoText)}</div>` : ''}
-							<div style="display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-top:4px;">
-								${routeUrl ? `<a href="${routeUrl}" target="_blank" rel="noopener" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;">Googleマップ経路 ↗</a>` : '<span></span>'}
-								<button type="button" class="ym-btn-secondary" style="padding:4px 9px; font-size:11px;" ${closeAttr}>閉じる</button>
-							</div>
-						</div>
-					` : ''}
-				</div>
-			`;
-		}).join('');
+				`;
+			}).join('');
+			return `<div class="ym-shiori-view-list">${rowsHtml}</div>`;
+		};
 
-		return `${tabsHtml}<div class="ym-shiori-view-list">${rowsHtml}</div>`;
+		if (viewTab === 'matrix' || viewTab === 'all') {
+			const sectionsHtml = Array.from({ length: daysCount }, (_, i) => {
+				const dayNum = i + 1;
+				const sortedDay = allScheduled
+					.filter(({ it }) => Number(it.day_number || 1) === dayNum)
+					.sort((a, b) => String(a.it.custom_time || '').localeCompare(String(b.it.custom_time || '')));
+				return `
+					<div class="ym-shiori-all-day-sec">
+						<div class="ym-shiori-all-day-heading">${formatDayLabel(dayNum)}</div>
+						${renderDayRows(dayNum, sortedDay)}
+					</div>
+				`;
+			}).join('');
+			return `${tabsHtml}${sectionsHtml}`;
+		}
+
+		const targetDay = Math.min(daysCount, Math.max(1, Number(viewTab || 1)));
+		const sortedDay = allScheduled
+			.filter(({ it }) => Number(it.day_number || 1) === targetDay)
+			.sort((a, b) => String(a.it.custom_time || '').localeCompare(String(b.it.custom_time || '')));
+
+		return `${tabsHtml}${renderDayRows(targetDay, sortedDay)}`;
 	}
 
 	function renderPlanCardHtml(pl, isMine = false, defaultExpanded = false) {
@@ -3205,6 +3227,19 @@
 					</div>
 				`;
 			} else {
+				const getScheduledCount = pl => {
+					if (Array.isArray(pl.items)) {
+						return pl.items.filter(it => it && it.item_type !== 'candidate' && Boolean(it.custom_time)).length;
+					}
+					return Number(pl.item_count || 0);
+				};
+				const cmpUpdatedDesc = (a, b) => {
+					const ta = String(a.updated_at || a.created_at || '');
+					const tb = String(b.updated_at || b.created_at || '');
+					if (tb !== ta) return tb.localeCompare(ta);
+					return Number(b.id || 0) - Number(a.id || 0);
+				};
+				const sortMode = state.sortBy.myPlans || 'updated';
 				const myPlans = allMyPlans
 					.filter(matchesSearch)
 					.slice()
@@ -3214,10 +3249,28 @@
 							const bMatch = Number(b.venue_id) === Number(state.selectedVenueId) ? 0 : 1;
 							if (aMatch !== bMatch) return aMatch - bMatch;
 						}
-						const ta = String(a.updated_at || a.created_at || '');
-						const tb = String(b.updated_at || b.created_at || '');
-						if (tb !== ta) return tb.localeCompare(ta);
-						return Number(b.id || 0) - Number(a.id || 0);
+						if (sortMode === 'created') {
+							const ca = String(a.created_at || '');
+							const cb = String(b.created_at || '');
+							if (cb !== ca) return cb.localeCompare(ca);
+							return Number(b.id || 0) - Number(a.id || 0);
+						}
+						if (sortMode === 'title') {
+							const diff = String(a.title || '').localeCompare(String(b.title || ''), 'ja');
+							if (diff !== 0) return diff;
+							return cmpUpdatedDesc(a, b);
+						}
+						if (sortMode === 'days_desc') {
+							const diff = Number(b.days_count || 1) - Number(a.days_count || 1);
+							if (diff !== 0) return diff;
+							return cmpUpdatedDesc(a, b);
+						}
+						if (sortMode === 'items_desc') {
+							const diff = getScheduledCount(b) - getScheduledCount(a);
+							if (diff !== 0) return diff;
+							return cmpUpdatedDesc(a, b);
+						}
+						return cmpUpdatedDesc(a, b);
 					});
 				countLabel = (qText && myPlans.length !== allMyPlans.length)
 					? `自分のしおり ${myPlans.length}件（全${allMyPlans.length}件）`
@@ -3232,11 +3285,26 @@
 						: '<div class="ym-card" style="text-align:center; color:var(--ym-color-text-muted); padding:18px 12px;">作成したしおりはまだありません。</div>');
 			}
 
+			const mySortSelectHtml = isLoggedIn
+				? `
+					<select id="ym-sort-my-plans" class="ym-sort-select" aria-label="自分のしおりの並び替え">
+						<option value="updated" ${state.sortBy.myPlans === 'updated' ? 'selected' : ''}>更新が新しい順</option>
+						<option value="created" ${state.sortBy.myPlans === 'created' ? 'selected' : ''}>作成が新しい順</option>
+						<option value="title" ${state.sortBy.myPlans === 'title' ? 'selected' : ''}>タイトル順</option>
+						<option value="days_desc" ${state.sortBy.myPlans === 'days_desc' ? 'selected' : ''}>日数が多い順</option>
+						<option value="items_desc" ${state.sortBy.myPlans === 'items_desc' ? 'selected' : ''}>予定数が多い順</option>
+					</select>
+				`
+				: '';
+
 			panel.innerHTML = `
 				${subTabsHtml}
 				<div class="ym-toolbar-row">
 					<span class="ym-count-label">${countLabel}</span>
-					<button type="button" id="ym-open-create-shiori-btn" class="ym-btn-primary">＋ 新しく旅のしおりを作る</button>
+					<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+						${mySortSelectHtml}
+						<button type="button" id="ym-open-create-shiori-btn" class="ym-btn-primary">＋ 新しく旅のしおりを作る</button>
+					</div>
 				</div>
 				${bodyHtml}
 			`;
@@ -3434,6 +3502,9 @@
 		const isMypageFs = state.viewMode === 'mypage' && state.mypageShioriFullscreen;
 		const daysCount = Math.max(1, Number(plan.days_count || 1));
 		if (state.activeShioriDay > daysCount) state.activeShioriDay = 1;
+		if (daysCount <= 1 && state.shioriViewMode === 'matrix') {
+			state.shioriViewMode = 'day';
+		}
 
 		let currentDayDate = '';
 		const dayTabsHtml = Array.from({ length: daysCount }, (_, i) => {
@@ -3725,7 +3796,14 @@
 			: '';
 
 		const mainScheduleHtml = state.shioriViewMode === 'matrix'
-			? renderShioriMatrixHtml(plan, daysCount, isEditMode)
+			? (isEditMode
+				? renderShioriMatrixHtml(plan, daysCount, true)
+				: renderShioriViewScheduleHtml(plan, {
+					mode: 'workspace',
+					includeTabs: false,
+					viewTab: 'matrix',
+					openDetailKey: state.selectedShioriSlot
+				}))
 			: (isEditMode
 				? `
 					<div class="ym-candidate-box">
@@ -3793,7 +3871,7 @@
 				</div>
 
 				<div class="ym-day-tabs">
-					<button type="button" class="ym-day-tab ${state.shioriViewMode === 'matrix' ? 'active' : ''}" id="ym-shiori-matrix-mode-btn">全体表</button>
+					${daysCount >= 2 ? `<button type="button" class="ym-day-tab ${state.shioriViewMode === 'matrix' ? 'active' : ''}" id="ym-shiori-matrix-mode-btn">全体表</button>` : ''}
 					${dayTabsHtml}
 				</div>
 
@@ -6350,6 +6428,9 @@
 				renderActivePanel();
 			} else if (e.target.id === 'ym-sort-plans') {
 				state.sortBy.plans = e.target.value;
+				renderActivePanel();
+			} else if (e.target.id === 'ym-sort-my-plans') {
+				state.sortBy.myPlans = e.target.value;
 				renderActivePanel();
 			} else if (e.target.dataset && e.target.dataset.quickAddStart !== undefined) {
 				const box = e.target.closest('.ym-slot-quick-add');
