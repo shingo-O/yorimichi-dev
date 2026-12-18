@@ -1937,6 +1937,63 @@ body.ym-fullscreen-body {
 	border-top: 1px dashed var(--ym-color-border-strong);
 }
 
+.ym-shiori-view-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.ym-shiori-view-card {
+	background: var(--ym-color-bg-card);
+	border: 1px solid var(--ym-color-border);
+	border-left: 3px solid var(--ym-color-text);
+	border-radius: var(--ym-radius-md);
+	padding: 9px 11px;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.ym-shiori-view-card.is-detail-open {
+	border-color: var(--ym-color-text);
+}
+
+.ym-shiori-view-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+}
+
+.ym-shiori-view-time {
+	flex-shrink: 0;
+	min-width: 82px;
+	font-size: 11.5px;
+	font-weight: 700;
+	color: var(--ym-color-text-muted);
+	padding-top: 1px;
+}
+
+.ym-shiori-view-main {
+	flex: 1;
+	min-width: 0;
+}
+
+.ym-shiori-view-empty {
+	padding: 18px 12px;
+	text-align: center;
+	font-size: 12.5px;
+	color: var(--ym-color-text-muted);
+	background: var(--ym-color-bg-base);
+	border: 1px dashed var(--ym-color-border-strong);
+	border-radius: var(--ym-radius-md);
+}
+
+.ym-mypage-shiori-fullscreen {
+	width: 100%;
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+}
+
 .ym-cal-hour {
 	font-size: 11.5px;
 	font-weight: 700;

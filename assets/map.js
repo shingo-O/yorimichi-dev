@@ -222,6 +222,8 @@
 		activeShiori: null,
 		activeShioriDay: 1,
 		shioriViewMode: 'matrix',
+		shioriMode: 'view',
+		mypageShioriFullscreen: false,
 		shioriZoom: 60,
 		selectedShioriSlot: '',
 		shioriSaveState: '',
@@ -3109,6 +3111,8 @@
 	function renderShioriWorkspace(panel, plan) {
 		const v = getVenueById(plan.venue_id);
 		const owner = isShioriOwner(plan);
+		const isEditMode = owner && state.shioriMode === 'edit';
+		const isMypageFs = state.viewMode === 'mypage' && state.mypageShioriFullscreen;
 		const daysCount = Math.max(1, Number(plan.days_count || 1));
 		if (state.activeShioriDay > daysCount) state.activeShioriDay = 1;
 
@@ -3343,15 +3347,21 @@
 			const first = g.items[0];
 			const firstSpot = first.it.spot_id ? getSpotById(first.it.spot_id) : null;
 			const firstTitle = firstSpot ? firstSpot.place_name : (first.it.custom_title || '予定');
+			const step = Number(state.shioriZoom || 60);
+			const fStartM = timeToMinutes(first.it.custom_time);
+			const fEndM = timeToMinutes(first.endStr);
+			const alignsToScale = (fStartM >= 0 && fStartM % step === 0) && (fEndM >= 0 && fEndM % step === 0);
 			const headerLabel = g.items.length === 1
-				? `${escapeHtml(first.it.custom_time)}${first.endStr ? '〜' + escapeHtml(first.endStr) : ''} ${escapeHtml(firstTitle)}`
+				? (alignsToScale
+					? escapeHtml(firstTitle)
+					: `${escapeHtml(first.it.custom_time)}${first.endStr ? '〜' + escapeHtml(first.endStr) : ''} ${escapeHtml(firstTitle)}`)
 				: `${escapeHtml(first.it.custom_time)} ${escapeHtml(firstTitle)} ほか${g.items.length - 1}件`;
 
 			const firstMemoItem = g.items.find(ev => ev.it && String(ev.it.memo || '').trim() !== '');
 			const memoPreview = firstMemoItem ? String(firstMemoItem.it.memo).trim() : '';
 
 			return `
-				<div class="ym-cal-event-card ym-cal-event-block ${isOpen ? 'is-detail-open' : ''}" style="grid-row:${g.startIdx + 1} / span ${span};" draggable="${owner && g.items.length === 1 ? 'true' : 'false'}" ${g.items.length === 1 ? `data-drag-item-idx="${first.idx}"` : ''} data-open-slot-detail="${g.key}">
+				<div class="ym-cal-event-card ym-cal-event-block ${isOpen ? 'is-detail-open' : ''}" style="grid-row:${g.startIdx + 1} / span ${span};" draggable="${isEditMode && g.items.length === 1 ? 'true' : 'false'}" ${g.items.length === 1 ? `data-drag-item-idx="${first.idx}"` : ''} data-open-slot-detail="${g.key}">
 					<div class="ym-cal-event-head">
 						<span>${headerLabel}</span>
 						<span style="font-size:10.5px; color:var(--ym-color-text-muted); flex-shrink:0;">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span>
@@ -3364,6 +3374,54 @@
 
 		const calendarRowsHtml = gridBgHtml + gridEventsHtml;
 		const slotDetailHtml = '';
+
+		const viewModeDayHtml = (() => {
+			const sortedDay = dayScheduled
+				.slice()
+				.sort((a, b) => String(a.it.custom_time || '').localeCompare(String(b.it.custom_time || '')));
+			if (!sortedDay.length) {
+				return '<div class="ym-shiori-view-empty">この日の予定はまだありません</div>';
+			}
+			return `
+				<div class="ym-shiori-view-list">
+					${sortedDay.map(({ it, idx }) => {
+						const spot = it.spot_id ? getSpotById(it.spot_id) : null;
+						const title = spot ? spot.place_name : (it.custom_title || '予定');
+						const dur = Number(it.duration_minutes || 15);
+						const endStr = it.end_time || computeEndTime(it.custom_time, dur);
+						const viewKey = `view:${idx}`;
+						const isOpen = state.selectedShioriSlot === viewKey;
+						const memoText = String(it.memo || '').trim();
+						const routeUrl = resolveItemRouteLink(it, spot, v);
+						const hoursHtml = spot ? renderBusinessHoursHtml(spot, true) : '';
+						return `
+							<div class="ym-shiori-view-card ${isOpen ? 'is-detail-open' : ''}" data-open-slot-detail="${viewKey}">
+								<div class="ym-shiori-view-row">
+									<div class="ym-shiori-view-time">${escapeHtml(it.custom_time)}${endStr ? '〜' + escapeHtml(endStr) : ''}</div>
+									<div class="ym-shiori-view-main">
+										<div class="ym-cal-event-head">
+											<strong>${escapeHtml(title)}</strong>
+											<span style="font-size:10.5px; color:var(--ym-color-text-muted); flex-shrink:0;">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span>
+										</div>
+										${(!isOpen && memoText) ? `<div class="ym-cal-event-memo-preview">${escapeHtml(memoText)}</div>` : ''}
+									</div>
+								</div>
+								${isOpen ? `
+									<div class="ym-cal-inline-detail">
+										${hoursHtml}
+										${memoText ? `<div style="font-size:12px; color:var(--ym-color-text); margin:4px 0 6px; white-space:pre-wrap;">${escapeHtml(memoText)}</div>` : ''}
+										<div style="display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-top:4px;">
+											${routeUrl ? `<a href="${routeUrl}" target="_blank" rel="noopener" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;">Googleマップ経路 ↗</a>` : '<span></span>'}
+											<button type="button" class="ym-btn-secondary" style="padding:4px 9px; font-size:11px;" data-close-slot-detail="1">閉じる</button>
+										</div>
+									</div>
+								` : ''}
+							</div>
+						`;
+					}).join('')}
+				</div>
+			`;
+		})();
 
 		const privateSpots = (plan.extra && Array.isArray(plan.extra.private_spots)) ? plan.extra.private_spots : [];
 		const privateHtml = privateSpots.length
@@ -3389,42 +3447,47 @@
 			: '';
 
 		const mainScheduleHtml = state.shioriViewMode === 'matrix'
-			? renderShioriMatrixHtml(plan, daysCount, owner)
-			: `
-				<div class="ym-candidate-box">
-					<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-						<strong style="font-size:12px;">候補ストック（「配置」→時間枠タップで登録）</strong>
-						${owner ? `<button type="button" id="ym-shiori-add-candidate-btn" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;">＋ 候補・拠点を追加</button>` : ''}
+			? renderShioriMatrixHtml(plan, daysCount, isEditMode)
+			: (isEditMode
+				? `
+					<div class="ym-candidate-box">
+						<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+							<strong style="font-size:12px;">候補ストック（「配置」→時間枠タップで登録）</strong>
+							<button type="button" id="ym-shiori-add-candidate-btn" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;">＋ 候補・拠点を追加</button>
+						</div>
+						<div class="ym-candidate-list">${candidatesHtml}</div>
 					</div>
-					<div class="ym-candidate-list">${candidatesHtml}</div>
-				</div>
-				<div class="ym-shiori-zoom-bar">
-					<span style="font-size:11.5px; color:var(--ym-color-text-muted);">時間軸表示:</span>
-					<div class="ym-shiori-zoom-group">
-						<button type="button" class="ym-shiori-zoom-btn ${state.shioriZoom === 60 ? 'active' : ''}" data-shiori-zoom="60">1時間</button>
-						<button type="button" class="ym-shiori-zoom-btn ${state.shioriZoom === 30 ? 'active' : ''}" data-shiori-zoom="30">30分</button>
-						<button type="button" class="ym-shiori-zoom-btn ${state.shioriZoom === 15 ? 'active' : ''}" data-shiori-zoom="15">15分</button>
+					<div class="ym-shiori-zoom-bar">
+						<span style="font-size:11.5px; color:var(--ym-color-text-muted);">時間軸表示:</span>
+						<div class="ym-shiori-zoom-group">
+							<button type="button" class="ym-shiori-zoom-btn ${state.shioriZoom === 60 ? 'active' : ''}" data-shiori-zoom="60">1時間</button>
+							<button type="button" class="ym-shiori-zoom-btn ${state.shioriZoom === 30 ? 'active' : ''}" data-shiori-zoom="30">30分</button>
+							<button type="button" class="ym-shiori-zoom-btn ${state.shioriZoom === 15 ? 'active' : ''}" data-shiori-zoom="15">15分</button>
+						</div>
 					</div>
-				</div>
-				<div class="ym-time-calendar ym-time-calendar-grid ${state.shioriZoom < 60 ? 'is-compact-zoom' : ''}" id="ym-time-calendar">
-					${calendarRowsHtml}
-				</div>
-				${owner ? `<div class="ym-shiori-bottom-save-bar"><button type="button" class="ym-btn-primary ym-shiori-save-btn" data-save-shiori="1">しおりを保存する</button></div>` : ''}
-				${slotDetailHtml}
-			`;
+					<div class="ym-time-calendar ym-time-calendar-grid ${state.shioriZoom < 60 ? 'is-compact-zoom' : ''}" id="ym-time-calendar">
+						${calendarRowsHtml}
+					</div>
+					<div class="ym-shiori-bottom-save-bar">
+						<button type="button" class="ym-btn-primary ym-shiori-save-btn" data-finish-shiori-edit="1">編集を終える</button>
+					</div>
+					${slotDetailHtml}
+				`
+				: viewModeDayHtml);
 
 		const picksIds = Array.from(new Set(allItems.map(it => Number(it.spot_id)).filter(n => n > 0)));
-		const publicToggleHtml = (owner && state.auth && state.auth.user)
+		const publicToggleHtml = (isEditMode && state.auth && state.auth.user)
 			? `<button type="button" id="ym-toggle-shiori-public-btn" class="ym-btn-secondary">${plan.is_public ? '公開設定: 公開中' : '公開設定: 非公開'}</button>`
 			: '';
-		const saveBadgeHtml = state.shioriSaveState
-			? `<span id="ym-shiori-save-badge" class="ym-save-indicator">${escapeHtml(state.shioriSaveState)}</span>`
-			: '<span id="ym-shiori-save-badge" class="ym-save-indicator" style="display:none;"></span>';
+		const saveBadgeHtml = isEditMode
+			? `<span id="ym-shiori-save-badge" class="ym-save-indicator">${escapeHtml(state.shioriSaveState || '変更は自動で保存されます')}</span>`
+			: '';
 
 		panel.innerHTML = `
 			<div class="ym-shiori-workspace">
 				<div class="ym-shiori-top-nav">
 					<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+						${isMypageFs ? '<button type="button" id="ym-mypage-shiori-back-btn" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;">← マイページ一覧へ戻る</button>' : ''}
 						${saveBadgeHtml}
 					</div>
 					<div style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -3432,11 +3495,12 @@
 						<button type="button" id="ym-shiori-share-preview-btn" class="ym-btn-secondary">共有・印刷表示</button>
 						${picksIds.length ? `<button type="button" class="ym-btn-secondary" data-copy-picks="${picksIds.join(',')}">リスト共有</button>` : ''}
 						${publicToggleHtml}
-						${(owner && Number(plan.id) > 0) ? `<button type="button" class="ym-btn-secondary" data-request-delete-shiori="${plan.id}" data-delete-shiori-title="${escapeHtml(plan.title)}">削除</button>` : ''}
+						${(isEditMode && Number(plan.id) > 0) ? `<button type="button" class="ym-btn-secondary" data-request-delete-shiori="${plan.id}" data-delete-shiori-title="${escapeHtml(plan.title)}">削除</button>` : ''}
 						${!owner ? `<button type="button" class="ym-icon-btn ${state.likedPlanIds.has(Number(plan.id)) ? 'is-active' : ''}" data-like-shiori-code="${escapeHtml(plan.share_code)}" aria-label="いいね">${state.likedPlanIds.has(Number(plan.id)) ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${plan.likes_count || 0}</span></button>` : ''}
 						${!owner ? `<button type="button" class="ym-btn-primary" style="padding:7px 12px; font-size:12px;" data-clone-shiori-code="${escapeHtml(plan.share_code)}">コピーして使う</button>` : ''}
-						${owner ? `<button type="button" id="ym-shiori-add-point-btn" class="ym-btn-secondary" style="padding:7px 12px; font-size:12px;">＋ 予定追加</button>` : ''}
-						${owner ? `<button type="button" class="ym-btn-primary ym-shiori-save-btn" style="padding:7px 12px; font-size:12px;" data-save-shiori="1">しおりを保存する</button>` : ''}
+						${isEditMode ? `<button type="button" id="ym-shiori-add-point-btn" class="ym-btn-secondary" style="padding:7px 12px; font-size:12px;">＋ 予定追加</button>` : ''}
+						${isEditMode ? `<button type="button" class="ym-btn-primary ym-shiori-save-btn" style="padding:7px 12px; font-size:12px;" data-finish-shiori-edit="1">編集を終える</button>` : ''}
+						${(owner && !isEditMode) ? `<button type="button" class="ym-btn-primary ym-shiori-save-btn" style="padding:7px 12px; font-size:12px;" data-enter-shiori-edit="1">編集する</button>` : ''}
 					</div>
 				</div>
 
@@ -3683,6 +3747,14 @@
 		}
 	}
 
+	function rerenderCurrentShioriHost() {
+		if (state.viewMode === 'mypage' && state.mypageShioriFullscreen) {
+			renderMypageView();
+		} else if (state.activeTab === 'plans') {
+			renderActivePanel();
+		}
+	}
+
 	async function persistActiveShioriImmediate() {
 		if (!state.activeShiori || !state.activeShiori.share_code) return false;
 		if (shioriSaveInFlight) {
@@ -3716,14 +3788,17 @@
 				if (state.mypageData && Array.isArray(state.mypageData.plans)) {
 					state.mypageData.plans = dedupePlansList([res.plan, ...state.mypageData.plans]);
 				}
-				updateSaveIndicator('保存済');
+				updateSaveIndicator('保存しました');
 				savedOk = true;
-				if (state.activeTab === 'plans') {
-					renderActivePanel();
-				}
+				rerenderCurrentShioriHost();
+				setTimeout(() => {
+					if (state.shioriSaveState === '保存しました') {
+						updateSaveIndicator('保存済み（自動保存）');
+					}
+				}, 2500);
 			}
 		} catch (err) {
-			updateSaveIndicator('未保存');
+			updateSaveIndicator('保存に失敗しました（通信環境を確認してください）');
 			showToast(err.message, true);
 		} finally {
 			shioriSaveInFlight = false;
@@ -3737,9 +3812,7 @@
 
 	function schedulePersistActiveShiori() {
 		if (!state.activeShiori) return;
-		if (state.activeTab === 'plans') {
-			renderActivePanel();
-		}
+		rerenderCurrentShioriHost();
 		updateSaveIndicator('保存中...');
 		clearTimeout(shioriSaveTimer);
 		shioriSaveTimer = setTimeout(() => {
@@ -4058,6 +4131,12 @@
 	function renderMypageView() {
 		const container = document.getElementById('ym-mypage-view');
 		if (!container) return;
+		if (state.mypageShioriFullscreen && state.activeShiori) {
+			container.innerHTML = '<div class="ym-mypage-page"><div id="ym-mypage-shiori-host" class="ym-mypage-shiori-fullscreen"></div></div>';
+			const host = document.getElementById('ym-mypage-shiori-host');
+			if (host) renderShioriWorkspace(host, state.activeShiori);
+			return;
+		}
 		if (!state.auth || !state.auth.user) {
 			container.innerHTML = `
 				<div class="ym-mypage-topbar">
@@ -4688,11 +4767,20 @@
 			}
 		});
 		window.addEventListener('popstate', () => {
-			const isMypage = new URLSearchParams(window.location.search).get('view') === 'mypage';
+			const params = new URLSearchParams(window.location.search);
+			const isMypage = params.get('view') === 'mypage';
+			const myShiori = params.get('myshiori') || '';
 			if (isMypage && state.viewMode !== 'mypage') {
 				enterMypageView(false);
 			} else if (!isMypage && state.viewMode === 'mypage') {
+				state.mypageShioriFullscreen = false;
+				state.shioriMode = 'view';
 				exitMypageView(false);
+			} else if (isMypage && !myShiori && state.mypageShioriFullscreen) {
+				state.mypageShioriFullscreen = false;
+				state.shioriMode = 'view';
+				state.selectedShioriSlot = '';
+				renderMypageView();
 			}
 		});
 		document.getElementById('ym-nudge-open-signup-btn').addEventListener('click', () => {
@@ -4989,12 +5077,49 @@
 					renderMypageView();
 					return;
 				}
+				if (e.target.id === 'ym-mypage-shiori-back-btn') {
+					e.stopPropagation();
+					state.mypageShioriFullscreen = false;
+					state.shioriMode = 'view';
+					state.selectedShioriSlot = '';
+					const url = new URL(window.location.href);
+					url.searchParams.delete('myshiori');
+					window.history.replaceState({ ymView: 'mypage' }, '', url.toString());
+					renderMypageView();
+					return;
+				}
 				const openShioriBtn = e.target.closest('[data-mypage-open-shiori]');
 				if (openShioriBtn) {
+					e.stopPropagation();
 					const code = openShioriBtn.dataset.mypageOpenShiori;
-					await exitMypageView(true);
-					await openShioriByCode(code, 'day');
+					try {
+						const res = await apiFetch(`/shiori/${encodeURIComponent(code)}`, { method: 'GET' });
+						if (res && res.plan) {
+							state.activeShiori = res.plan;
+							state.activeShioriDay = 1;
+							state.shioriViewMode = 'day';
+							state.shioriMode = 'view';
+							state.selectedShioriSlot = '';
+							state.selectedCandidateIndex = null;
+							state.mypageShioriFullscreen = true;
+							localStorage.setItem(STORAGE_KEYS.activeShioriCode, code);
+							const url = new URL(window.location.href);
+							url.searchParams.set('view', 'mypage');
+							url.searchParams.set('myshiori', code);
+							window.history.pushState({ ymView: 'mypage', myshiori: code }, '', url.toString());
+							renderMypageView();
+						}
+					} catch (err) {
+						showToast(err.message, true);
+					}
 					return;
+				}
+				if (state.mypageShioriFullscreen && state.activeShiori) {
+					const host = document.getElementById('ym-mypage-shiori-host');
+					if (host && host.contains(e.target)) {
+						await handlePanelClickEvent(mypageEl, e);
+						return;
+					}
 				}
 				const delShioriBtn = e.target.closest('[data-request-delete-shiori]');
 				if (delShioriBtn) {
@@ -5029,6 +5154,16 @@
 					saveAuth(null);
 					await exitMypageView(true);
 					showToast('ログアウトしました');
+				}
+			});
+			mypageEl.addEventListener('change', e => {
+				if (state.mypageShioriFullscreen && state.activeShiori) {
+					handlePanelChangeEvent(e);
+				}
+			});
+			mypageEl.addEventListener('input', e => {
+				if (state.mypageShioriFullscreen && state.activeShiori) {
+					handlePanelInputEvent(e);
 				}
 			});
 			mypageEl.addEventListener('submit', async e => {
@@ -5097,7 +5232,7 @@
 
 		// メインパネル内イベント
 		const panelEl = document.getElementById('ym-panel-content');
-		panelEl.addEventListener('click', async e => {
+		async function handlePanelClickEvent(rootEl, e) {
 			if (e.target.id === 'ym-sort-questions' || e.target.id === 'ym-sort-spots') return;
 
 			const createQQueryBtn = e.target.closest('[data-create-q-with-query]');
@@ -5415,7 +5550,7 @@
 			if (zoomBtn) {
 				state.shioriZoom = Number(zoomBtn.dataset.shioriZoom || 60);
 				state.selectedShioriSlot = '';
-				renderActivePanel();
+				rerenderCurrentShioriHost();
 				return;
 			}
 
@@ -5430,6 +5565,40 @@
 					item.duration_minutes = steps[nextIdx];
 					schedulePersistActiveShiori();
 				}
+				return;
+			}
+
+			const enterEditBtn = e.target.closest('[data-enter-shiori-edit]');
+			if (enterEditBtn && state.activeShiori) {
+				e.stopPropagation();
+				state.shioriMode = 'edit';
+				state.selectedShioriSlot = '';
+				state.shioriSaveState = '変更は自動で保存されます';
+				rerenderCurrentShioriHost();
+				return;
+			}
+
+			const finishEditBtn = e.target.closest('[data-finish-shiori-edit]');
+			if (finishEditBtn && state.activeShiori) {
+				e.stopPropagation();
+				rootEl.querySelectorAll('[data-slot-memo-idx]').forEach(ta => {
+					const idx = Number(ta.dataset.slotMemoIdx);
+					if (state.activeShiori.items && state.activeShiori.items[idx]) {
+						state.activeShiori.items[idx].memo = ta.value.trim();
+					}
+				});
+				await withSubmitLock(finishEditBtn, async () => {
+					clearTimeout(shioriSaveTimer);
+					shioriSaveTimer = null;
+					const ok = await persistActiveShioriImmediate();
+					if (ok) {
+						state.shioriMode = 'view';
+						state.selectedShioriSlot = '';
+						state.selectedCandidateIndex = null;
+						rerenderCurrentShioriHost();
+						showToast('編集を終了しました（保存済み）');
+					}
+				});
 				return;
 			}
 
@@ -5456,7 +5625,7 @@
 			if (e.target.closest('[data-close-slot-detail]')) {
 				e.stopPropagation();
 				state.selectedShioriSlot = '';
-				renderActivePanel();
+				rerenderCurrentShioriHost();
 				return;
 			}
 
@@ -5574,7 +5743,7 @@
 				e.stopPropagation();
 				const slot = openSlotDetailEl.dataset.openSlotDetail;
 				state.selectedShioriSlot = (state.selectedShioriSlot === slot) ? '' : slot;
-				renderActivePanel();
+				rerenderCurrentShioriHost();
 				return;
 			}
 
@@ -5617,7 +5786,7 @@
 				state.shioriViewMode = 'matrix';
 				state.selectedCandidateIndex = null;
 				state.selectedShioriSlot = '';
-				renderActivePanel();
+				rerenderCurrentShioriHost();
 				return;
 			}
 
@@ -5627,7 +5796,7 @@
 				state.activeShioriDay = Number(dayBtn.dataset.shioriDay);
 				state.selectedCandidateIndex = null;
 				state.selectedShioriSlot = '';
-				renderActivePanel();
+				rerenderCurrentShioriHost();
 				return;
 			}
 
@@ -5635,7 +5804,7 @@
 			if (tapCandBtn) {
 				const idx = Number(tapCandBtn.dataset.tapSelectCandidate);
 				state.selectedCandidateIndex = (state.selectedCandidateIndex === idx) ? null : idx;
-				renderActivePanel();
+				rerenderCurrentShioriHost();
 				return;
 			}
 
@@ -5687,12 +5856,12 @@
 					schedulePersistActiveShiori();
 				} else if (!e.target.closest('.ym-cal-event-card')) {
 					state.selectedShioriSlot = (state.selectedShioriSlot === hour) ? '' : hour;
-					renderActivePanel();
+					rerenderCurrentShioriHost();
 				}
 			}
-		});
+		}
 
-		panelEl.addEventListener('change', e => {
+		function handlePanelChangeEvent(e) {
 			if (e.target.id === 'ym-sort-questions') {
 				state.sortBy.questions = e.target.value;
 				renderActivePanel();
@@ -5752,9 +5921,9 @@
 					schedulePersistActiveShiori();
 				}
 			}
-		});
+		}
 
-		panelEl.addEventListener('input', e => {
+		function handlePanelInputEvent(e) {
 			if (e.target.dataset && e.target.dataset.slotMemoIdx !== undefined && state.activeShiori) {
 				const idx = Number(e.target.dataset.slotMemoIdx);
 				const item = state.activeShiori.items[idx];
@@ -5762,7 +5931,11 @@
 					item.memo = e.target.value;
 				}
 			}
-		});
+		}
+
+		panelEl.addEventListener('click', e => handlePanelClickEvent(panelEl, e));
+		panelEl.addEventListener('change', handlePanelChangeEvent);
+		panelEl.addEventListener('input', handlePanelInputEvent);
 
 		panelEl.addEventListener('dragstart', e => {
 			const dragEl = e.target.closest('[data-drag-item-idx]');
@@ -6129,6 +6302,8 @@
 						state.activeShiori = res.plan;
 						state.activeShioriDay = 1;
 						state.shioriViewMode = 'day';
+						state.shioriMode = 'edit';
+						state.shioriSaveState = '変更は自動で保存されます';
 						state.activeTab = 'plans';
 						localStorage.setItem(STORAGE_KEYS.activeShioriCode, res.plan.share_code);
 						document.getElementById('ym-create-shiori-modal').classList.remove('open');
