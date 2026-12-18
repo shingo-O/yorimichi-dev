@@ -2642,9 +2642,19 @@ body.ym-fullscreen-body {
 .ym-icon-btn[data-like-spot].is-active,
 .ym-icon-btn[data-like-shiori-code].is-active,
 .ym-icon-btn[data-drawer-like-spot].is-active {
-	background: #dc2626;
-	color: #f7f7f7;
-	border-color: #b91c1c;
+	background: var(--ym-color-btn-normal);
+	color: var(--ym-color-text);
+	border-color: var(--ym-color-border-strong);
+}
+
+.ym-icon-btn[data-like-spot].is-active svg,
+.ym-icon-btn[data-like-shiori-code].is-active svg,
+.ym-icon-btn[data-drawer-like-spot].is-active svg,
+.ym-icon-btn[data-like-spot].is-active svg path,
+.ym-icon-btn[data-like-shiori-code].is-active svg path,
+.ym-icon-btn[data-drawer-like-spot].is-active svg path {
+	color: #dc2626;
+	fill: #dc2626;
 }
 
 .ym-icon-btn[data-toggle-bookmark-spot].is-active,
