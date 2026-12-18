@@ -230,6 +230,9 @@
 		dragPayload: null,
 		mainMap: null,
 		mainMarkers: [],
+		mainMarkersMap: new Map(),
+		lastPinSignature: '',
+		lastPinMapInstance: null,
 		mainPoiTempMarker: null,
 		selectedPin: null,
 		currentLocationMarker: null,
@@ -671,7 +674,7 @@
 		}
 		headers['X-YM-Guest-Token'] = getGuestToken();
 
-		const res = await fetch(ymConfig.restUrl.replace(/\/$/, '') + endpoint, Object.assign({}, options, { headers }));
+		const res = await fetch(ymConfig.restUrl.replace(/\/$/, '') + endpoint, Object.assign({ cache: 'no-store' }, options, { headers }));
 		const data = await res.json().catch(() => ({}));
 		if (!res.ok) {
 			const err = new Error(data.message || '通信エラーが発生しました');
@@ -1791,6 +1794,14 @@
 		const v = getVenueById(state.selectedVenueId) || state.venues[0];
 		const center = v && v.lat ? { lat: Number(v.lat), lng: Number(v.lng) } : { lat: 35.6812, lng: 139.7671 };
 
+		state.mainMarkersMap.forEach(m => {
+			m.map = null;
+		});
+		state.mainMarkersMap.clear();
+		state.mainMarkers = [];
+		state.lastPinSignature = '';
+		state.lastPinMapInstance = null;
+
 		state.mainMap = new Map(mapEl, {
 			center,
 			zoom: v ? 14 : 6,
@@ -1839,12 +1850,6 @@
 		const ready = await waitForGoogleMaps();
 		if (!ready) return;
 
-		const { AdvancedMarkerElement } = await google.maps.importLibrary('marker');
-		state.mainMarkers.forEach(m => {
-			m.map = null;
-		});
-		state.mainMarkers = [];
-
 		let targetVenue = getVenueById(state.selectedVenueId);
 		let spotsToPin = [];
 		let isQuestionFocusMode = false;
@@ -1878,63 +1883,119 @@
 			spotsToPin = getFilteredSpots();
 		}
 
-		const collisionBehavior = (window.google && google.maps && google.maps.CollisionBehavior && google.maps.CollisionBehavior.REQUIRED_AND_HIDES_OPTIONAL)
-			|| 'REQUIRED_AND_HIDES_OPTIONAL';
-
 		const venuesToPin = targetVenue ? [targetVenue] : state.venues;
+		const desiredEntries = new Map();
+		const sigParts = [];
+
 		venuesToPin.forEach(v => {
 			if (!v || !v.lat || !v.lng) return;
 			const vName = getVenueTitle(v);
-			const openVenueDetail = () => {
-				state.mainMap.panTo({ lat: Number(v.lat), lng: Number(v.lng) });
-				if (state.mainMap.getZoom() < 14) {
-					state.mainMap.setZoom(15);
-				}
-				showMainVenueDrawer(v);
-			};
-			const vMarker = new AdvancedMarkerElement({
-				position: { lat: Number(v.lat), lng: Number(v.lng) },
-				map: state.mainMap,
+			const key = `v:${v.id}`;
+			const pinSig = `${Number(v.lat)}:${Number(v.lng)}:${vName}:is-venue`;
+			desiredEntries.set(key, {
+				type: 'venue',
+				id: Number(v.id),
+				lat: Number(v.lat),
+				lng: Number(v.lng),
 				title: vName,
-				zIndex: 300,
+				variant: 'is-venue',
+				baseZ: 300,
+				pinSig,
+				data: v
+			});
+			sigParts.push(`${key}:${pinSig}`);
+		});
+
+		spotsToPin.forEach(s => {
+			if (!s || !s.lat || !s.lng) return;
+			const isBookmarked = isSpotBookmarkedOrInShiori(s.id);
+			const variant = isBookmarked ? 'is-spot-bookmarked' : 'is-spot';
+			const baseZ = isBookmarked ? 200 : 100;
+			const key = `s:${s.id}`;
+			const pinSig = `${Number(s.lat)}:${Number(s.lng)}:${s.place_name || ''}:${variant}`;
+			desiredEntries.set(key, {
+				type: 'spot',
+				id: Number(s.id),
+				lat: Number(s.lat),
+				lng: Number(s.lng),
+				title: s.place_name || '',
+				variant,
+				baseZ,
+				pinSig,
+				data: s
+			});
+			sigParts.push(`${key}:${pinSig}`);
+		});
+
+		sigParts.sort();
+		const nextSignature = sigParts.join('|');
+
+		if (state.lastPinMapInstance === state.mainMap && state.lastPinSignature === nextSignature) {
+			if (targetVenue && targetVenue.lat && isQuestionFocusMode) {
+				state.mainMap.panTo({ lat: Number(targetVenue.lat), lng: Number(targetVenue.lng) });
+			}
+			syncSelectedMapPinUi();
+			return;
+		}
+
+		const { AdvancedMarkerElement } = await google.maps.importLibrary('marker');
+		const collisionBehavior = (window.google && google.maps && google.maps.CollisionBehavior && google.maps.CollisionBehavior.REQUIRED_AND_HIDES_OPTIONAL)
+			|| 'REQUIRED_AND_HIDES_OPTIONAL';
+
+		if (state.lastPinMapInstance !== state.mainMap) {
+			state.mainMarkersMap.forEach(m => {
+				m.map = null;
+			});
+			state.mainMarkersMap.clear();
+		}
+
+		state.mainMarkersMap.forEach((marker, key) => {
+			const next = desiredEntries.get(key);
+			if (!next || marker._ymPinSig !== next.pinSig) {
+				marker.map = null;
+				state.mainMarkersMap.delete(key);
+			}
+		});
+
+		desiredEntries.forEach((entry, key) => {
+			if (state.mainMarkersMap.has(key)) return;
+			const onClick = entry.type === 'venue'
+				? () => {
+					state.mainMap.panTo({ lat: entry.lat, lng: entry.lng });
+					if (state.mainMap.getZoom() < 14) {
+						state.mainMap.setZoom(15);
+					}
+					showMainVenueDrawer(entry.data);
+				}
+				: () => {
+					state.mainMap.panTo({ lat: entry.lat, lng: entry.lng });
+					showMainSpotDrawer(entry.data);
+				};
+
+			const marker = new AdvancedMarkerElement({
+				position: { lat: entry.lat, lng: entry.lng },
+				map: state.mainMap,
+				title: entry.title,
+				zIndex: entry.baseZ,
 				collisionBehavior,
 				gmpClickable: true,
-				content: createAdvMarkerPin('is-venue', vName, openVenueDetail)
+				content: createAdvMarkerPin(entry.variant, entry.title, onClick)
 			});
-			vMarker._ymPinType = 'venue';
-			vMarker._ymPinId = Number(v.id);
-			vMarker._ymBaseZIndex = 300;
-			vMarker.addListener('gmp-click', openVenueDetail);
-			state.mainMarkers.push(vMarker);
+			marker._ymPinType = entry.type;
+			marker._ymPinId = entry.id;
+			marker._ymBaseZIndex = entry.baseZ;
+			marker._ymPinSig = entry.pinSig;
+			marker.addListener('gmp-click', onClick);
+			state.mainMarkersMap.set(key, marker);
 		});
+
+		state.mainMarkers = Array.from(state.mainMarkersMap.values());
+		state.lastPinSignature = nextSignature;
+		state.lastPinMapInstance = state.mainMap;
 
 		if (targetVenue && targetVenue.lat && isQuestionFocusMode) {
 			state.mainMap.panTo({ lat: Number(targetVenue.lat), lng: Number(targetVenue.lng) });
 		}
-
-		spotsToPin.forEach(s => {
-			if (!s.lat || !s.lng) return;
-			const openSpotDetail = () => {
-				state.mainMap.panTo({ lat: Number(s.lat), lng: Number(s.lng) });
-				showMainSpotDrawer(s);
-			};
-			const isBookmarked = isSpotBookmarkedOrInShiori(s.id);
-			const baseZ = isBookmarked ? 200 : 100;
-			const marker = new AdvancedMarkerElement({
-				position: { lat: Number(s.lat), lng: Number(s.lng) },
-				map: state.mainMap,
-				title: s.place_name,
-				zIndex: baseZ,
-				collisionBehavior,
-				gmpClickable: true,
-				content: createAdvMarkerPin(isBookmarked ? 'is-spot-bookmarked' : 'is-spot', s.place_name, openSpotDetail)
-			});
-			marker._ymPinType = 'spot';
-			marker._ymPinId = Number(s.id);
-			marker._ymBaseZIndex = baseZ;
-			marker.addListener('gmp-click', openSpotDetail);
-			state.mainMarkers.push(marker);
-		});
 		syncSelectedMapPinUi();
 	}
 
@@ -3117,7 +3178,6 @@
 								</div>
 							</div>
 							${outsideHours ? '<div class="ym-hours-warning">営業時間外または定休日の可能性があります</div>' : ''}
-							${it.memo ? `<div style="font-size:11.5px; color:var(--ym-color-text-muted); margin-top:3px;">${escapeHtml(it.memo)}</div>` : ''}
 							${owner ? `
 								<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:6px;">
 									<label style="font-size:11px;">開始: <select class="ym-sort-select" data-slot-start-idx="${idx}">${startOpts}</select></label>
@@ -3126,14 +3186,20 @@
 								<div class="ym-duration-pills">
 									${durChoices.map(d => `<button type="button" class="ym-duration-pill ${dur === d ? 'active' : ''}" data-slot-dur-idx="${idx}" data-slot-dur-val="${d}">${d}分</button>`).join('')}
 								</div>
-							` : `<div style="font-size:11.5px; color:var(--ym-color-text-muted); margin-top:4px;">${escapeHtml(it.custom_time)}〜${escapeHtml(endVal)}（${dur}分）</div>`}
+								<div style="margin-top:6px;">
+									<textarea class="ym-textarea ym-slot-memo-input" rows="2" maxlength="200" placeholder="メモ（集合場所・予約番号・持ち物など）" data-slot-memo-idx="${idx}">${escapeHtml(it.memo || '')}</textarea>
+								</div>
+							` : `
+								<div style="font-size:11.5px; color:var(--ym-color-text-muted); margin-top:4px;">${escapeHtml(it.custom_time)}〜${escapeHtml(endVal)}（${dur}分）</div>
+								${it.memo ? `<div style="font-size:11.5px; color:var(--ym-color-text); margin-top:4px; white-space:pre-wrap;">${escapeHtml(it.memo)}</div>` : ''}
+							`}
 						</div>
 					`;
 				}).join('')
 				: '<p style="font-size:12px; color:var(--ym-color-text-muted); margin:0 0 8px;">この時間帯に予定はありません。</p>';
 
 			return `
-				<div class="ym-cal-inline-detail" data-stop-card-click="1">
+				<div class="ym-cal-inline-detail">
 					<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
 						<strong style="font-size:12px;">${escapeHtml(slotKey)} の詳細</strong>
 						<button type="button" class="ym-close-btn" data-close-slot-detail="1" aria-label="閉じる">×</button>
@@ -3221,12 +3287,16 @@
 				? `${escapeHtml(first.it.custom_time)}${first.endStr ? '〜' + escapeHtml(first.endStr) : ''} ${escapeHtml(firstTitle)}`
 				: `${escapeHtml(first.it.custom_time)} ${escapeHtml(firstTitle)} ほか${g.items.length - 1}件`;
 
+			const firstMemoItem = g.items.find(ev => ev.it && String(ev.it.memo || '').trim() !== '');
+			const memoPreview = firstMemoItem ? String(firstMemoItem.it.memo).trim() : '';
+
 			return `
 				<div class="ym-cal-event-card ym-cal-event-block ${isOpen ? 'is-detail-open' : ''}" style="grid-row:${g.startIdx + 1} / span ${span};" draggable="${owner && g.items.length === 1 ? 'true' : 'false'}" ${g.items.length === 1 ? `data-drag-item-idx="${first.idx}"` : ''} data-open-slot-detail="${g.key}">
 					<div class="ym-cal-event-head">
 						<span>${headerLabel}</span>
 						<span style="font-size:10.5px; color:var(--ym-color-text-muted); flex-shrink:0;">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span>
 					</div>
+					${(!isOpen && memoPreview) ? `<div class="ym-cal-event-memo-preview">${escapeHtml(memoPreview)}</div>` : ''}
 					${isOpen ? renderInlineItemsHtml(g.items, g.key) : ''}
 				</div>
 			`;
@@ -3579,6 +3649,9 @@
 			});
 			if (res && res.plan) {
 				state.activeShiori = res.plan;
+				if (res.plan.share_code) {
+					localStorage.setItem(STORAGE_KEYS.activeShioriCode, res.plan.share_code);
+				}
 				applyPayload(res.payload);
 				if (state.mypageData && Array.isArray(state.mypageData.plans)) {
 					state.mypageData.plans = dedupePlansList([res.plan, ...state.mypageData.plans]);
@@ -5303,6 +5376,12 @@
 			const saveShioriBtn = e.target.closest('[data-save-shiori]');
 			if (saveShioriBtn && state.activeShiori) {
 				e.stopPropagation();
+				panelEl.querySelectorAll('[data-slot-memo-idx]').forEach(ta => {
+					const idx = Number(ta.dataset.slotMemoIdx);
+					if (state.activeShiori.items && state.activeShiori.items[idx]) {
+						state.activeShiori.items[idx].memo = ta.value.trim();
+					}
+				});
 				await withSubmitLock(saveShioriBtn, async () => {
 					clearTimeout(shioriSaveTimer);
 					shioriSaveTimer = null;
@@ -5447,7 +5526,7 @@
 			}
 
 			const calRow = e.target.closest('[data-cal-hour]');
-			if (calRow && state.activeShiori && isShioriOwner(state.activeShiori)) {
+			if (calRow && state.activeShiori && isShioriOwner(state.activeShiori) && !e.target.closest('.ym-cal-inline-detail') && !e.target.closest('button') && !e.target.closest('a') && !e.target.closest('textarea') && !e.target.closest('select')) {
 				const hour = calRow.dataset.calHour;
 				if (state.selectedCandidateIndex !== null) {
 					const item = state.activeShiori.items[state.selectedCandidateIndex];
@@ -5499,6 +5578,23 @@
 					item.end_time = e.target.value;
 					item.duration_minutes = Math.round(diff / 15) * 15;
 					schedulePersistActiveShiori();
+				}
+			} else if (e.target.dataset && e.target.dataset.slotMemoIdx !== undefined && state.activeShiori) {
+				const idx = Number(e.target.dataset.slotMemoIdx);
+				const item = state.activeShiori.items[idx];
+				if (item) {
+					item.memo = e.target.value.trim();
+					schedulePersistActiveShiori();
+				}
+			}
+		});
+
+		panelEl.addEventListener('input', e => {
+			if (e.target.dataset && e.target.dataset.slotMemoIdx !== undefined && state.activeShiori) {
+				const idx = Number(e.target.dataset.slotMemoIdx);
+				const item = state.activeShiori.items[idx];
+				if (item) {
+					item.memo = e.target.value;
 				}
 			}
 		});
