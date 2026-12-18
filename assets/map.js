@@ -157,6 +157,23 @@
 		</svg>
 	`;
 
+	const MAP_LINK_SVG = `
+		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+			<circle cx="12" cy="10" r="3"/>
+		</svg>
+	`;
+
+	const BEE_LEGEND_SVG = `
+		<svg viewBox="0 0 24 24" aria-hidden="true">
+			<ellipse cx="9.2" cy="8.2" rx="3.4" ry="2.2" transform="rotate(-24 9.2 8.2)" fill="#f7f7f7" stroke="#333333" stroke-width="1"/>
+			<ellipse cx="14.8" cy="8.2" rx="3.4" ry="2.2" transform="rotate(24 14.8 8.2)" fill="#f7f7f7" stroke="#333333" stroke-width="1"/>
+			<ellipse cx="12" cy="14" rx="5.5" ry="4.6" fill="#f4c542" stroke="#333333" stroke-width="1.2"/>
+			<path d="M9.6 10.1v7.8M12 9.5v9M14.4 10.1v7.8" stroke="#333333" stroke-width="1.5" stroke-linecap="round"/>
+			<circle cx="17.3" cy="13.8" r="2.1" fill="#333333"/>
+		</svg>
+	`;
+
 	const poiMemoryCache = new Map();
 	let shioriSaveTimer = null;
 	let shioriSaveInFlight = false;
@@ -795,8 +812,25 @@
 		}
 
 		let fillColor = '#dc2626';
+		let strokeColor = '#f7f7f7';
+		let innerMark = '<circle cx="14" cy="13" r="4.5" fill="#f7f7f7"/>';
+
 		if (variant === 'is-venue') {
 			fillColor = '#5CC8B2';
+			strokeColor = '#1E3A3A';
+			innerMark = `
+				<g transform="translate(5.5 4.8) scale(0.7)">
+					<ellipse cx="9.2" cy="8.2" rx="3.4" ry="2.2" transform="rotate(-24 9.2 8.2)" fill="#f7f7f7" stroke="#333333" stroke-width="1.1"/>
+					<ellipse cx="14.8" cy="8.2" rx="3.4" ry="2.2" transform="rotate(24 14.8 8.2)" fill="#f7f7f7" stroke="#333333" stroke-width="1.1"/>
+					<ellipse cx="12" cy="14" rx="5.5" ry="4.6" fill="#f4c542" stroke="#333333" stroke-width="1.3"/>
+					<path d="M9.6 10.1v7.8M12 9.5v9M14.4 10.1v7.8" stroke="#333333" stroke-width="1.5" stroke-linecap="round"/>
+					<circle cx="17.3" cy="13.8" r="2.1" fill="#333333"/>
+				</g>
+			`;
+		} else if (variant === 'is-spot-bookmarked') {
+			fillColor = '#6d597a';
+			strokeColor = '#f7f7f7';
+			innerMark = '<path d="M10.5 8.5h7a1 1 0 0 1 1 1v9l-4.5-3.2-4.5 3.2v-9a1 1 0 0 1 1-1z" fill="#f7f7f7"/>';
 		} else if (variant === 'is-poi-temp') {
 			fillColor = '#2563eb';
 		}
@@ -804,8 +838,8 @@
 		wrap.innerHTML = `
 			<svg class="ym-map-pin-svg" viewBox="0 0 28 36" aria-hidden="true">
 				<path d="M14 1C7.373 1 2 6.373 2 13c0 8.5 12 21.5 12 21.5S26 21.5 26 13c0-6.627-5.373-12-12-12z"
-					  fill="${fillColor}" stroke="#f7f7f7" stroke-width="2"/>
-				<circle cx="14" cy="13" r="4.5" fill="#f7f7f7"/>
+					  fill="${fillColor}" stroke="${strokeColor}" stroke-width="2"/>
+				${innerMark}
 			</svg>
 		`;
 
@@ -1458,9 +1492,10 @@
 					<div class="ym-legend-box" style="margin-top:10px;">
 						<strong style="font-size:12.5px;">ピン・アイコンの意味</strong>
 						<ul class="ym-legend-list">
-							<li class="ym-legend-item"><span class="ym-legend-dot is-venue"></span><span><strong>ミントピン：</strong>ライブ会場（タップで日程・開場時間）</span></li>
+							<li class="ym-legend-item"><span class="ym-legend-pin-badge is-venue">${BEE_LEGEND_SVG}</span><span><strong>ミント＋蜂ピン：</strong>ライブ会場（タップで日程・開場時間）</span></li>
 							<li class="ym-legend-item"><span class="ym-legend-dot is-spot"></span><span><strong>赤ピン：</strong>登録・回答された寄り道スポット</span></li>
-							<li class="ym-legend-item"><span class="ym-legend-dot is-temp"></span><span><strong>青ピン：</strong>地図タップで一時選択中の施設</span></li>
+							<li class="ym-legend-item"><span class="ym-legend-pin-badge is-bookmarked">${BOOKMARK_FILLED_SVG}</span><span><strong>紫＋しおりピン：</strong>「行きたい」保存・しおり追加済みスポット</span></li>
+							<li class="ym-legend-item"><span class="ym-legend-dot is-temp"></span><span><strong>青ピン：</strong>地図タップで一時選択中の未登録施設</span></li>
 							<li class="ym-legend-item"><span class="ym-card-meta-badge">${BOOKMARK_FILLED_SVG}</span><span><strong>しおりマーク：</strong>「行きたい」保存・しおり候補へ追加</span></li>
 							<li class="ym-legend-item"><span class="ym-card-meta-badge">${HEART_FILLED_SVG}</span><span><strong>♡ いいね：</strong>共感・応援（タップで解除も可能）</span></li>
 						</ul>
@@ -1793,6 +1828,7 @@
 				position: { lat: Number(v.lat), lng: Number(v.lng) },
 				map: state.mainMap,
 				title: vName,
+				zIndex: 300,
 				gmpClickable: true,
 				content: createAdvMarkerPin('is-venue', vName, openVenueDetail)
 			});
@@ -1810,12 +1846,14 @@
 				state.mainMap.panTo({ lat: Number(s.lat), lng: Number(s.lng) });
 				showMainSpotDrawer(s);
 			};
+			const isBookmarked = isSpotBookmarkedOrInShiori(s.id);
 			const marker = new AdvancedMarkerElement({
 				position: { lat: Number(s.lat), lng: Number(s.lng) },
 				map: state.mainMap,
 				title: s.place_name,
+				zIndex: isBookmarked ? 200 : 100,
 				gmpClickable: true,
-				content: createAdvMarkerPin('is-spot', s.place_name, openSpotDetail)
+				content: createAdvMarkerPin(isBookmarked ? 'is-spot-bookmarked' : 'is-spot', s.place_name, openSpotDetail)
 			});
 			marker.addListener('gmp-click', openSpotDetail);
 			state.mainMarkers.push(marker);
@@ -2616,19 +2654,20 @@
 
 				return `
 					<article class="ym-card ym-spot-card ${isExpanded ? 'is-expanded' : ''}" data-open-spot-card="${s.id}">
+						<div class="ym-card-top">
+							<div class="ym-badge-row">
+								<span class="ym-venue-badge">${cat.shortLabel}</span>
+								${(v && Number(state.selectedVenueId) === 0) ? `<span class="ym-venue-badge">${escapeHtml(getVenueTitle(v))}</span>` : ''}
+							</div>
+							<div class="ym-spot-top-actions">
+								<a href="${mapUrl}" target="_blank" rel="noopener" class="ym-icon-btn ym-icon-btn-sm" data-stop-card-click="1" title="Googleマップで開く" aria-label="Googleマップで開く">${MAP_LINK_SVG}</a>
+								<button type="button" class="ym-icon-btn ym-icon-btn-sm ${isLiked ? 'is-active' : ''}" data-like-spot="${s.id}" aria-label="いいね">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${s.likes_count || 0}</span></button>
+								<button type="button" class="ym-icon-btn ym-icon-btn-sm ${isBookmarked ? 'is-active' : ''}" data-toggle-bookmark-spot="${s.id}" aria-label="しおりマーク（行きたい）">${isBookmarked ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG}</button>
+								<button type="button" class="ym-icon-btn ym-icon-btn-sm" data-share-spot="${s.id}" aria-label="スポットを共有">${SHARE_SVG}</button>
+							</div>
+						</div>
 						<div class="ym-spot-card-layout">
 							<div class="ym-spot-card-main">
-								<div class="ym-card-top">
-									<div class="ym-badge-row">
-										<span class="ym-venue-badge">${cat.shortLabel}</span>
-										${(v && Number(state.selectedVenueId) === 0) ? `<span class="ym-venue-badge">${escapeHtml(getVenueTitle(v))}</span>` : ''}
-									</div>
-									<div class="ym-spot-top-actions">
-										<button type="button" class="ym-icon-btn ym-icon-btn-sm ${isLiked ? 'is-active' : ''}" data-like-spot="${s.id}" aria-label="いいね">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${s.likes_count || 0}</span></button>
-										<button type="button" class="ym-icon-btn ym-icon-btn-sm ${isBookmarked ? 'is-active' : ''}" data-toggle-bookmark-spot="${s.id}" aria-label="しおりマーク（行きたい）">${isBookmarked ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG}</button>
-										<button type="button" class="ym-icon-btn ym-icon-btn-sm" data-share-spot="${s.id}" aria-label="スポットを共有">${SHARE_SVG}</button>
-									</div>
-								</div>
 								<div class="ym-title-rating-row">
 									${titleHtml}
 									${renderRatingHtml(s)}
@@ -2637,19 +2676,18 @@
 								<p class="ym-card-body">${escapeHtml(s.comment)}</p>
 								${staticTags.length ? `<div class="ym-static-tags-wrap">${staticTags.map(t => `<span class="ym-static-tag">${escapeHtml(t)}</span>`).join('')}</div>` : ''}
 							</div>
-							${photoUrl ? `<div class="ym-spot-thumb-wrap"><img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(s.place_name)}" class="ym-spot-thumb-img" loading="lazy"></div>` : ''}
+							<div class="ym-spot-card-side${photoUrl ? '' : ' is-no-thumb'}">
+								${photoUrl ? `<div class="ym-spot-thumb-wrap"><img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(s.place_name)}" class="ym-spot-thumb-img" loading="lazy"></div>` : ''}
+								<details class="ym-more-menu" data-stop-card-click="1">
+									<summary aria-label="その他の操作">⋯</summary>
+									<div class="ym-more-dropdown">
+										<button type="button" class="ym-more-item" data-open-report-spot="${s.id}" data-open-report-q="0">＋ レポを追記</button>
+										<button type="button" class="ym-more-item is-muted" data-abuse-type="spot" data-abuse-id="${s.id}">通報する</button>
+									</div>
+								</details>
+							</div>
 						</div>
 						${expandedReportsHtml}
-						<div class="ym-card-actions">
-							<a href="${mapUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップ ↗</a>
-							<details class="ym-more-menu" data-stop-card-click="1">
-								<summary aria-label="その他の操作">⋯</summary>
-								<div class="ym-more-dropdown">
-									<button type="button" class="ym-more-item" data-open-report-spot="${s.id}" data-open-report-q="0">＋ レポを追記</button>
-									<button type="button" class="ym-more-item is-muted" data-abuse-type="spot" data-abuse-id="${s.id}">通報する</button>
-								</div>
-							</details>
-						</div>
 					</article>
 				`;
 			}).join('')
@@ -2659,7 +2697,7 @@
 			${picksBannerHtml}
 			<div class="ym-toolbar-row">
 				<span class="ym-count-label">スポット ${list.length}件</span>
-				<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+				<div class="ym-spots-toolbar-actions">
 					<button type="button" id="ym-toggle-open-now-btn" class="ym-filter-chip ${state.onlyOpenNow ? 'active' : ''}">営業中のみ</button>
 					<button type="button" id="ym-copy-picks-url-btn" class="ym-btn-secondary">リスト共有</button>
 					<select id="ym-sort-spots" class="ym-sort-select" aria-label="並び替え">
@@ -3017,8 +3055,11 @@
 
 			const tapReadyClass = (owner && state.selectedCandidateIndex !== null) ? 'tap-target-ready' : '';
 			const quarterClass = isHourHead ? '' : 'ym-cal-row-quarter';
+			const placingItem = (owner && state.selectedCandidateIndex !== null) ? allItems[state.selectedCandidateIndex] : null;
+			const placingSpot = (placingItem && placingItem.spot_id) ? getSpotById(placingItem.spot_id) : null;
+			const outsideClass = (placingSpot && currentDayDate && isSpotOutsideHoursAt(placingSpot, currentDayDate, slot)) ? 'is-outside-hours' : '';
 			return `
-				<div class="ym-cal-row ${quarterClass} ${tapReadyClass}" data-cal-hour="${slot}">
+				<div class="ym-cal-row ${quarterClass} ${tapReadyClass} ${outsideClass}" data-cal-hour="${slot}">
 					<div class="ym-cal-hour">
 						<span>${slot}</span>
 						${liveBadge}
@@ -3618,6 +3659,7 @@
 				if (state.activeTab === 'plans') renderActivePanel();
 				renderActiveShioriDock();
 				if (state.viewMode === 'mypage') renderMypageView();
+				refreshMainMapPins();
 				showToast('しおり候補から外しました');
 				return;
 			}
@@ -3640,6 +3682,7 @@
 			if (state.activeTab === 'plans') renderActivePanel();
 			renderActiveShioriDock();
 			if (state.viewMode === 'mypage') renderMypageView();
+			refreshMainMapPins();
 			showToast('しおり候補に追加しました');
 			return;
 		}
@@ -3673,6 +3716,7 @@
 			saveJson(STORAGE_KEYS.guestWishlist, Array.from(state.wishlistSpotIds));
 		}
 		syncSpotActionButtonsUi(sid);
+		refreshMainMapPins();
 		if (state.viewMode === 'mypage') renderMypageView();
 	}
 
@@ -4984,9 +5028,31 @@
 				e.stopPropagation();
 				const s = getSpotById(Number(shareSpotBtn.dataset.shareSpot));
 				if (s) {
+					const v = getVenueById(s.venue_id);
+					const venueTitle = v ? getVenueTitle(v) : '';
 					const shareUrl = `${window.location.origin}${window.location.pathname}?picks=${s.id}`;
-					const text = `【寄り道スポット】${s.place_name}\n${shareUrl}\n${ymConfig.hashtag}`;
-					window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+					const title = s.place_name || '寄り道スポット';
+					const text = venueTitle ? `${title}（${venueTitle}周辺）` : title;
+					if (navigator.share) {
+						try {
+							await navigator.share({ title, text, url: shareUrl });
+						} catch (err) {
+							if (err && err.name === 'AbortError') return;
+							try {
+								await navigator.clipboard.writeText(`${text}\n${shareUrl}`);
+								showToast('共有リンクをコピーしました');
+							} catch (copyErr) {
+								showToast('共有できませんでした', true);
+							}
+						}
+					} else {
+						try {
+							await navigator.clipboard.writeText(`${text}\n${shareUrl}`);
+							showToast('共有リンクをコピーしました');
+						} catch (copyErr) {
+							showToast('コピーに失敗しました', true);
+						}
+					}
 				}
 				return;
 			}

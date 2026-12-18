@@ -28,7 +28,9 @@
 
 	/* 地図ピン・評価等の識別用カラー（map.js 側ピン色と同期） */
 	--ym-pin-venue: #5cc8b2;
+	--ym-pin-venue-stroke: #1e3a3a;
 	--ym-pin-spot: #dc2626;
+	--ym-pin-bookmarked: #6d597a;
 	--ym-pin-temp: #2563eb;
 	--ym-gps-dot: #4285f4;
 	--ym-gps-pulse-bg: rgba(66, 133, 244, 0.22);
@@ -676,14 +678,47 @@ body.ym-fullscreen-body {
 
 .ym-legend-dot.is-venue {
 	background: var(--ym-pin-venue);
+	border-color: var(--ym-pin-venue-stroke);
 }
 
 .ym-legend-dot.is-spot {
 	background: var(--ym-pin-spot);
 }
 
+.ym-legend-dot.is-bookmarked {
+	background: var(--ym-pin-bookmarked);
+}
+
 .ym-legend-dot.is-temp {
 	background: var(--ym-pin-temp);
+}
+
+.ym-legend-pin-badge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	border-radius: var(--ym-radius-pill);
+	flex-shrink: 0;
+	box-shadow: var(--ym-shadow-legend-dot);
+}
+
+.ym-legend-pin-badge.is-venue {
+	background: var(--ym-pin-venue);
+	border: 1.5px solid var(--ym-pin-venue-stroke);
+}
+
+.ym-legend-pin-badge.is-bookmarked {
+	background: var(--ym-pin-bookmarked);
+	border: 1.5px solid var(--ym-color-on-accent);
+	color: var(--ym-color-on-accent);
+}
+
+.ym-legend-pin-badge svg {
+	width: 12px;
+	height: 12px;
+	display: block;
 }
 
 /* ==========================================================================
@@ -759,6 +794,38 @@ body.ym-fullscreen-body {
 	padding: 5px 8px;
 	font-size: 12px;
 	font-weight: 600;
+}
+
+.ym-spots-toolbar-actions {
+	display: flex;
+	gap: 5px;
+	align-items: center;
+	flex-wrap: nowrap;
+	min-width: 0;
+}
+
+#ym-toggle-open-now-btn,
+#ym-copy-picks-url-btn {
+	font-size: 12px;
+	padding: 5px 9px;
+	white-space: nowrap;
+	flex-shrink: 0;
+	line-height: 1.25;
+}
+
+#ym-sort-spots {
+	font-size: 12px;
+	padding: 5px 22px 5px 8px;
+	max-width: 118px;
+	min-width: 0;
+	line-height: 1.25;
+}
+
+#ym-open-create-shiori-btn {
+	white-space: nowrap;
+	flex-shrink: 0;
+	font-size: 12px;
+	padding: 6px 11px;
 }
 
 .ym-btn-secondary.ym-toggle-btn {
@@ -859,7 +926,7 @@ body.ym-fullscreen-body {
 /* 店舗カード・回答カード内の1枚サムネイルレイアウト */
 .ym-spot-card-layout {
 	display: flex;
-	align-items: flex-start;
+	align-items: stretch;
 	justify-content: space-between;
 	gap: 10px;
 }
@@ -867,6 +934,27 @@ body.ym-fullscreen-body {
 .ym-spot-card-main {
 	flex: 1;
 	min-width: 0;
+}
+
+.ym-spot-card-side {
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	align-items: flex-end;
+	gap: 8px;
+	flex-shrink: 0;
+}
+
+.ym-spot-card-side.is-no-thumb {
+	justify-content: flex-end;
+}
+
+.ym-spot-card .ym-card-body {
+	margin-bottom: 4px;
+}
+
+.ym-spot-card .ym-static-tags-wrap {
+	margin-bottom: 0;
 }
 
 .ym-spot-thumb-wrap {
@@ -1659,6 +1747,18 @@ body.ym-fullscreen-body {
 	cursor: pointer;
 }
 
+.ym-cal-row.is-outside-hours,
+.ym-cal-row.tap-target-ready.is-outside-hours {
+	background-color: #ededed;
+	background-image: repeating-linear-gradient(
+		-45deg,
+		transparent,
+		transparent 6px,
+		rgba(51, 51, 51, 0.08) 6px,
+		rgba(51, 51, 51, 0.08) 12px
+	);
+}
+
 .ym-cal-hour {
 	font-size: 11.5px;
 	font-weight: 700;
@@ -2129,10 +2229,11 @@ body.ym-fullscreen-body {
 }
 
 .ym-icon-btn.ym-icon-btn-sm {
-	padding: 4px 7px;
+	padding: 4px 6px;
 	font-size: 11px;
 	gap: 3px;
 	min-height: 26px;
+	text-decoration: none;
 }
 
 .ym-icon-btn.ym-icon-btn-sm svg {
