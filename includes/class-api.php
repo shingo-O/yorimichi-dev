@@ -1736,7 +1736,7 @@ class YM_API {
 
 		$plans = (array) $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT pl.id, pl.share_code, pl.venue_id, pl.title, pl.start_date, pl.days_count, pl.is_public, pl.likes_count, pl.updated_at,
+				"SELECT pl.id, pl.share_code, pl.owner_user_id, pl.owner_username, pl.venue_id, pl.title, pl.start_date, pl.days_count, pl.is_public, pl.likes_count, pl.created_at, pl.updated_at,
 				        (SELECT COUNT(*) FROM {$p}ym_plan_items it WHERE it.plan_id = pl.id) AS item_count
 				 FROM {$p}ym_plans pl
 				 WHERE (pl.owner_user_id = %d OR (pl.owner_user_id = 0 AND pl.owner_username = %s)) AND pl.is_hidden = 0

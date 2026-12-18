@@ -187,6 +187,7 @@
 	let shioriSaveQueued = false;
 	let shioriCreateInFlight = false;
 	let shioriCloneInFlight = false;
+	let myPlansFetchInFlight = false;
 	let toastHideTimer = null;
 	let toastRemoveTimer = null;
 
@@ -905,6 +906,47 @@
 		state.likedPlanIds = new Set((data.liked_plan_ids || []).map(Number));
 		state.wishlistSpotIds = new Set((data.wishlist_spot_ids || (data.wishlist_spots || []).map(s => s.id)).map(Number));
 		state.visitedSpotIds = new Set((data.visited_spot_ids || (data.visited_spots || []).map(s => s.id)).map(Number));
+	}
+
+	function upsertMyPlanInState(plan) {
+		if (!plan || !state.auth || !state.auth.token) return;
+		if (!state.mypageData || typeof state.mypageData !== 'object') {
+			state.mypageData = { plans: [], spots: [], questions: [], liked_spots: [], wishlist_spots: [], visited_spots: [] };
+		}
+		const prev = Array.isArray(state.mypageData.plans) ? state.mypageData.plans : [];
+		const targetId = Number(plan.id || 0);
+		const targetCode = String(plan.share_code || '');
+		const filtered = prev.filter(p => {
+			if (!p) return false;
+			if (targetId > 0 && Number(p.id || 0) === targetId) return false;
+			if (targetCode && String(p.share_code || '') === targetCode) return false;
+			return true;
+		});
+		state.mypageData.plans = dedupePlansList([plan, ...filtered]);
+	}
+
+	async function ensureMyPlansLoaded(force = false) {
+		if (!state.auth || !state.auth.token) return;
+		if (!force && state.mypageData && Array.isArray(state.mypageData.plans)) return;
+		if (myPlansFetchInFlight) return;
+		myPlansFetchInFlight = true;
+		try {
+			const data = await apiFetch('/auth/me', { method: 'GET' });
+			if (data && data.user) {
+				state.auth.user = data.user;
+				saveAuth(state.auth);
+				applyMypageDataToState(data);
+				if (state.activeTab === 'plans' && !state.activeShiori && state.viewMode !== 'mypage') {
+					renderActivePanel();
+				}
+			}
+		} catch (err) {
+			if (err && err.status === 401) {
+				saveAuth(null);
+			}
+		} finally {
+			myPlansFetchInFlight = false;
+		}
 	}
 
 	function maybeShowGuestSignupNudge() {
@@ -2892,6 +2934,10 @@
 			return;
 		}
 
+		if (state.auth && state.auth.token && (!state.mypageData || !Array.isArray(state.mypageData.plans))) {
+			ensureMyPlansLoaded(false);
+		}
+
 		const qText = state.searchQuery.trim().toLowerCase();
 		const matchesFilter = pl => {
 			if (!pl) return false;
@@ -3791,9 +3837,7 @@
 			if (createRes && createRes.plan) {
 				applyPayload(createRes.payload);
 				recordGuestShioriCode(createRes.plan.share_code);
-				if (state.mypageData && Array.isArray(state.mypageData.plans)) {
-					state.mypageData.plans = dedupePlansList([createRes.plan, ...state.mypageData.plans]);
-				}
+				upsertMyPlanInState(createRes.plan);
 				state.activeShiori = createRes.plan;
 				state.activeShioriDay = 1;
 				state.shioriViewMode = 'day';
@@ -3862,9 +3906,7 @@
 					localStorage.setItem(STORAGE_KEYS.activeShioriCode, res.plan.share_code);
 				}
 				applyPayload(res.payload);
-				if (state.mypageData && Array.isArray(state.mypageData.plans)) {
-					state.mypageData.plans = dedupePlansList([res.plan, ...state.mypageData.plans]);
-				}
+				upsertMyPlanInState(res.plan);
 				updateSaveIndicator('保存しました');
 				savedOk = true;
 				rerenderCurrentShioriHost();
@@ -5665,6 +5707,7 @@
 					state.selectedShioriSlot = '';
 					state.selectedCandidateIndex = null;
 					localStorage.removeItem(STORAGE_KEYS.activeShioriCode);
+					await ensureMyPlansLoaded(true);
 					renderActivePanel();
 					renderActiveShioriDock();
 				});
@@ -6399,9 +6442,7 @@
 					if (res && res.plan) {
 						applyPayload(res.payload);
 						recordGuestShioriCode(res.plan.share_code);
-						if (state.mypageData && Array.isArray(state.mypageData.plans)) {
-							state.mypageData.plans = dedupePlansList([res.plan, ...state.mypageData.plans]);
-						}
+						upsertMyPlanInState(res.plan);
 						state.activeShiori = res.plan;
 						state.activeShioriDay = 1;
 						state.shioriViewMode = 'day';
