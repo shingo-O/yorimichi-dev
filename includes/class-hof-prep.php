@@ -49,7 +49,7 @@ class YM_HOF_Prep {
 	 */
 	public const DEADLINE_OFFSET_DAYS = 7;
 
-	private const DEFAULT_HASHTAG = '#ずとまよ #寄り道お助け隊';
+	private const DEFAULT_HASHTAG = '#ずとまよ #寄り道お助けマップ';
 	private const EXCERPT_MAX_LEN = 60;
 
 	/**

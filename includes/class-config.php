@@ -230,7 +230,7 @@ class YM_Config {
 		$api_limit_near = $daily_used >= (int) floor( $daily_limit * 0.9 );
 
 		return array(
-			'siteTitle'     => (string) get_option( 'ym_site_title', 'アピクラ 寄り道お助け隊' ),
+			'siteTitle'     => (string) get_option( 'ym_site_title', '寄り道お助けマップ' ),
 			'restUrl'       => esc_url_raw( rest_url( 'yorimichi/v1/' ) ),
 			'snapshotUrl'   => $cache_info['snapshot_url'] ?? '',
 			'cacheDirUrl'   => $cache_info['cache_dir_url'] ?? '',
@@ -243,7 +243,7 @@ class YM_Config {
 			'isDebug'     => ( defined( 'WP_DEBUG' ) && WP_DEBUG ),
 			'adminXId'    => (string) get_option( 'ym_admin_x_id', '' ),
 			'mainBlogUrl' => (string) get_option( 'ym_main_blog_url', home_url( '/' ) ),
-			'hashtag'     => (string) get_option( 'ym_hashtag', '#ずとまよ #寄り道お助け隊' ),
+			'hashtag'     => (string) get_option( 'ym_hashtag', '#ずとまよ #寄り道お助けマップ' ),
 			'pageUrl'     => (string) get_permalink(),
 			'serverToday' => wp_date( 'Y-m-d' ),
 			'constants'   => array(

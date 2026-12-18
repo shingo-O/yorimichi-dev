@@ -935,7 +935,7 @@ function ym_render_settings_page(): void {
 	$admin_post_url = admin_url( 'admin-post.php' );
 	?>
 	<div class="wrap ym-admin-wrap">
-		<h1>アピクラ 寄り道お助け隊 設定・データ管理</h1>
+		<h1>寄り道お助けマップ 設定・データ管理</h1>
 		<p>固定ページにショートコード <code>[yorimichi_map]</code> を貼り付けるとマップが表示されます。</p>
 
 		<?php if ( $notice ) : ?>
@@ -965,7 +965,7 @@ function ym_render_settings_page(): void {
 			<table class="form-table">
 				<tr>
 					<th>サイトタイトル</th>
-					<td><input type="text" name="ym_site_title" value="<?php echo esc_attr( (string) get_option( 'ym_site_title', 'アピクラ 寄り道お助け隊' ) ); ?>" class="regular-text"></td>
+					<td><input type="text" name="ym_site_title" value="<?php echo esc_attr( (string) get_option( 'ym_site_title', '寄り道お助けマップ' ) ); ?>" class="regular-text"></td>
 				</tr>
 				<tr>
 					<th>Google Maps APIキー（ブラウザ用）</th>
@@ -1007,7 +1007,7 @@ function ym_render_settings_page(): void {
 				</tr>
 				<tr>
 					<th>Xシェア用ハッシュタグ</th>
-					<td><input type="text" name="ym_hashtag" value="<?php echo esc_attr( (string) get_option( 'ym_hashtag', '#ずとまよ #寄り道お助け隊' ) ); ?>" class="regular-text"></td>
+					<td><input type="text" name="ym_hashtag" value="<?php echo esc_attr( (string) get_option( 'ym_hashtag', '#ずとまよ #寄り道お助けマップ' ) ); ?>" class="regular-text"></td>
 				</tr>
 				<tr>
 					<th>NGワード設定</th>
@@ -1504,7 +1504,7 @@ function ym_render_map_shortcode(): string {
 		$config['nonce'] = wp_create_nonce( 'wp_rest' );
 	} else {
 		$config = array(
-			'siteTitle'   => (string) get_option( 'ym_site_title', 'アピクラ 寄り道お助け隊' ),
+			'siteTitle'   => (string) get_option( 'ym_site_title', '寄り道お助けマップ' ),
 			'restUrl'     => esc_url_raw( rest_url( 'yorimichi/v1/' ) ),
 			'snapshotUrl' => $cache_info['snapshot_url'] ?? '',
 			'cacheDirUrl' => $cache_info['cache_dir_url'] ?? '',
@@ -1514,7 +1514,7 @@ function ym_render_map_shortcode(): string {
 			'isDebug'     => ( defined( 'WP_DEBUG' ) && WP_DEBUG ),
 			'adminXId'    => (string) get_option( 'ym_admin_x_id', '' ),
 			'mainBlogUrl' => (string) get_option( 'ym_main_blog_url', home_url( '/' ) ),
-			'hashtag'     => (string) get_option( 'ym_hashtag', '#ずとまよ #寄り道お助け隊' ),
+			'hashtag'     => (string) get_option( 'ym_hashtag', '#ずとまよ #寄り道お助けマップ' ),
 			'pageUrl'     => (string) get_permalink(),
 			'serverToday' => wp_date( 'Y-m-d' ),
 		);

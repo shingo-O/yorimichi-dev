@@ -171,7 +171,7 @@ body.ym-fullscreen-body {
 	margin: 2px 0 0;
 	font-size: 11px;
 	color: var(--ym-color-text-muted);
-	line-height: 1.35;
+	line-height: 1.4;
 }
 
 .ym-header-actions {
@@ -513,6 +513,51 @@ body.ym-fullscreen-body {
 	display: block;
 }
 
+.ym-selected-spot-drawer.open.is-spot-drawer {
+	display: flex;
+	flex-direction: column;
+	max-height: 62vh;
+	overflow: hidden;
+	padding: 0;
+}
+
+.ym-drawer-fixed-head {
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	padding: 10px 12px 8px;
+	border-bottom: 1px solid var(--ym-color-border);
+	background: var(--ym-color-bg-card);
+}
+
+.ym-drawer-scroll-body {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	-webkit-overflow-scrolling: touch;
+	overscroll-behavior: contain;
+	padding: 10px 12px 12px;
+}
+
+.ym-drawer-reports-section {
+	margin-top: 10px;
+	padding-top: 10px;
+	border-top: 1px solid var(--ym-color-border);
+}
+
+.ym-drawer-report-item {
+	margin-top: 6px;
+	padding: 7px 9px;
+	background: var(--ym-color-bg-base);
+	border: 1px solid var(--ym-color-border);
+	border-radius: var(--ym-radius-sm);
+	font-size: 12px;
+	color: var(--ym-color-text);
+	line-height: 1.5;
+}
+
 .ym-drawer-head {
 	display: flex;
 	align-items: flex-start;
@@ -615,11 +660,17 @@ body.ym-fullscreen-body {
 	width: 28px;
 	height: 36px;
 	filter: var(--ym-shadow-pin);
-	transition: transform 0.12s ease;
+	transform-origin: center bottom;
+	transition: transform 0.16s ease, filter 0.16s ease;
 }
 
 .ym-map-pin-wrap:hover {
 	transform: scale(1.1);
+}
+
+.ym-map-pin-wrap.is-selected {
+	transform: scale(1.32);
+	filter: drop-shadow(0 4px 8px rgba(30, 58, 58, 0.35));
 }
 
 .ym-map-pin-wrap.is-venue {
@@ -778,6 +829,17 @@ body.ym-fullscreen-body {
 	gap: 8px;
 	margin-bottom: 10px;
 	flex-wrap: wrap;
+}
+
+.ym-q-encourage-note {
+	margin: 0 0 8px;
+	padding: 5px 8px;
+	font-size: 11px;
+	line-height: 1.4;
+	color: var(--ym-color-text-muted);
+	background: var(--ym-color-bg-card);
+	border: 1px solid var(--ym-color-border);
+	border-radius: var(--ym-radius-sm);
 }
 
 .ym-count-label {
