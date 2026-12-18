@@ -2075,8 +2075,8 @@ body.ym-fullscreen-body {
 }
 
 .ym-plan-flat-item {
-	padding: 12px 4px;
-	border-bottom: 1px solid var(--ym-color-border);
+	padding: 16px 4px;
+	border-bottom: 2px solid var(--ym-color-border-strong);
 }
 
 .ym-plan-flat-item:last-child {
@@ -2112,6 +2112,53 @@ body.ym-fullscreen-body {
 
 .ym-plan-flat-preview {
 	margin-top: 10px;
+}
+
+.ym-plan-mine-title-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	margin-bottom: 6px;
+	padding-left: 8px;
+	border-left: 4px solid var(--ym-color-text-muted);
+}
+
+.ym-plan-mine-title-row .ym-plan-flat-title {
+	margin: 0;
+	flex: 1;
+	min-width: 0;
+}
+
+.ym-plan-mine-icon-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 16px;
+	flex-shrink: 0;
+}
+
+.ym-plan-trash-btn {
+	color: var(--ym-color-text-muted);
+}
+
+.ym-plan-mine-meta-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.ym-plan-mine-meta-row .ym-plan-flat-meta {
+	margin: 0;
+	flex: 1;
+	min-width: 0;
+}
+
+.ym-plan-toggle-link {
+	padding: 4px 8px;
+	font-size: 11px;
+	white-space: nowrap;
+	flex-shrink: 0;
 }
 
 .ym-shiori-all-day-sec {

@@ -171,6 +171,23 @@
 		</svg>
 	`;
 
+	const EDIT_PEN_SVG = `
+		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<path d="M12 20h9"/>
+			<path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+		</svg>
+	`;
+
+	const TRASH_SVG = `
+		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<polyline points="3 6 5 6 21 6"/>
+			<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+			<path d="M10 11v6"/>
+			<path d="M14 11v6"/>
+			<path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+		</svg>
+	`;
+
 	const BEE_LEGEND_SVG = `
 		<svg viewBox="0 0 24 24" aria-hidden="true">
 			<ellipse cx="9.2" cy="8.2" rx="3.4" ry="2.2" transform="rotate(-24 9.2 8.2)" fill="#f7f7f7" stroke="#333333" stroke-width="1"/>
@@ -2979,8 +2996,24 @@
 
 		let viewTab = options.viewTab;
 		if (viewTab === undefined || viewTab === null || viewTab === '') {
-			if (allScheduled.length > 0) {
-				viewTab = Math.min(daysCount, Math.max(1, Number(allScheduled[0].it.day_number || 1)));
+			if (daysCount >= 2) {
+				let todayMatchDay = 0;
+				const todayStr = ymConfig.serverToday || '';
+				if (todayStr && plan.start_date) {
+					const baseD = new Date(plan.start_date + 'T00:00:00');
+					if (!isNaN(baseD.getTime())) {
+						for (let i = 0; i < daysCount; i++) {
+							const d = new Date(baseD.getTime());
+							d.setDate(d.getDate() + i);
+							const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+							if (iso === todayStr) {
+								todayMatchDay = i + 1;
+								break;
+							}
+						}
+					}
+				}
+				viewTab = todayMatchDay > 0 ? todayMatchDay : 'matrix';
 			} else {
 				viewTab = 1;
 			}
@@ -3080,8 +3113,17 @@
 		return `${tabsHtml}${renderDayRows(targetDay, sortedDay)}`;
 	}
 
+	function formatPlanDisplayTitle(pl, venueTitle) {
+		const raw = String((pl && pl.title) || '').trim();
+		if (!raw || !venueTitle) return raw || '遠征しおり';
+		const prefixRe = new RegExp(`^${venueTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\s　]+`);
+		const stripped = raw.replace(prefixRe, '').trim();
+		return stripped || raw;
+	}
+
 	function renderPlanCardHtml(pl, isMine = false, defaultExpanded = false) {
 		const v = getVenueById(pl.venue_id);
+		const venueTitle = v ? getVenueTitle(v) : '';
 		const code = String(pl.share_code || '');
 		const isExpanded = isMine
 			? (defaultExpanded ? !state.myPlansCollapsedCodes.has(code) : state.myPlansExpandedCodes.has(code))
@@ -3099,7 +3141,7 @@
 
 		const metaParts = [];
 		if (isMine) metaParts.push(isPub ? '公開中' : '非公開');
-		if (showVenueName) metaParts.push(getVenueTitle(v));
+		if (showVenueName) metaParts.push(venueTitle);
 		if (!isMine && pl.owner_username) metaParts.push(`作成: ${pl.owner_username}`);
 		metaParts.push(`${pl.days_count || 1}日間`);
 		metaParts.push(`予定 ${scheduledCount}件${candidateCount > 0 ? `（候補 ${candidateCount}件）` : ''}`);
@@ -3117,28 +3159,42 @@
 			previewHtml = `<div class="ym-plan-flat-preview">${scheduleHtml}</div>`;
 		}
 
-		const actionsHtml = isMine
-			? `
-				<button type="button" class="ym-btn-primary" style="padding:5px 11px; font-size:12px;" data-edit-shiori-code="${escapeHtml(code)}">編集する</button>
-				${Number(pl.id) > 0 ? `<button type="button" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;" data-request-delete-shiori="${pl.id}" data-delete-shiori-title="${escapeHtml(pl.title)}">削除</button>` : ''}
-				<button type="button" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px; margin-left:auto;" data-toggle-plan-preview="${escapeHtml(code)}" data-plan-is-mine="1" data-plan-default-open="${defaultExpanded ? '1' : '0'}">${isExpanded ? '予定を隠す ▴' : '予定を見る ▾'}</button>
-			`
-			: `
-				<button type="button" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;" data-clone-shiori-code="${escapeHtml(code)}">コピーして使う</button>
-				<button type="button" class="ym-icon-btn ym-icon-btn-sm ${isLiked ? 'is-active' : ''}" data-like-shiori-code="${escapeHtml(code)}" aria-label="いいね">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${pl.likes_count || 0}</span></button>
-				<details class="ym-more-menu" data-stop-card-click="1">
-					<summary aria-label="その他の操作">⋯</summary>
-					<div class="ym-more-dropdown">
-						<button type="button" class="ym-more-item" data-open-shiori-code="${escapeHtml(code)}">しおり画面で開く</button>
-						<button type="button" class="ym-more-item is-muted" data-abuse-type="plan" data-abuse-id="${pl.id}">通報する</button>
+		if (isMine) {
+			const displayTitle = formatPlanDisplayTitle(pl, showVenueName ? venueTitle : '');
+			return `
+				<section class="ym-plan-flat-item">
+					<div class="ym-plan-mine-title-row">
+						<h3 class="ym-plan-flat-title ym-plan-flat-head" data-toggle-plan-preview="${escapeHtml(code)}" data-plan-is-mine="1" data-plan-default-open="${defaultExpanded ? '1' : '0'}">${escapeHtml(displayTitle)}</h3>
+						<div class="ym-plan-mine-icon-actions">
+							<button type="button" class="ym-icon-btn ym-icon-btn-sm" data-edit-shiori-code="${escapeHtml(code)}" aria-label="編集" title="編集">${EDIT_PEN_SVG}</button>
+							${Number(pl.id) > 0 ? `<button type="button" class="ym-icon-btn ym-icon-btn-sm ym-plan-trash-btn" data-request-delete-shiori="${pl.id}" data-delete-shiori-code="${escapeHtml(code)}" data-delete-shiori-title="${escapeHtml(pl.title)}" aria-label="削除" title="削除">${TRASH_SVG}</button>` : ''}
+						</div>
 					</div>
-				</details>
-				<button type="button" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;" data-toggle-plan-preview="${escapeHtml(code)}" data-plan-is-mine="0">${isExpanded ? '予定を隠す ▴' : '予定を見る ▾'}</button>
+					<div class="ym-plan-mine-meta-row">
+						<div class="ym-plan-flat-meta">${escapeHtml(metaParts.join(' / '))}</div>
+						<button type="button" class="ym-btn-secondary ym-plan-toggle-link" data-toggle-plan-preview="${escapeHtml(code)}" data-plan-is-mine="1" data-plan-default-open="${defaultExpanded ? '1' : '0'}">${isExpanded ? '予定を隠す ▴' : '予定を見る ▾'}</button>
+					</div>
+					${previewHtml}
+				</section>
 			`;
+		}
+
+		const actionsHtml = `
+			<button type="button" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;" data-clone-shiori-code="${escapeHtml(code)}">コピーして使う</button>
+			<button type="button" class="ym-icon-btn ym-icon-btn-sm ${isLiked ? 'is-active' : ''}" data-like-shiori-code="${escapeHtml(code)}" aria-label="いいね">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${pl.likes_count || 0}</span></button>
+			<details class="ym-more-menu" data-stop-card-click="1">
+				<summary aria-label="その他の操作">⋯</summary>
+				<div class="ym-more-dropdown">
+					<button type="button" class="ym-more-item" data-open-shiori-code="${escapeHtml(code)}">しおり画面で開く</button>
+					<button type="button" class="ym-more-item is-muted" data-abuse-type="plan" data-abuse-id="${pl.id}">通報する</button>
+				</div>
+			</details>
+			<button type="button" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;" data-toggle-plan-preview="${escapeHtml(code)}" data-plan-is-mine="0">${isExpanded ? '予定を隠す ▴' : '予定を見る ▾'}</button>
+		`;
 
 		return `
 			<section class="ym-plan-flat-item">
-				<div class="ym-plan-flat-head" data-toggle-plan-preview="${escapeHtml(code)}" data-plan-is-mine="${isMine ? '1' : '0'}" data-plan-default-open="${defaultExpanded ? '1' : '0'}">
+				<div class="ym-plan-flat-head" data-toggle-plan-preview="${escapeHtml(code)}" data-plan-is-mine="0" data-plan-default-open="0">
 					<div class="ym-plan-flat-meta">${escapeHtml(metaParts.join(' / '))}</div>
 					<h3 class="ym-plan-flat-title">${escapeHtml(pl.title)}</h3>
 				</div>
@@ -4056,7 +4112,7 @@
 
 		const titleInput = document.getElementById('ym-shiori-title');
 		if ((!titleInput.value || titleInput.dataset.autoTitle === '1') && v) {
-			titleInput.value = `${getVenueTitle(v)} 遠征しおり`;
+			titleInput.value = '遠征しおり';
 			titleInput.dataset.autoTitle = '1';
 		}
 		updateMultiDayPreview();
