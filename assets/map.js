@@ -164,6 +164,13 @@
 		</svg>
 	`;
 
+	const PIN_SVG = `
+		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<path d="M12 17v5"/>
+			<path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+		</svg>
+	`;
+
 	const BEE_LEGEND_SVG = `
 		<svg viewBox="0 0 24 24" aria-hidden="true">
 			<ellipse cx="9.2" cy="8.2" rx="3.4" ry="2.2" transform="rotate(-24 9.2 8.2)" fill="#f7f7f7" stroke="#333333" stroke-width="1"/>
@@ -388,6 +395,12 @@
 			state.mypageData = null;
 			state.likedSpotIds = new Set();
 			state.onlyMyQuestions = false;
+			if (state.activeShiori && !Number(state.activeShiori.is_public)) {
+				state.activeShiori = null;
+				state.shioriMode = 'view';
+				state.selectedShioriSlot = '';
+				state.mypageShioriFullscreen = false;
+			}
 		}
 		updateHeaderAuthButton();
 	}
@@ -2869,6 +2882,10 @@
 		`;
 	}
 
+	function isShioriEditing() {
+		return Boolean(state.activeShiori && state.shioriMode === 'edit');
+	}
+
 	function renderPlansTab(panel) {
 		if (state.activeShiori) {
 			renderShioriWorkspace(panel, state.activeShiori);
@@ -2876,76 +2893,133 @@
 		}
 
 		const qText = state.searchQuery.trim().toLowerCase();
-		const plans = state.publicPlans
+		const matchesFilter = pl => {
+			if (!pl) return false;
+			if (state.selectedVenueId !== 0 && Number(pl.venue_id) !== Number(state.selectedVenueId)) return false;
+			if (qText) {
+				const v = getVenueById(pl.venue_id);
+				const haystack = `${pl.title || ''} ${pl.owner_username || ''} ${getVenueTitle(v)}`.toLowerCase();
+				if (!haystack.includes(qText)) return false;
+			}
+			return true;
+		};
+
+		const seenIds = new Set();
+		const seenCodes = new Set();
+		const privatePinned = [];
+
+		if (state.auth && state.auth.token && state.mypageData && Array.isArray(state.mypageData.plans)) {
+			state.mypageData.plans
+				.filter(pl => pl && !Number(pl.is_public) && matchesFilter(pl))
+				.slice()
+				.sort((a, b) => {
+					const ta = String(a.updated_at || a.created_at || '');
+					const tb = String(b.updated_at || b.created_at || '');
+					if (tb !== ta) return tb.localeCompare(ta);
+					return Number(b.id || 0) - Number(a.id || 0);
+				})
+				.forEach(pl => {
+					const pid = Number(pl.id || 0);
+					const code = String(pl.share_code || '');
+					if ((pid > 0 && seenIds.has(pid)) || (code && seenCodes.has(code))) return;
+					if (pid > 0) seenIds.add(pid);
+					if (code) seenCodes.add(code);
+					privatePinned.push(pl);
+				});
+		}
+
+		const publicFiltered = state.publicPlans
 			.filter(pl => {
-				if (state.selectedVenueId !== 0 && Number(pl.venue_id) !== Number(state.selectedVenueId)) return false;
-				if (qText) {
-					const v = getVenueById(pl.venue_id);
-					const haystack = `${pl.title || ''} ${pl.owner_username || ''} ${getVenueTitle(v)}`.toLowerCase();
-					if (!haystack.includes(qText)) return false;
-				}
+				if (!matchesFilter(pl)) return false;
+				const pid = Number(pl.id || 0);
+				const code = String(pl.share_code || '');
+				if ((pid > 0 && seenIds.has(pid)) || (code && seenCodes.has(code))) return false;
+				if (pid > 0) seenIds.add(pid);
+				if (code) seenCodes.add(code);
 				return true;
 			})
 			.slice()
 			.sort((a, b) => {
 				if (state.sortBy.plans === 'likes') return (b.likes_count || 0) - (a.likes_count || 0);
-				return b.id - a.id;
+				return Number(b.id || 0) - Number(a.id || 0);
 			});
 
-		const listHtml = plans.length
-			? plans.map(pl => {
-				const v = getVenueById(pl.venue_id);
-				const isExpanded = state.expandedPublicShioriCode === pl.share_code;
-				const isLiked = state.likedPlanIds.has(Number(pl.id));
-				const expandedHtml = isExpanded
-					? `
-						<div class="ym-public-shiori-accordion" data-stop-card-click="1">
-							${renderShioriMatrixHtml(pl, pl.days_count, false)}
-							<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
-								<button type="button" class="ym-btn-primary" style="padding:7px 12px; font-size:12px;" data-clone-shiori-code="${escapeHtml(pl.share_code)}">コピーして使う</button>
-								<button type="button" class="ym-btn-secondary" data-open-shiori-code="${escapeHtml(pl.share_code)}">しおり画面で開く</button>
-							</div>
+		const privateHtml = privatePinned.map(pl => {
+			const v = getVenueById(pl.venue_id);
+			return `
+				<article class="ym-card ym-plan-card-private-pinned" data-open-shiori-code="${escapeHtml(pl.share_code)}">
+					<div class="ym-card-top">
+						<div class="ym-badge-row">
+							<span class="ym-plan-private-badge">${PIN_SVG} ピン留め・非公開（自分のみ表示）</span>
+							${(v && Number(state.selectedVenueId) === 0) ? `<span class="ym-venue-badge">${escapeHtml(getVenueTitle(v))}</span>` : ''}
+							<span class="ym-venue-badge">${pl.days_count || 1}日間</span>
 						</div>
-					`
-					: '';
-				return `
-					<article class="ym-card ${isExpanded ? 'is-expanded' : ''}" data-toggle-public-shiori="${escapeHtml(pl.share_code)}">
-						<div class="ym-card-top">
-							<div class="ym-badge-row">
-								${(v && Number(state.selectedVenueId) === 0) ? `<span class="ym-venue-badge">${escapeHtml(getVenueTitle(v))}</span>` : ''}
-								<span class="ym-venue-badge">${pl.days_count}日間</span>
-							</div>
-							<div class="ym-card-meta-icons">
-								<span class="ym-card-meta-badge" data-plan-like-badge="${pl.id}">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} ${pl.likes_count || 0}</span>
-								<span>作成: ${escapeHtml(pl.owner_username)} ${isExpanded ? '▲' : '▼'}</span>
-							</div>
+					</div>
+					<h3 class="ym-card-title">${escapeHtml(pl.title)}</h3>
+					<div class="ym-card-actions">
+						<button type="button" class="ym-btn-secondary" data-open-shiori-code="${escapeHtml(pl.share_code)}">しおりを開く</button>
+					</div>
+				</article>
+			`;
+		}).join('');
+
+		const publicHtml = publicFiltered.map(pl => {
+			const v = getVenueById(pl.venue_id);
+			const isExpanded = state.expandedPublicShioriCode === pl.share_code;
+			const isLiked = state.likedPlanIds.has(Number(pl.id));
+			const expandedHtml = isExpanded
+				? `
+					<div class="ym-public-shiori-accordion" data-stop-card-click="1">
+						${renderShioriMatrixHtml(pl, pl.days_count, false)}
+						<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+							<button type="button" class="ym-btn-primary" style="padding:7px 12px; font-size:12px;" data-clone-shiori-code="${escapeHtml(pl.share_code)}">コピーして使う</button>
+							<button type="button" class="ym-btn-secondary" data-open-shiori-code="${escapeHtml(pl.share_code)}">しおり画面で開く</button>
 						</div>
-						<h3 class="ym-card-title">${escapeHtml(pl.title)}</h3>
-						<div class="ym-card-actions">
-							<button type="button" class="ym-icon-btn ${isLiked ? 'is-active' : ''}" data-like-shiori-code="${escapeHtml(pl.share_code)}" aria-label="いいね">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${pl.likes_count || 0}</span></button>
-							<button type="button" class="ym-btn-secondary" data-clone-shiori-code="${escapeHtml(pl.share_code)}">コピーして使う</button>
-							<details class="ym-more-menu" data-stop-card-click="1">
-								<summary aria-label="その他の操作">⋯</summary>
-								<div class="ym-more-dropdown">
-									<button type="button" class="ym-more-item is-muted" data-abuse-type="plan" data-abuse-id="${pl.id}">通報する</button>
-								</div>
-							</details>
+					</div>
+				`
+				: '';
+			return `
+				<article class="ym-card ${isExpanded ? 'is-expanded' : ''}" data-toggle-public-shiori="${escapeHtml(pl.share_code)}">
+					<div class="ym-card-top">
+						<div class="ym-badge-row">
+							${(v && Number(state.selectedVenueId) === 0) ? `<span class="ym-venue-badge">${escapeHtml(getVenueTitle(v))}</span>` : ''}
+							<span class="ym-venue-badge">${pl.days_count}日間</span>
 						</div>
-						${expandedHtml}
-					</article>
-				`;
-			}).join('')
-			: '<div class="ym-card" style="text-align:center; color:var(--ym-color-text-muted);">公開されているしおりはまだありません。</div>';
+						<div class="ym-card-meta-icons">
+							<span class="ym-card-meta-badge" data-plan-like-badge="${pl.id}">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} ${pl.likes_count || 0}</span>
+							<span>作成: ${escapeHtml(pl.owner_username)} ${isExpanded ? '▲' : '▼'}</span>
+						</div>
+					</div>
+					<h3 class="ym-card-title">${escapeHtml(pl.title)}</h3>
+					<div class="ym-card-actions">
+						<button type="button" class="ym-icon-btn ${isLiked ? 'is-active' : ''}" data-like-shiori-code="${escapeHtml(pl.share_code)}" aria-label="いいね">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${pl.likes_count || 0}</span></button>
+						<button type="button" class="ym-btn-secondary" data-clone-shiori-code="${escapeHtml(pl.share_code)}">コピーして使う</button>
+						<details class="ym-more-menu" data-stop-card-click="1">
+							<summary aria-label="その他の操作">⋯</summary>
+							<div class="ym-more-dropdown">
+								<button type="button" class="ym-more-item is-muted" data-abuse-type="plan" data-abuse-id="${pl.id}">通報する</button>
+							</div>
+						</details>
+					</div>
+					${expandedHtml}
+				</article>
+			`;
+		}).join('');
+
+		const totalCount = privatePinned.length + publicFiltered.length;
+		const listHtml = totalCount
+			? (privateHtml + publicHtml)
+			: '<div class="ym-card" style="text-align:center; color:var(--ym-color-text-muted);">表示できるしおりはまだありません。</div>';
 
 		panel.innerHTML = `
 			<div class="ym-toolbar-row">
-				<span class="ym-count-label">公開しおり ${plans.length}件</span>
+				<span class="ym-count-label">しおり ${totalCount}件</span>
 				<div style="display:flex; gap:6px; align-items:center;">
 					<select id="ym-sort-plans" class="ym-sort-select" aria-label="並び替え">
 						<option value="newest" ${state.sortBy.plans === 'newest' ? 'selected' : ''}>新着順</option>
 						<option value="likes" ${state.sortBy.plans === 'likes' ? 'selected' : ''}>いいね順</option>
 					</select>
-					<button type="button" id="ym-open-create-shiori-btn" class="ym-btn-primary">＋ しおり作成</button>
+					<button type="button" id="ym-open-create-shiori-btn" class="ym-btn-primary">＋ 新しく旅のしおりを作る</button>
 				</div>
 			</div>
 			${listHtml}
@@ -3111,7 +3185,7 @@
 	function renderShioriWorkspace(panel, plan) {
 		const v = getVenueById(plan.venue_id);
 		const owner = isShioriOwner(plan);
-		const isEditMode = owner && state.shioriMode === 'edit';
+		const isEditMode = owner && isShioriEditing();
 		const isMypageFs = state.viewMode === 'mypage' && state.mypageShioriFullscreen;
 		const daysCount = Math.max(1, Number(plan.days_count || 1));
 		if (state.activeShioriDay > daysCount) state.activeShioriDay = 1;
@@ -3487,7 +3561,9 @@
 			<div class="ym-shiori-workspace">
 				<div class="ym-shiori-top-nav">
 					<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-						${isMypageFs ? '<button type="button" id="ym-mypage-shiori-back-btn" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;">← マイページ一覧へ戻る</button>' : ''}
+						${isMypageFs
+							? '<button type="button" id="ym-mypage-shiori-back-btn" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;">← マイページ一覧へ戻る</button>'
+							: '<button type="button" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;" data-back-to-shiori-list="1">← しおり一覧へ戻る</button>'}
 						${saveBadgeHtml}
 					</div>
 					<div style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -3501,6 +3577,7 @@
 						${isEditMode ? `<button type="button" id="ym-shiori-add-point-btn" class="ym-btn-secondary" style="padding:7px 12px; font-size:12px;">＋ 予定追加</button>` : ''}
 						${isEditMode ? `<button type="button" class="ym-btn-primary ym-shiori-save-btn" style="padding:7px 12px; font-size:12px;" data-finish-shiori-edit="1">編集を終える</button>` : ''}
 						${(owner && !isEditMode) ? `<button type="button" class="ym-btn-primary ym-shiori-save-btn" style="padding:7px 12px; font-size:12px;" data-enter-shiori-edit="1">編集する</button>` : ''}
+						${(!isEditMode && !isMypageFs) ? `<button type="button" id="ym-open-create-shiori-btn" class="ym-btn-secondary" style="padding:7px 12px; font-size:12px;">＋ 新しく旅のしおりを作る</button>` : ''}
 					</div>
 				</div>
 
@@ -5568,6 +5645,32 @@
 				return;
 			}
 
+			const backToListBtn = e.target.closest('[data-back-to-shiori-list]');
+			if (backToListBtn) {
+				e.stopPropagation();
+				await withSubmitLock(backToListBtn, async () => {
+					if (isShioriEditing()) {
+						rootEl.querySelectorAll('[data-slot-memo-idx]').forEach(ta => {
+							const idx = Number(ta.dataset.slotMemoIdx);
+							if (state.activeShiori && state.activeShiori.items && state.activeShiori.items[idx]) {
+								state.activeShiori.items[idx].memo = ta.value.trim();
+							}
+						});
+						clearTimeout(shioriSaveTimer);
+						shioriSaveTimer = null;
+						await persistActiveShioriImmediate();
+					}
+					state.activeShiori = null;
+					state.shioriMode = 'view';
+					state.selectedShioriSlot = '';
+					state.selectedCandidateIndex = null;
+					localStorage.removeItem(STORAGE_KEYS.activeShioriCode);
+					renderActivePanel();
+					renderActiveShioriDock();
+				});
+				return;
+			}
+
 			const enterEditBtn = e.target.closest('[data-enter-shiori-edit]');
 			if (enterEditBtn && state.activeShiori) {
 				e.stopPropagation();
@@ -6536,6 +6639,8 @@
 				state.activeShiori = res.plan;
 				state.activeShioriDay = 1;
 				state.shioriViewMode = defaultView;
+				state.shioriMode = 'view';
+				state.selectedShioriSlot = '';
 				state.activeTab = 'plans';
 				localStorage.setItem(STORAGE_KEYS.activeShioriCode, code);
 				syncTabButtons();
