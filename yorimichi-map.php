@@ -50,6 +50,7 @@ add_action( 'admin_enqueue_scripts', 'ym_enqueue_admin_assets' );
 add_action( 'admin_post_ym_admin_action', 'ym_handle_admin_post_action' );
 add_shortcode( 'yorimichi_map', 'ym_render_map_shortcode' );
 add_filter( 'template_include', 'ym_override_fullscreen_template', 99 );
+add_filter( 'pre_get_document_title', 'ym_filter_fullscreen_document_title', 99 );
 
 if ( class_exists( 'YM_Places_Client' ) && method_exists( 'YM_Places_Client', 'process_pending_spots_cron' ) ) {
 	$ym_pending_hook = class_exists( 'YM_DB' ) ? YM_DB::CRON_PENDING : 'ym_process_pending_spots';
@@ -749,6 +750,8 @@ function ym_handle_admin_post_action(): void {
 			if ( 'delete' === $subact ) {
 				$wpdb->delete( "{$p}ym_plans", array( 'id' => $id ), array( '%d' ) );
 				$wpdb->delete( "{$p}ym_plan_items", array( 'plan_id' => $id ), array( '%d' ) );
+				$wpdb->delete( "{$p}ym_likes", array( 'target_type' => 'plan', 'target_id' => $id ), array( '%s', '%d' ) );
+				$wpdb->delete( "{$p}ym_abuse_reports", array( 'target_type' => 'plan', 'target_id' => $id ), array( '%s', '%d' ) );
 				if ( '' !== $plan_share_code && class_exists( 'YM_Snapshot_Cache' ) ) {
 					YM_Snapshot_Cache::delete_shiori_json( $plan_share_code );
 				}
@@ -1533,6 +1536,31 @@ function ym_render_map_shortcode(): string {
 	wp_localize_script( 'ym-map-js', 'ymConfig', $config );
 
 	return '<div id="ym-app" class="ym-container">読み込み中...</div>';
+}
+
+function ym_get_fullscreen_document_title(): string {
+	$title = trim( (string) get_option( 'ym_site_title', '寄り道お助けマップ' ) );
+	if ( '' === $title ) {
+		$title = '寄り道お助けマップ';
+	}
+	$has_tour = function_exists( 'mb_strpos' )
+		? ( false !== mb_strpos( $title, 'アピクラ電機' ) )
+		: ( false !== strpos( $title, 'アピクラ電機' ) );
+	if ( ! $has_tour ) {
+		$title .= '｜ずとまよ「アピクラ電機」非公式';
+	}
+	return $title;
+}
+
+function ym_filter_fullscreen_document_title( string $title ): string {
+	if ( ! is_page() ) {
+		return $title;
+	}
+	global $post;
+	if ( ! $post || ! has_shortcode( $post->post_content, 'yorimichi_map' ) ) {
+		return $title;
+	}
+	return ym_get_fullscreen_document_title();
 }
 
 function ym_override_fullscreen_template( string $template ): string {

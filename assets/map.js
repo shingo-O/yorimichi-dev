@@ -164,13 +164,6 @@
 		</svg>
 	`;
 
-	const PIN_SVG = `
-		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-			<path d="M12 17v5"/>
-			<path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
-		</svg>
-	`;
-
 	const EDIT_PEN_SVG = `
 		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 			<path d="M12 20h9"/>
@@ -201,12 +194,20 @@
 	const poiMemoryCache = new Map();
 	let shioriSaveTimer = null;
 	let shioriSaveInFlight = false;
+	let shioriSavePromise = null;
 	let shioriSaveQueued = false;
+	let shioriMutationVersion = 0;
+	const deletedPlanCodes = new Set();
+	let refreshPinsSeq = 0;
 	let shioriCreateInFlight = false;
 	let shioriCloneInFlight = false;
 	let myPlansFetchInFlight = false;
 	let toastHideTimer = null;
 	let toastRemoveTimer = null;
+
+	function markActiveShioriDirty() {
+		shioriMutationVersion += 1;
+	}
 
 	const state = {
 		venues: [],
@@ -422,6 +423,11 @@
 			state.myPlansError = '';
 			state.myPlansLoading = false;
 			state.likedSpotIds = new Set();
+			state.likedPlanIds = new Set();
+			state.wishlistSpotIds = new Set(loadSavedJson(STORAGE_KEYS.guestWishlist, []).map(Number).filter(n => n > 0));
+			state.visitedSpotIds = new Set(loadSavedJson(STORAGE_KEYS.guestVisited, []).map(Number).filter(n => n > 0));
+			state.myPlansCollapsedCodes.clear();
+			state.myPlansExpandedCodes.clear();
 			state.onlyMyQuestions = false;
 			if (state.activeShiori && !Number(state.activeShiori.is_public)) {
 				state.activeShiori = null;
@@ -533,8 +539,16 @@
 		if (Boolean(ymConfig.isAdmin)) return true;
 		if (state.auth && state.auth.user) {
 			if (state.auth.user.is_official) return true;
+			if (Number(plan.owner_user_id) > 0 && Number(plan.owner_user_id) === Number(state.auth.user.id)) {
+				return true;
+			}
 			const myName = state.auth.user.display_name || state.auth.user.username;
-			if (plan.owner_username && (plan.owner_username === state.auth.user.username || plan.owner_username === myName)) {
+			if (
+				!plan.is_guest
+				&& plan.owner_username
+				&& plan.owner_username !== 'ゲスト遠征民'
+				&& (plan.owner_username === state.auth.user.username || plan.owner_username === myName)
+			) {
 				return true;
 			}
 			if (state.mypageData && Array.isArray(state.mypageData.plans)) {
@@ -1710,8 +1724,7 @@
 		if (!ready) return;
 		const { AdvancedMarkerElement } = await google.maps.importLibrary('marker');
 		clearMainPoiTempMarker();
-		const collisionBehavior = (window.google && google.maps && google.maps.CollisionBehavior && google.maps.CollisionBehavior.REQUIRED_AND_HIDES_OPTIONAL)
-			|| 'REQUIRED_AND_HIDES_OPTIONAL';
+		const collisionBehavior = getMarkerCollisionBehavior();
 		const tempMarker = new AdvancedMarkerElement({
 			position: { lat: Number(lat), lng: Number(lng) },
 			map: state.mainMap,
@@ -1951,8 +1964,9 @@
 
 	async function refreshMainMapPins() {
 		if (!state.mainMap) return;
+		const seq = ++refreshPinsSeq;
 		const ready = await waitForGoogleMaps();
-		if (!ready) return;
+		if (!ready || seq !== refreshPinsSeq) return;
 
 		let targetVenue = getVenueById(state.selectedVenueId);
 		let spotsToPin = [];
@@ -2045,8 +2059,8 @@
 		}
 
 		const { AdvancedMarkerElement } = await google.maps.importLibrary('marker');
-		const collisionBehavior = (window.google && google.maps && google.maps.CollisionBehavior && google.maps.CollisionBehavior.REQUIRED_AND_HIDES_OPTIONAL)
-			|| 'REQUIRED_AND_HIDES_OPTIONAL';
+		if (seq !== refreshPinsSeq) return;
+		const collisionBehavior = getMarkerCollisionBehavior();
 
 		if (state.lastPinMapInstance !== state.mainMap) {
 			state.mainMarkersMap.forEach(m => {
@@ -2067,15 +2081,17 @@
 			if (state.mainMarkersMap.has(key)) return;
 			const onClick = entry.type === 'venue'
 				? () => {
+					const freshVenue = getVenueById(entry.id) || entry.data;
 					state.mainMap.panTo({ lat: entry.lat, lng: entry.lng });
 					if (state.mainMap.getZoom() < 14) {
 						state.mainMap.setZoom(15);
 					}
-					showMainVenueDrawer(entry.data);
+					showMainVenueDrawer(freshVenue);
 				}
 				: () => {
+					const freshSpot = getSpotById(entry.id) || entry.data;
 					state.mainMap.panTo({ lat: entry.lat, lng: entry.lng });
-					showMainSpotDrawer(entry.data);
+					showMainSpotDrawer(freshSpot);
 				};
 
 			const marker = new AdvancedMarkerElement({
@@ -2085,7 +2101,7 @@
 				zIndex: entry.baseZ,
 				collisionBehavior,
 				gmpClickable: true,
-				content: createAdvMarkerPin(entry.variant, entry.title, onClick)
+				content: createAdvMarkerPin(entry.variant, entry.title, null)
 			});
 			marker._ymPinType = entry.type;
 			marker._ymPinId = entry.id;
@@ -2508,7 +2524,7 @@
 				zIndex: 100,
 				collisionBehavior: getMarkerCollisionBehavior(),
 				gmpClickable: true,
-				content: createAdvMarkerPin('is-spot', s.place_name, pickFn)
+				content: createAdvMarkerPin('is-spot', s.place_name, null)
 			});
 			marker.addListener('gmp-click', pickFn);
 			state.helperMarkers.push(marker);
@@ -3433,7 +3449,7 @@
 
 	function isSpotOutsideHoursAt(spot, dateIso, timeStr) {
 		if (!spot || !timeStr || !dateIso) return false;
-		const desc = spot.extra && Array.isArray(spot.extra.weekday_descriptions) ? spot.extra.weekday_descriptions : [];
+		const desc = getWeekdayDescriptions(spot);
 		if (!desc.length) return false;
 		const d = new Date(dateIso + 'T00:00:00');
 		if (isNaN(d.getTime())) return false;
@@ -3842,7 +3858,7 @@
 								</span>
 								<div style="display:flex; gap:8px; align-items:center;">
 									${ps.lat && ps.lng ? `<a href="${buildGoogleMapsDirUrl(ps.hub_label || ps.name, '', ps.lat, ps.lng, 'walking')}" target="_blank" rel="noopener" class="ym-shiori-route-link" style="margin:0;">経路 ↗</a>` : ''}
-									${owner ? `<button type="button" style="border:none; background:none; color:var(--ym-color-text-muted); cursor:pointer;" data-remove-private-spot="${pIdx}">削除</button>` : ''}
+									${isEditMode ? `<button type="button" style="border:none; background:none; color:var(--ym-color-text-muted); cursor:pointer;" data-remove-private-spot="${pIdx}">削除</button>` : ''}
 								</div>
 							</li>
 						`).join('')}
@@ -3909,7 +3925,7 @@
 						<button type="button" id="ym-shiori-share-preview-btn" class="ym-btn-secondary">共有・印刷表示</button>
 						${picksIds.length ? `<button type="button" class="ym-btn-secondary" data-copy-picks="${picksIds.join(',')}">リスト共有</button>` : ''}
 						${publicToggleHtml}
-						${(isEditMode && Number(plan.id) > 0) ? `<button type="button" class="ym-btn-secondary" data-request-delete-shiori="${plan.id}" data-delete-shiori-title="${escapeHtml(plan.title)}">削除</button>` : ''}
+						${(isEditMode && Number(plan.id) > 0) ? `<button type="button" class="ym-btn-secondary" data-request-delete-shiori="${plan.id}" data-delete-shiori-code="${escapeHtml(plan.share_code || '')}" data-delete-shiori-title="${escapeHtml(plan.title)}">削除</button>` : ''}
 						${!owner ? `<button type="button" class="ym-icon-btn ${state.likedPlanIds.has(Number(plan.id)) ? 'is-active' : ''}" data-like-shiori-code="${escapeHtml(plan.share_code)}" aria-label="いいね">${state.likedPlanIds.has(Number(plan.id)) ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${plan.likes_count || 0}</span></button>` : ''}
 						${!owner ? `<button type="button" class="ym-btn-primary" style="padding:7px 12px; font-size:12px;" data-clone-shiori-code="${escapeHtml(plan.share_code)}">コピーして使う</button>` : ''}
 						${isEditMode ? `<button type="button" id="ym-shiori-add-point-btn" class="ym-btn-secondary" style="padding:7px 12px; font-size:12px;">＋ 予定追加</button>` : ''}
@@ -4173,59 +4189,107 @@
 
 	async function persistActiveShioriImmediate() {
 		if (!state.activeShiori || !state.activeShiori.share_code) return false;
-		if (shioriSaveInFlight) {
+		if (shioriSaveInFlight && shioriSavePromise) {
 			shioriSaveQueued = true;
+			await shioriSavePromise;
+			if (!state.activeShiori || !state.activeShiori.share_code) return false;
+			if (shioriSaveInFlight || shioriSaveQueued) {
+				return await persistActiveShioriImmediate();
+			}
 			return true;
 		}
 		shioriSaveInFlight = true;
 		let savedOk = false;
 		const p = state.activeShiori;
+		const targetCode = String(p.share_code);
+		const saveVersion = shioriMutationVersion;
 		updateSaveIndicator('保存中...');
-		try {
-			const res = await apiFetch('/shiori', {
-				method: 'POST',
-				body: JSON.stringify({
-					share_code: p.share_code,
-					title: p.title,
-					venue_id: p.venue_id,
-					start_date: p.start_date,
-					days_count: p.days_count,
-					is_public: state.auth ? (p.is_public ? 1 : 0) : 0,
-					extra: p.extra || {},
-					items: p.items || []
-				})
-			});
-			if (res && res.plan) {
-				state.activeShiori = res.plan;
-				if (res.plan.share_code) {
-					localStorage.setItem(STORAGE_KEYS.activeShioriCode, res.plan.share_code);
-				}
-				applyPayload(res.payload);
-				upsertMyPlanInState(res.plan);
-				updateSaveIndicator('保存しました');
-				savedOk = true;
-				rerenderCurrentShioriHost();
-				setTimeout(() => {
-					if (state.shioriSaveState === '保存しました') {
-						updateSaveIndicator('保存済み（自動保存）');
+		const runSave = (async () => {
+			try {
+				const res = await apiFetch('/shiori', {
+					method: 'POST',
+					body: JSON.stringify({
+						share_code: p.share_code,
+						title: p.title,
+						venue_id: p.venue_id,
+						start_date: p.start_date,
+						days_count: p.days_count,
+						note: p.note || '',
+						is_public: state.auth ? (p.is_public ? 1 : 0) : 0,
+						extra: p.extra || {},
+						items: p.items || []
+					})
+				});
+				if (res && res.plan) {
+					applyPayload(res.payload);
+					if (!deletedPlanCodes.has(targetCode)) {
+						upsertMyPlanInState(res.plan);
 					}
-				}, 2500);
+					if (res.plan.share_code && !deletedPlanCodes.has(targetCode)) {
+						localStorage.setItem(STORAGE_KEYS.activeShioriCode, res.plan.share_code);
+					}
+					if (
+						state.activeShiori
+						&& String(state.activeShiori.share_code) === targetCode
+						&& shioriMutationVersion === saveVersion
+						&& !deletedPlanCodes.has(targetCode)
+					) {
+						state.activeShiori = res.plan;
+						const activeEl = document.activeElement;
+						const isTypingMemo = Boolean(activeEl && activeEl.matches && activeEl.matches('[data-slot-memo-idx]'));
+						if (!isTypingMemo) {
+							rerenderCurrentShioriHost();
+						}
+					}
+					updateSaveIndicator('保存しました');
+					savedOk = true;
+					setTimeout(() => {
+						if (state.shioriSaveState === '保存しました') {
+							updateSaveIndicator('保存済み（自動保存）');
+						}
+					}, 2500);
+				}
+			} catch (err) {
+				updateSaveIndicator('保存に失敗しました（通信環境を確認してください）');
+				showToast(err.message, true);
+			} finally {
+				shioriSaveInFlight = false;
+				shioriSavePromise = null;
 			}
-		} catch (err) {
-			updateSaveIndicator('保存に失敗しました（通信環境を確認してください）');
-			showToast(err.message, true);
-		} finally {
-			shioriSaveInFlight = false;
-			if (shioriSaveQueued) {
-				shioriSaveQueued = false;
-				persistActiveShioriImmediate();
+		})();
+		shioriSavePromise = runSave;
+		await runSave;
+		if (shioriSaveQueued) {
+			shioriSaveQueued = false;
+			if (state.activeShiori && state.activeShiori.share_code && !deletedPlanCodes.has(String(state.activeShiori.share_code))) {
+				return await persistActiveShioriImmediate();
 			}
 		}
 		return savedOk;
 	}
 
+	async function flushActiveShioriEdits(rootEl) {
+		if (!state.activeShiori) return false;
+		if (rootEl) {
+			rootEl.querySelectorAll('[data-slot-memo-idx]').forEach(ta => {
+				const idx = Number(ta.dataset.slotMemoIdx);
+				if (state.activeShiori.items && state.activeShiori.items[idx]) {
+					const trimmed = ta.value.trim();
+					if (state.activeShiori.items[idx].memo !== trimmed) {
+						state.activeShiori.items[idx].memo = trimmed;
+						markActiveShioriDirty();
+					}
+				}
+			});
+		}
+		clearTimeout(shioriSaveTimer);
+		shioriSaveTimer = null;
+		return await persistActiveShioriImmediate();
+	}
+
 	function schedulePersistActiveShiori() {
 		if (!state.activeShiori) return;
+		markActiveShioriDirty();
 		rerenderCurrentShioriHost();
 		updateSaveIndicator('保存中...');
 		clearTimeout(shioriSaveTimer);
@@ -4574,13 +4638,13 @@
 		const u = state.auth.user;
 		const mp = state.mypageData || { plans: [], spots: [], questions: [], liked_spots: [], wishlist_spots: [], visited_spots: [] };
 		const resolveSpotRows = (idsSet, fallbackRows) => {
-			if (idsSet && idsSet.size) {
+			if (idsSet instanceof Set) {
 				const out = [];
 				idsSet.forEach(id => {
-					const sp = getSpotById(id);
+					const sp = getSpotById(id) || (fallbackRows || []).find(r => Number(r.id) === Number(id));
 					if (sp) out.push(sp);
 				});
-				if (out.length) return out;
+				return out;
 			}
 			return fallbackRows || [];
 		};
@@ -4766,13 +4830,21 @@
 				if (res && res.deleted) {
 					if (res.payload) applyPayload(res.payload);
 					if (res.share_code) {
+						deletedPlanCodes.add(String(res.share_code));
 						removeGuestShioriCode(res.share_code);
 					}
 					if (state.activeShiori && (Number(state.activeShiori.id) === pid || state.activeShiori.share_code === res.share_code)) {
 						state.activeShiori = null;
+						state.shioriMode = 'view';
+						state.mypageShioriFullscreen = false;
 						state.selectedShioriSlot = '';
 						state.selectedCandidateIndex = null;
 						localStorage.removeItem(STORAGE_KEYS.activeShioriCode);
+						const url = new URL(window.location.href);
+						if (url.searchParams.has('myshiori')) {
+							url.searchParams.delete('myshiori');
+							window.history.replaceState({ ymView: state.viewMode }, '', url.toString());
+						}
 					}
 					if (state.mypageData && Array.isArray(state.mypageData.plans)) {
 						state.mypageData.plans = state.mypageData.plans.filter(pl => Number(pl.id) !== pid && (!res.share_code || pl.share_code !== res.share_code));
@@ -5039,23 +5111,6 @@
 				openAbuseModal(drawerAbuseBtn.dataset.abuseType, drawerAbuseBtn.dataset.abuseId);
 				return;
 			}
-			const addShioriBtn = e.target.closest('[data-drawer-add-shiori]');
-			if (addShioriBtn) {
-				e.stopPropagation();
-				await toggleBookmarkSpot(Number(addShioriBtn.dataset.drawerAddShiori));
-				const sp = getSpotById(Number(addShioriBtn.dataset.drawerAddShiori));
-				if (sp) showMainSpotDrawer(sp);
-				return;
-			}
-			const likeBtn = e.target.closest('[data-drawer-like-spot]');
-			if (likeBtn) {
-				e.stopPropagation();
-				const sid = Number(likeBtn.dataset.drawerLikeSpot);
-				await handleLikeSpot(sid);
-				const sp = getSpotById(sid);
-				if (sp) showMainSpotDrawer(sp);
-				return;
-			}
 			if (e.target.id === 'ym-drawer-register-poi') {
 				const drawer = document.getElementById('ym-selected-spot-drawer');
 				const poi = drawer ? drawer._poiDetail : null;
@@ -5127,7 +5182,15 @@
 			if (!btn) return;
 			const nextTab = btn.dataset.tab;
 			if (nextTab === 'plans' && state.activeTab === 'plans' && state.activeShiori) {
+				if (isShioriEditing()) {
+					const pEl = document.getElementById('ym-panel-content');
+					await flushActiveShioriEdits(pEl);
+					state.plansSubTab = 'mine';
+				}
 				state.activeShiori = null;
+				state.shioriMode = 'view';
+				state.selectedShioriSlot = '';
+				state.selectedCandidateIndex = null;
 				localStorage.removeItem(STORAGE_KEYS.activeShioriCode);
 			}
 			state.activeTab = nextTab;
@@ -5498,6 +5561,9 @@
 				}
 				if (e.target.id === 'ym-mypage-shiori-back-btn') {
 					e.stopPropagation();
+					if (isShioriEditing()) {
+						await flushActiveShioriEdits(mypageEl);
+					}
 					state.mypageShioriFullscreen = false;
 					state.shioriMode = 'view';
 					state.selectedShioriSlot = '';
@@ -5705,16 +5771,24 @@
 				const ids = getFilteredSpots().slice(0, 20).map(s => s.id);
 				if (!ids.length) return;
 				const url = `${window.location.origin}${window.location.pathname}?picks=${ids.join(',')}`;
-				await navigator.clipboard.writeText(url);
-				showToast('店舗リストURLをコピーしました');
+				try {
+					await navigator.clipboard.writeText(url);
+					showToast('店舗リストURLをコピーしました');
+				} catch (err) {
+					showToast('コピーに失敗しました', true);
+				}
 				return;
 			}
 
 			const copyPicksBtn = e.target.closest('[data-copy-picks]');
 			if (copyPicksBtn) {
 				const url = `${window.location.origin}${window.location.pathname}?picks=${copyPicksBtn.dataset.copyPicks}`;
-				await navigator.clipboard.writeText(url);
-				showToast('店舗リストURLをコピーしました');
+				try {
+					await navigator.clipboard.writeText(url);
+					showToast('店舗リストURLをコピーしました');
+				} catch (err) {
+					showToast('コピーに失敗しました', true);
+				}
 				return;
 			}
 
@@ -5786,6 +5860,7 @@
 
 			if (e.target.id === 'ym-toggle-shiori-public-btn' && state.activeShiori) {
 				state.activeShiori.is_public = state.activeShiori.is_public ? 0 : 1;
+				markActiveShioriDirty();
 				await persistActiveShioriImmediate();
 				showToast(state.activeShiori.is_public ? '公開しおり一覧へ公開しました' : '非公開に変更しました');
 				return;
@@ -6039,29 +6114,6 @@
 				return;
 			}
 
-			const togglePublicShioriCard = e.target.closest('[data-toggle-public-shiori]');
-			if (togglePublicShioriCard && !e.target.closest('button') && !e.target.closest('a') && !e.target.closest('details')) {
-				const code = togglePublicShioriCard.dataset.togglePublicShiori;
-				state.expandedPublicShioriCode = (state.expandedPublicShioriCode === code) ? '' : code;
-				if (state.expandedPublicShioriCode) {
-					const myPlansAll = (state.mypageData && Array.isArray(state.mypageData.plans)) ? state.mypageData.plans : [];
-					const targetPlan = state.publicPlans.find(p => p.share_code === code) || myPlansAll.find(p => p.share_code === code);
-					if (targetPlan && !Array.isArray(targetPlan.items) && Number(targetPlan.item_count || 0) > 0) {
-						renderActivePanel();
-						try {
-							const res = await apiFetch(`/shiori/${encodeURIComponent(code)}`, { method: 'GET' });
-							if (res && res.plan) {
-								upsertMyPlanInState(res.plan);
-							}
-						} catch (err) {}
-					}
-					await ensureMapVisible();
-				}
-				await refreshMainMapPins();
-				renderActivePanel();
-				return;
-			}
-
 			const zoomBtn = e.target.closest('[data-shiori-zoom]');
 			if (zoomBtn) {
 				state.shioriZoom = Number(zoomBtn.dataset.shioriZoom || 60);
@@ -6111,9 +6163,12 @@
 			if (e.target.closest('[data-clear-plan-search]')) {
 				e.stopPropagation();
 				state.searchQuery = '';
-				const sInput = document.getElementById('ym-search-input');
+				const sInput = document.getElementById('ym-shared-search-input');
 				if (sInput) sInput.value = '';
+				const sClear = document.getElementById('ym-shared-search-clear-btn');
+				if (sClear) sClear.style.display = 'none';
 				syncFilterToggleUi();
+				await refreshMainMapPins();
 				renderActivePanel();
 				return;
 			}
@@ -6125,15 +6180,7 @@
 					const wasEditing = isShioriEditing();
 					const prevCode = state.activeShiori ? String(state.activeShiori.share_code || '') : '';
 					if (wasEditing) {
-						rootEl.querySelectorAll('[data-slot-memo-idx]').forEach(ta => {
-							const idx = Number(ta.dataset.slotMemoIdx);
-							if (state.activeShiori && state.activeShiori.items && state.activeShiori.items[idx]) {
-								state.activeShiori.items[idx].memo = ta.value.trim();
-							}
-						});
-						clearTimeout(shioriSaveTimer);
-						shioriSaveTimer = null;
-						await persistActiveShioriImmediate();
+						await flushActiveShioriEdits(rootEl);
 					}
 					if (wasEditing && prevCode) {
 						state.plansSubTab = 'mine';
@@ -6165,17 +6212,9 @@
 			const finishEditBtn = e.target.closest('[data-finish-shiori-edit]');
 			if (finishEditBtn && state.activeShiori) {
 				e.stopPropagation();
-				rootEl.querySelectorAll('[data-slot-memo-idx]').forEach(ta => {
-					const idx = Number(ta.dataset.slotMemoIdx);
-					if (state.activeShiori.items && state.activeShiori.items[idx]) {
-						state.activeShiori.items[idx].memo = ta.value.trim();
-					}
-				});
 				await withSubmitLock(finishEditBtn, async () => {
 					const editedCode = state.activeShiori ? String(state.activeShiori.share_code || '') : '';
-					clearTimeout(shioriSaveTimer);
-					shioriSaveTimer = null;
-					const ok = await persistActiveShioriImmediate();
+					const ok = await flushActiveShioriEdits(rootEl);
 					if (ok) {
 						if (state.viewMode === 'mypage' && state.mypageShioriFullscreen) {
 							state.shioriMode = 'view';
@@ -6204,26 +6243,6 @@
 				return;
 			}
 
-			const saveShioriBtn = e.target.closest('[data-save-shiori]');
-			if (saveShioriBtn && state.activeShiori) {
-				e.stopPropagation();
-				panelEl.querySelectorAll('[data-slot-memo-idx]').forEach(ta => {
-					const idx = Number(ta.dataset.slotMemoIdx);
-					if (state.activeShiori.items && state.activeShiori.items[idx]) {
-						state.activeShiori.items[idx].memo = ta.value.trim();
-					}
-				});
-				await withSubmitLock(saveShioriBtn, async () => {
-					clearTimeout(shioriSaveTimer);
-					shioriSaveTimer = null;
-					const ok = await persistActiveShioriImmediate();
-					if (ok) {
-						showToast('しおりを保存しました');
-					}
-				});
-				return;
-			}
-
 			if (e.target.closest('[data-close-slot-detail]')) {
 				e.stopPropagation();
 				state.selectedShioriSlot = '';
@@ -6243,7 +6262,7 @@
 				const startVal = startSel.value;
 				const startM = timeToMinutes(startVal);
 				let endM = timeToMinutes(endSel.value);
-				if (endM <= startM) endM = Math.min(24 * 60, startM + 15);
+				if (endM <= startM) endM = Math.min(24 * 60 + 45, startM + 15);
 				const dur = Math.max(15, Math.round((endM - startM) / 15) * 15);
 				const endVal = computeEndTime(startVal, dur);
 
@@ -6294,7 +6313,7 @@
 				const startVal = startSel ? startSel.value : (state.selectedShioriSlot || '12:00');
 				const startM = timeToMinutes(startVal);
 				let endM = endSel ? timeToMinutes(endSel.value) : (startM + 15);
-				if (endM <= startM) endM = Math.min(24 * 60, startM + 15);
+				if (endM <= startM) endM = Math.min(24 * 60 + 45, startM + 15);
 				const dur = Math.max(15, Math.round((endM - startM) / 15) * 15);
 				const endVal = computeEndTime(startVal, dur);
 
@@ -6523,7 +6542,7 @@
 					const startM = timeToMinutes(item.custom_time);
 					let endM = timeToMinutes(e.target.value);
 					if (endM <= startM) {
-						endM = Math.min(24 * 60, startM + 15);
+						endM = Math.min(24 * 60 + 45, startM + 15);
 					}
 					const diff = Math.max(15, endM - startM);
 					item.duration_minutes = Math.round(diff / 15) * 15;
@@ -6546,53 +6565,62 @@
 				const item = state.activeShiori.items[idx];
 				if (item) {
 					item.memo = e.target.value;
+					markActiveShioriDirty();
 				}
 			}
+		}
+
+		function bindShioriDragEvents(containerEl) {
+			if (!containerEl) return;
+			containerEl.addEventListener('dragstart', e => {
+				if (!state.activeShiori || !isShioriEditing()) return;
+				const dragEl = e.target.closest('[data-drag-item-idx]');
+				if (!dragEl) return;
+				state.dragPayload = Number(dragEl.dataset.dragItemIdx);
+				if (e.dataTransfer) {
+					e.dataTransfer.effectAllowed = 'move';
+					e.dataTransfer.setData('text/plain', String(state.dragPayload));
+				}
+			});
+			containerEl.addEventListener('dragover', e => {
+				if (!state.activeShiori || !isShioriEditing()) return;
+				const calRow = e.target.closest('[data-cal-hour]');
+				if (!calRow) return;
+				e.preventDefault();
+				calRow.classList.add('drag-over');
+			});
+			containerEl.addEventListener('dragleave', e => {
+				const calRow = e.target.closest('[data-cal-hour]');
+				if (calRow) calRow.classList.remove('drag-over');
+			});
+			containerEl.addEventListener('drop', e => {
+				if (!state.activeShiori || !isShioriEditing()) return;
+				const calRow = e.target.closest('[data-cal-hour]');
+				if (!calRow) return;
+				e.preventDefault();
+				calRow.classList.remove('drag-over');
+				const hour = calRow.dataset.calHour;
+				const idx = state.dragPayload;
+				state.dragPayload = null;
+				if (idx !== null && state.activeShiori.items[idx]) {
+					const item = state.activeShiori.items[idx];
+					const dur = Number(item.duration_minutes || 15);
+					item.item_type = item.spot_id ? 'spot' : 'custom';
+					item.day_number = state.activeShioriDay;
+					item.custom_time = hour;
+					item.duration_minutes = dur;
+					item.end_time = computeEndTime(hour, dur);
+					state.selectedShioriSlot = hour;
+					schedulePersistActiveShiori();
+				}
+			});
 		}
 
 		panelEl.addEventListener('click', e => handlePanelClickEvent(panelEl, e));
 		panelEl.addEventListener('change', handlePanelChangeEvent);
 		panelEl.addEventListener('input', handlePanelInputEvent);
-
-		panelEl.addEventListener('dragstart', e => {
-			const dragEl = e.target.closest('[data-drag-item-idx]');
-			if (!dragEl) return;
-			state.dragPayload = Number(dragEl.dataset.dragItemIdx);
-			if (e.dataTransfer) {
-				e.dataTransfer.effectAllowed = 'move';
-				e.dataTransfer.setData('text/plain', String(state.dragPayload));
-			}
-		});
-		panelEl.addEventListener('dragover', e => {
-			const calRow = e.target.closest('[data-cal-hour]');
-			if (!calRow) return;
-			e.preventDefault();
-			calRow.classList.add('drag-over');
-		});
-		panelEl.addEventListener('dragleave', e => {
-			const calRow = e.target.closest('[data-cal-hour]');
-			if (calRow) calRow.classList.remove('drag-over');
-		});
-		panelEl.addEventListener('drop', e => {
-			const calRow = e.target.closest('[data-cal-hour]');
-			if (!calRow || !state.activeShiori) return;
-			e.preventDefault();
-			calRow.classList.remove('drag-over');
-			const hour = calRow.dataset.calHour;
-			const idx = state.dragPayload;
-			state.dragPayload = null;
-			if (idx !== null && state.activeShiori.items[idx]) {
-				const item = state.activeShiori.items[idx];
-				const dur = Number(item.duration_minutes || 15);
-				item.item_type = item.spot_id ? 'spot' : 'custom';
-				item.day_number = state.activeShioriDay;
-				item.custom_time = hour;
-				item.duration_minutes = dur;
-				item.end_time = computeEndTime(hour, dur);
-				state.selectedShioriSlot = hour;
-				schedulePersistActiveShiori();
-			}
-		});
+		bindShioriDragEvents(panelEl);
+		bindShioriDragEvents(mypageEl);
 
 		document.getElementById('ym-active-shiori-dock-wrap').addEventListener('click', e => {
 			if (e.target.id === 'ym-return-shiori-btn') {
@@ -6719,6 +6747,10 @@
 					applyPayload(res.payload);
 					document.getElementById('ym-report-modal').classList.remove('open');
 					renderActivePanel();
+					if (state.selectedPin && state.selectedPin.type === 'spot' && Number(state.selectedPin.id) === spotId) {
+						const freshSpot = getSpotById(spotId);
+						if (freshSpot) showMainSpotDrawer(freshSpot);
+					}
 					showToast('レポを追記しました！');
 
 					if (shareX) {
@@ -6738,6 +6770,8 @@
 			const catBtn = document.querySelector('#ym-q-cat-grid .ym-push-btn.selected');
 			const timeBtn = document.querySelector('#ym-q-time-grid .ym-push-btn.selected');
 			const submitBtn = e.target.querySelector('button[type="submit"]');
+			const qVenueId = Number(document.getElementById('ym-q-venue').value || 0);
+			const qTitle = document.getElementById('ym-q-title').value.trim();
 			await withSubmitLock(submitBtn, async () => {
 				try {
 					const hpVal = e.target.querySelector('[name="website"]').value;
@@ -6745,12 +6779,12 @@
 						method: 'POST',
 						body: JSON.stringify({
 							website: hpVal,
-							venue_id: Number(document.getElementById('ym-q-venue').value || 0),
+							venue_id: qVenueId,
 							category: catBtn ? catBtn.dataset.val : 'ramen',
 							time_slot: timeBtn ? timeBtn.dataset.val : 'before_live',
 							party_size: document.getElementById('ym-q-party').value,
 							transport: document.getElementById('ym-q-transport').value,
-							title: document.getElementById('ym-q-title').value.trim(),
+							title: qTitle,
 							body: document.getElementById('ym-q-body').value.trim(),
 							is_urgent: document.getElementById('ym-q-urgent').checked ? 1 : 0,
 							nickname: document.getElementById('ym-q-nickname').value.trim(),
@@ -6760,7 +6794,12 @@
 					if (res && res.question_id) {
 						recordGuestQuestionId(res.question_id);
 						if (state.mypageData && Array.isArray(state.mypageData.questions) && !state.mypageData.questions.some(mq => Number(mq.id) === Number(res.question_id))) {
-							state.mypageData.questions.push({ id: Number(res.question_id) });
+							state.mypageData.questions.push({
+								id: Number(res.question_id),
+								venue_id: qVenueId,
+								title: qTitle,
+								is_closed: 0
+							});
 						}
 					}
 					applyPayload(res.payload);
@@ -6987,6 +7026,7 @@
 				document.getElementById('ym-spot-modal').classList.remove('open');
 				e.target.reset();
 				if (state.spotPrivateType === 'hotel') {
+					markActiveShioriDirty();
 					await persistActiveShioriImmediate();
 				} else {
 					schedulePersistActiveShiori();

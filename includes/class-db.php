@@ -336,10 +336,21 @@ class YM_DB {
 					$matched = $ep;
 					break;
 				}
-				foreach ( (array) ( $v['keywords'] ?? array() ) as $kw ) {
-					if ( '' !== $kw && false !== mb_strpos( $ep->post_title, (string) $kw ) ) {
-						$matched = $ep;
-						break 2;
+			}
+			if ( ! $matched ) {
+				foreach ( $existing_posts as $ep ) {
+					if ( in_array( $ep->ID, $used_ids, true ) ) {
+						continue;
+					}
+					foreach ( (array) ( $v['keywords'] ?? array() ) as $kw ) {
+						$kw_str = (string) $kw;
+						if ( '' !== $kw_str ) {
+							$pos = function_exists( 'mb_strpos' ) ? mb_strpos( $ep->post_title, $kw_str ) : strpos( $ep->post_title, $kw_str );
+							if ( false !== $pos ) {
+								$matched = $ep;
+								break 2;
+							}
+						}
 					}
 				}
 			}

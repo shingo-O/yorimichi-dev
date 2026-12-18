@@ -284,15 +284,17 @@ class YM_Places_Client {
 			);
 		}
 
+		$headers = self::build_request_headers(
+			$api_key,
+			'places.id,places.displayName,places.formattedAddress,places.location,places.regularOpeningHours,places.rating,places.userRatingCount,places.types'
+		);
+		$headers['Content-Type'] = 'application/json';
+
 		$res = wp_remote_post(
 			'https://places.googleapis.com/v1/places:searchText',
 			array(
 				'timeout' => 10,
-				'headers' => array(
-					'Content-Type'     => 'application/json',
-					'X-Goog-Api-Key'   => $api_key,
-					'X-Goog-FieldMask' => 'places.id,places.displayName,places.formattedAddress,places.location,places.regularOpeningHours,places.rating,places.userRatingCount,places.types',
-				),
+				'headers' => $headers,
 				'body'    => wp_json_encode( $body, JSON_UNESCAPED_UNICODE ),
 			)
 		);
@@ -329,10 +331,10 @@ class YM_Places_Client {
 		$daily_limit = self::get_daily_limit();
 		$sub_limit   = max( 1, (int) floor( $daily_limit * YM_Config::PENDING_SUB_LIMIT_RATIO ) );
 		$sub_used    = self::get_usage( self::BUCKET_PENDING_CRON );
-		$main_used   = self::get_usage( self::BUCKET_REALTIME );
+		$total_used  = self::get_total_usage_today();
 
 		// 当日の全体残り枠が枯渇している場合も保留処理を停止（当日優先）
-		$total_remaining = $daily_limit - ( $sub_used + $main_used );
+		$total_remaining = $daily_limit - $total_used;
 		$sub_remaining   = $sub_limit - $sub_used;
 		$budget          = min( YM_Config::PENDING_BATCH_PER_RUN, $sub_remaining, $total_remaining );
 
@@ -438,7 +440,7 @@ class YM_Places_Client {
 				$table,
 				array(
 					'status'          => YM_Config::SPOT_STATUS_APPROVED,
-					'google_place_id' => sanitize_text_field( (string) ( $place['id'] ?? '' ) ),
+					'google_place_id' => preg_replace( '#^places/#', '', sanitize_text_field( (string) ( $place['id'] ?? '' ) ) ),
 					'address'         => sanitize_text_field( (string) ( $place['formattedAddress'] ?? '' ) ),
 					'business_hours'  => mb_substr( (string) ( $extra['full_business_hours'] ?? '' ), 0, 255 ),
 					'lat'             => $lat,

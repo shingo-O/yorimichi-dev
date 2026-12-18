@@ -791,9 +791,12 @@ class YM_API {
 		);
 
 		YM_Security::consume_rate_limit( 'question_cd', YM_Config::RL_QUESTION_COOLDOWN_SEC );
-		YM_Security::consume_rate_limit( 'question_day', YM_Config::RL_QUESTION_PER_DAY );
+		YM_Security::consume_rate_limit( 'question_day', DAY_IN_SECONDS );
 
-		$qid     = (int) $wpdb->insert_id;
+		$qid = (int) $wpdb->insert_id;
+		if ( $qid <= 0 ) {
+			return new WP_Error( 'db_error', '保存に失敗しました。', array( 'status' => 500 ) );
+		}
 		$payload = self::rebuild_snapshot_json();
 
 		return rest_ensure_response(
@@ -996,7 +999,7 @@ class YM_API {
 			$wpdb->update( $t_spots, $update_fields, array( 'id' => $sid ) );
 
 			YM_Security::consume_rate_limit( 'spot_cd', YM_Config::RL_SPOT_COOLDOWN_SEC );
-			YM_Security::consume_rate_limit( 'spot_day', YM_Config::RL_SPOT_PER_DAY );
+			YM_Security::consume_rate_limit( 'spot_day', DAY_IN_SECONDS );
 
 			return rest_ensure_response(
 				array(
@@ -1042,6 +1045,9 @@ class YM_API {
 		);
 
 		$sid = (int) $wpdb->insert_id;
+		if ( $sid <= 0 ) {
+			return new WP_Error( 'db_error', '保存に失敗しました。', array( 'status' => 500 ) );
+		}
 		if ( $question_id > 0 ) {
 			$wpdb->insert(
 				$t_reports,
@@ -1062,7 +1068,7 @@ class YM_API {
 		}
 
 		YM_Security::consume_rate_limit( 'spot_cd', YM_Config::RL_SPOT_COOLDOWN_SEC );
-		YM_Security::consume_rate_limit( 'spot_day', YM_Config::RL_SPOT_PER_DAY );
+		YM_Security::consume_rate_limit( 'spot_day', DAY_IN_SECONDS );
 
 		return rest_ensure_response(
 			array(
@@ -1132,6 +1138,13 @@ class YM_API {
 			return $ng_check;
 		}
 
+		$spot_exists = (int) $wpdb->get_var(
+			$wpdb->prepare( "SELECT id FROM {$wpdb->prefix}ym_spots WHERE id = %d AND is_hidden = 0", $sid )
+		);
+		if ( $spot_exists <= 0 ) {
+			return new WP_Error( 'not_found', '対象のスポットが見つかりませんでした。', array( 'status' => 404 ) );
+		}
+
 		$wpdb->insert(
 			$wpdb->prefix . 'ym_spot_reports',
 			array(
@@ -1150,7 +1163,7 @@ class YM_API {
 		);
 
 		YM_Security::consume_rate_limit( 'report_cd', YM_Config::RL_REPORT_COOLDOWN_SEC );
-		YM_Security::consume_rate_limit( 'report_day', YM_Config::RL_REPORT_PER_DAY );
+		YM_Security::consume_rate_limit( 'report_day', DAY_IN_SECONDS );
 
 		return rest_ensure_response( array( 'payload' => self::rebuild_snapshot_json() ) );
 	}
@@ -1166,6 +1179,13 @@ class YM_API {
 		$uid     = (int) $user['id'];
 		$t_spots = $wpdb->prefix . 'ym_spots';
 		$t_likes = $wpdb->prefix . 'ym_likes';
+
+		$spot_exists = (int) $wpdb->get_var(
+			$wpdb->prepare( "SELECT id FROM {$t_spots} WHERE id = %d AND is_hidden = 0", $sid )
+		);
+		if ( $spot_exists <= 0 ) {
+			return new WP_Error( 'not_found', '対象のスポットが見つかりませんでした。', array( 'status' => 404 ) );
+		}
 
 		$exists = (int) $wpdb->get_var(
 			$wpdb->prepare(
@@ -1218,6 +1238,13 @@ class YM_API {
 		$uid     = (int) $user['id'];
 		$t_likes = $wpdb->prefix . 'ym_likes';
 
+		$spot_exists = (int) $wpdb->get_var(
+			$wpdb->prepare( "SELECT id FROM {$wpdb->prefix}ym_spots WHERE id = %d AND is_hidden = 0", $sid )
+		);
+		if ( $spot_exists <= 0 ) {
+			return new WP_Error( 'not_found', '対象のスポットが見つかりませんでした。', array( 'status' => 404 ) );
+		}
+
 		$exists = (int) $wpdb->get_var(
 			$wpdb->prepare(
 				"SELECT id FROM {$t_likes} WHERE user_id = %d AND target_type = %s AND target_id = %d",
@@ -1263,12 +1290,22 @@ class YM_API {
 
 	public static function report_spot_crowd( WP_REST_Request $request ) {
 		global $wpdb;
+		if ( ! YM_Security::is_rate_limit_ok( 'crowd_cd', 1, 60 ) ) {
+			return new WP_Error( 'rate_limited', '連続報告は少し時間を空けてからお試しください。', array( 'status' => 429 ) );
+		}
+		if ( ! YM_Security::is_rate_limit_ok( 'crowd_day', 30, DAY_IN_SECONDS ) ) {
+			return new WP_Error( 'rate_limited', '本日の混雑報告上限に達しました。', array( 'status' => 429 ) );
+		}
+
 		$sid     = absint( $request['id'] );
 		$today   = wp_date( 'Y-m-d' );
 		$t_spots = $wpdb->prefix . 'ym_spots';
 
-		$row = $wpdb->get_row( $wpdb->prepare( "SELECT crowd_today_count, crowd_today_date FROM {$t_spots} WHERE id = %d", $sid ), ARRAY_A );
-		$cnt = ( $row && $row['crowd_today_date'] === $today ) ? ( (int) $row['crowd_today_count'] + 1 ) : 1;
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT id, crowd_today_count, crowd_today_date FROM {$t_spots} WHERE id = %d AND is_hidden = 0", $sid ), ARRAY_A );
+		if ( ! $row ) {
+			return new WP_Error( 'not_found', '対象のスポットが見つかりませんでした。', array( 'status' => 404 ) );
+		}
+		$cnt = ( $row['crowd_today_date'] === $today ) ? ( (int) $row['crowd_today_count'] + 1 ) : 1;
 
 		$wpdb->update(
 			$t_spots,
@@ -1278,6 +1315,9 @@ class YM_API {
 			),
 			array( 'id' => $sid )
 		);
+
+		YM_Security::consume_rate_limit( 'crowd_cd', 60 );
+		YM_Security::consume_rate_limit( 'crowd_day', DAY_IN_SECONDS );
 
 		self::rebuild_snapshot_json();
 		return rest_ensure_response( array( 'crowd_today_count' => $cnt ) );
@@ -1299,16 +1339,18 @@ class YM_API {
 			if ( (int) ( $existing['owner_user_id'] ?? 0 ) > 0 && (int) $existing['owner_user_id'] === $owner_uid ) {
 				return true;
 			}
-			if ( 0 === (int) ( $existing['owner_user_id'] ?? 0 ) && ( $existing['owner_username'] ?? '' ) === $actor['user']['username'] ) {
+			if (
+				0 === (int) ( $existing['owner_user_id'] ?? 0 )
+				&& empty( $existing['is_guest'] )
+				&& 'ゲスト遠征民' !== (string) ( $existing['owner_username'] ?? '' )
+				&& ( $existing['owner_username'] ?? '' ) === $actor['user']['username']
+			) {
 				return true;
 			}
 		}
 		$guest_raw = YM_Security::extract_guest_token( $request );
-		if ( ! empty( $existing['is_guest'] ) ) {
-			if ( empty( $existing['guest_token_hash'] ) ) {
-				return true;
-			}
-			if ( '' !== $guest_raw && YM_Security::verify_guest_token( $guest_raw, (string) $existing['guest_token_hash'] ) ) {
+		if ( ! empty( $existing['is_guest'] ) && ! empty( $existing['guest_token_hash'] ) && '' !== $guest_raw ) {
+			if ( YM_Security::verify_guest_token( $guest_raw, (string) $existing['guest_token_hash'] ) ) {
 				return true;
 			}
 		}
@@ -1341,7 +1383,11 @@ class YM_API {
 
 		$title      = mb_substr( sanitize_text_field( (string) ( $params['title'] ?? '遠征しおり' ) ), 0, 80 );
 		$venue_id   = absint( $params['venue_id'] ?? 0 );
-		$start_date = sanitize_text_field( (string) ( $params['start_date'] ?? '' ) );
+		$start_raw  = trim( sanitize_text_field( (string) ( $params['start_date'] ?? '' ) ) );
+		$start_date = '';
+		if ( preg_match( '/^(\d{4})-(\d{2})-(\d{2})$/', $start_raw, $dm ) && checkdate( (int) $dm[2], (int) $dm[3], (int) $dm[1] ) ) {
+			$start_date = $start_raw;
+		}
 		$days_count = max( 1, min( YM_Config::SHIORI_MAX_DAYS, absint( $params['days_count'] ?? 1 ) ) );
 		$note       = mb_substr( sanitize_textarea_field( (string) ( $params['note'] ?? '' ) ), 0, 500 );
 		$items      = is_array( $params['items'] ?? null ) ? array_slice( $params['items'], 0, YM_Config::SHIORI_MAX_ITEMS ) : array();
@@ -1389,36 +1435,71 @@ class YM_API {
 			$existing = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$t_plans} WHERE share_code = %s", $share_code ), ARRAY_A );
 		}
 
+		$final_owner_uid = $owner_uid;
+
 		if ( $existing ) {
 			if ( ! self::can_request_edit_plan_row( $existing, $request, $actor ) ) {
 				return new WP_Error( 'forbidden', 'このしおりを編集する権限がありません。「コピーして使う」で自分用のしおりを作成してください。', array( 'status' => 403 ) );
 			}
 
+			$existing_uid      = (int) ( $existing['owner_user_id'] ?? 0 );
+			$existing_is_guest = ! empty( $existing['is_guest'] );
+			$guest_raw         = YM_Security::extract_guest_token( $request );
+			$matches_guest     = $existing_is_guest && '' !== $guest_raw && ! empty( $existing['guest_token_hash'] )
+				&& YM_Security::verify_guest_token( $guest_raw, (string) $existing['guest_token_hash'] );
+			$is_actual_owner   = $actor['user'] && (
+				$existing_uid === $owner_uid
+				|| $matches_guest
+				|| ( 0 === $existing_uid && ! $existing_is_guest && 'ゲスト遠征民' !== (string) ( $existing['owner_username'] ?? '' ) && (string) $existing['owner_username'] === (string) $actor['user']['username'] )
+			);
+
+			if ( $is_actual_owner ) {
+				$final_owner_uid = $owner_uid;
+				$save_guest_hash = '' !== $actor['guest_token_hash'] ? $actor['guest_token_hash'] : (string) $existing['guest_token_hash'];
+				$save_is_guest   = 0;
+				$save_owner_name = $owner_name;
+				$save_official   = $actor['is_official'];
+				$save_is_public  = ! empty( $params['is_public'] ) ? 1 : 0;
+			} else {
+				$final_owner_uid = $existing_uid;
+				$save_guest_hash = (string) $existing['guest_token_hash'];
+				$save_is_guest   = $existing_is_guest ? 1 : 0;
+				$save_owner_name = (string) $existing['owner_username'];
+				$save_official   = (int) ( $existing['is_official'] ?? 0 );
+				$save_is_public  = ( ! $existing_is_guest && ! empty( $params['is_public'] ) ) ? 1 : 0;
+			}
+
 			$plan_id = (int) $existing['id'];
-			$wpdb->update(
+			$wpdb->query( 'START TRANSACTION' );
+			$upd_res = $wpdb->update(
 				$t_plans,
 				array(
-					'owner_user_id'    => $owner_uid > 0 ? $owner_uid : (int) $existing['owner_user_id'],
-					'guest_token_hash' => '' !== $actor['guest_token_hash'] ? $actor['guest_token_hash'] : (string) $existing['guest_token_hash'],
-					'is_guest'         => $is_guest,
-					'owner_username'   => $owner_name,
+					'owner_user_id'    => $final_owner_uid,
+					'guest_token_hash' => $save_guest_hash,
+					'is_guest'         => $save_is_guest,
+					'owner_username'   => $save_owner_name,
 					'venue_id'         => $venue_id,
 					'title'            => $title,
 					'start_date'       => $start_date,
 					'days_count'       => $days_count,
-					'is_public'        => $is_public,
-					'is_official'      => $actor['is_official'],
+					'is_public'        => $save_is_public,
+					'is_official'      => $save_official,
 					'note'             => $note,
 					'extra_json'       => ! empty( $extra_data ) ? wp_json_encode( $extra_data, JSON_UNESCAPED_UNICODE ) : null,
 					'updated_at'       => $now,
 				),
 				array( 'id' => $plan_id )
 			);
-			$wpdb->delete( $t_items, array( 'plan_id' => $plan_id ) );
+			$del_res = $wpdb->delete( $t_items, array( 'plan_id' => $plan_id ), array( '%d' ) );
+			if ( false === $upd_res || false === $del_res ) {
+				$wpdb->query( 'ROLLBACK' );
+				return new WP_Error( 'save_failed', 'しおりの保存に失敗しました。', array( 'status' => 500 ) );
+			}
 		} else {
 			$share_code = wp_generate_password( 10, false, false );
 			$guest_id   = $is_guest ? ( 'KARI-' . wp_rand( 1000, 9999 ) ) : '';
-			$wpdb->insert(
+			$wpdb->query( 'START TRANSACTION' );
+			$ins_res = $wpdb->insert(
 				$t_plans,
 				array(
 					'share_code'       => $share_code,
@@ -1440,30 +1521,40 @@ class YM_API {
 				)
 			);
 			$plan_id = (int) $wpdb->insert_id;
+			if ( false === $ins_res || $plan_id <= 0 ) {
+				$wpdb->query( 'ROLLBACK' );
+				return new WP_Error( 'save_failed', 'しおりの作成に失敗しました。', array( 'status' => 500 ) );
+			}
 		}
 
 		foreach ( $items as $idx => $it ) {
 			if ( ! is_array( $it ) ) {
 				continue;
 			}
-			$wpdb->insert(
+			$item_res = $wpdb->insert(
 				$t_items,
 				array(
-					'plan_id'      => $plan_id,
-					'item_type'    => sanitize_key( (string) ( $it['item_type'] ?? 'spot' ) ),
-					'spot_id'      => absint( $it['spot_id'] ?? 0 ),
-					'day_number'   => max( 1, min( $days_count, absint( $it['day_number'] ?? 1 ) ) ),
-					'target_date'  => sanitize_text_field( (string) ( $it['target_date'] ?? $start_date ) ),
+					'plan_id'          => $plan_id,
+					'item_type'        => sanitize_key( (string) ( $it['item_type'] ?? 'spot' ) ),
+					'spot_id'          => absint( $it['spot_id'] ?? 0 ),
+					'day_number'       => max( 1, min( $days_count, absint( $it['day_number'] ?? 1 ) ) ),
+					'target_date'      => sanitize_text_field( (string) ( $it['target_date'] ?? $start_date ) ),
 					'time_slot'        => sanitize_key( (string) ( $it['time_slot'] ?? 'anytime' ) ),
 					'custom_time'      => sanitize_text_field( (string) ( $it['custom_time'] ?? '' ) ),
 					'end_time'         => sanitize_text_field( (string) ( $it['end_time'] ?? '' ) ),
 					'duration_minutes' => max( 15, min( 720, absint( $it['duration_minutes'] ?? 60 ) ) ),
 					'custom_title'     => mb_substr( sanitize_text_field( (string) ( $it['custom_title'] ?? '' ) ), 0, 120 ),
-					'memo'         => mb_substr( sanitize_text_field( (string) ( $it['memo'] ?? '' ) ), 0, 200 ),
-					'sort_order'   => (int) $idx,
+					'memo'             => mb_substr( sanitize_text_field( (string) ( $it['memo'] ?? '' ) ), 0, 200 ),
+					'sort_order'       => (int) $idx,
 				)
 			);
+			if ( false === $item_res ) {
+				$wpdb->query( 'ROLLBACK' );
+				return new WP_Error( 'save_failed', 'しおりの予定データの保存に失敗しました。', array( 'status' => 500 ) );
+			}
 		}
+
+		$wpdb->query( 'COMMIT' );
 
 		if ( $is_create ) {
 			YM_Security::consume_rate_limit( 'shiori_cd', YM_Config::RL_SHIORI_COOLDOWN_SEC );
@@ -1474,7 +1565,8 @@ class YM_API {
 		$plan_data = self::fetch_plan_with_items( $share_code );
 		if ( $plan_data ) {
 			YM_Snapshot_Cache::delete_shiori_json( $share_code );
-			$plan_data['can_edit'] = true;
+			$plan_data['can_edit']      = true;
+			$plan_data['owner_user_id'] = (int) $final_owner_uid;
 		}
 
 		return rest_ensure_response(
@@ -1487,6 +1579,16 @@ class YM_API {
 
 	public static function duplicate_shiori( WP_REST_Request $request ) {
 		global $wpdb;
+		if ( ! YM_Security::is_rate_limit_ok( 'shiori_cd', 1, YM_Config::RL_SHIORI_COOLDOWN_SEC ) ) {
+			return new WP_Error( 'rate_limited', '少し時間を空けてから作成してください。', array( 'status' => 429 ) );
+		}
+		if ( ! YM_Security::is_rate_limit_ok( 'shiori_create_day', YM_Config::RL_SHIORI_CREATE_PER_DAY, DAY_IN_SECONDS ) ) {
+			return new WP_Error( 'rate_limited', '本日の新規しおり作成上限に達しました。', array( 'status' => 429 ) );
+		}
+		if ( ! YM_Security::is_rate_limit_ok( 'shiori_day', YM_Config::RL_SHIORI_PER_DAY, DAY_IN_SECONDS ) ) {
+			return new WP_Error( 'rate_limited', '本日のしおり保存上限に達しました。', array( 'status' => 429 ) );
+		}
+
 		$code   = sanitize_text_field( (string) $request['code'] );
 		$source = self::fetch_plan_with_items( $code );
 		if ( ! $source ) {
@@ -1504,7 +1606,8 @@ class YM_API {
 		$new_guest_id   = $is_guest ? ( 'KARI-' . wp_rand( 1000, 9999 ) ) : '';
 		$new_title      = mb_substr( $source['title'] . '（コピー）', 0, 80 );
 
-		$wpdb->insert(
+		$wpdb->query( 'START TRANSACTION' );
+		$ins_res = $wpdb->insert(
 			$t_plans,
 			array(
 				'share_code'       => $new_share_code,
@@ -1519,36 +1622,52 @@ class YM_API {
 				'days_count'       => max( 1, (int) ( $source['days_count'] ?? 1 ) ),
 				'is_public'        => 0,
 				'is_official'      => $actor['is_official'],
+				'note'             => (string) ( $source['note'] ?? '' ),
 				'extra_json'       => ! empty( $source['extra'] ) ? wp_json_encode( $source['extra'], JSON_UNESCAPED_UNICODE ) : null,
 				'created_at'       => $now,
 				'updated_at'       => $now,
 			)
 		);
 		$new_plan_id = (int) $wpdb->insert_id;
+		if ( false === $ins_res || $new_plan_id <= 0 ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'save_failed', 'しおりのコピーに失敗しました。', array( 'status' => 500 ) );
+		}
 
 		foreach ( ( $source['items'] ?? array() ) as $idx => $it ) {
-			$wpdb->insert(
+			$item_res = $wpdb->insert(
 				$t_items,
 				array(
-					'plan_id'      => $new_plan_id,
-					'item_type'    => sanitize_key( (string) ( $it['item_type'] ?? 'spot' ) ),
-					'spot_id'      => absint( $it['spot_id'] ?? 0 ),
-					'day_number'   => max( 1, absint( $it['day_number'] ?? 1 ) ),
-					'target_date'  => sanitize_text_field( (string) ( $it['target_date'] ?? '' ) ),
+					'plan_id'          => $new_plan_id,
+					'item_type'        => sanitize_key( (string) ( $it['item_type'] ?? 'spot' ) ),
+					'spot_id'          => absint( $it['spot_id'] ?? 0 ),
+					'day_number'       => max( 1, absint( $it['day_number'] ?? 1 ) ),
+					'target_date'      => sanitize_text_field( (string) ( $it['target_date'] ?? '' ) ),
 					'time_slot'        => sanitize_key( (string) ( $it['time_slot'] ?? 'anytime' ) ),
 					'custom_time'      => sanitize_text_field( (string) ( $it['custom_time'] ?? '' ) ),
 					'end_time'         => sanitize_text_field( (string) ( $it['end_time'] ?? '' ) ),
 					'duration_minutes' => max( 15, min( 720, absint( $it['duration_minutes'] ?? 60 ) ) ),
 					'custom_title'     => mb_substr( sanitize_text_field( (string) ( $it['custom_title'] ?? '' ) ), 0, 120 ),
-					'memo'         => mb_substr( sanitize_text_field( (string) ( $it['memo'] ?? '' ) ), 0, 200 ),
-					'sort_order'   => (int) $idx,
+					'memo'             => mb_substr( sanitize_text_field( (string) ( $it['memo'] ?? '' ) ), 0, 200 ),
+					'sort_order'       => (int) $idx,
 				)
 			);
+			if ( false === $item_res ) {
+				$wpdb->query( 'ROLLBACK' );
+				return new WP_Error( 'save_failed', 'しおり予定のコピーに失敗しました。', array( 'status' => 500 ) );
+			}
 		}
+
+		$wpdb->query( 'COMMIT' );
+
+		YM_Security::consume_rate_limit( 'shiori_cd', YM_Config::RL_SHIORI_COOLDOWN_SEC );
+		YM_Security::consume_rate_limit( 'shiori_create_day', DAY_IN_SECONDS );
+		YM_Security::consume_rate_limit( 'shiori_day', DAY_IN_SECONDS );
 
 		$plan_data = self::fetch_plan_with_items( $new_share_code );
 		if ( $plan_data ) {
-			$plan_data['can_edit'] = true;
+			$plan_data['can_edit']      = true;
+			$plan_data['owner_user_id'] = (int) $owner_uid;
 		}
 
 		return rest_ensure_response(
@@ -1565,8 +1684,7 @@ class YM_API {
 		$t_plans = $wpdb->prefix . 'ym_plans';
 		$db_row  = $wpdb->get_row(
 			$wpdb->prepare(
-				"SELECT id, owner_user_id, owner_username, is_guest, is_public, guest_token_hash FROM {$t_plans} WHERE (share_code = %s OR guest_id = %s) AND is_hidden = 0",
-				$code,
+				"SELECT id, owner_user_id, owner_username, is_guest, is_public, guest_token_hash FROM {$t_plans} WHERE share_code = %s AND is_hidden = 0",
 				$code
 			),
 			ARRAY_A
@@ -1613,12 +1731,6 @@ class YM_API {
 		}
 
 		$is_owner = $is_admin || self::can_request_edit_plan_row( $plan, $request, $actor );
-		if ( ! $is_owner && $user ) {
-			$display_name = (string) ( $user['display_name'] ?? '' );
-			if ( 0 === (int) ( $plan['owner_user_id'] ?? 0 ) && '' !== $display_name && (string) ( $plan['owner_username'] ?? '' ) === $display_name ) {
-				$is_owner = true;
-			}
-		}
 
 		if ( ! $is_owner ) {
 			return new WP_Error( 'forbidden', 'このしおりを削除する権限がありません。', array( 'status' => 403 ) );
@@ -1885,6 +1997,9 @@ class YM_API {
 			)
 		);
 		$uid = (int) $wpdb->insert_id;
+		if ( $uid <= 0 ) {
+			return new WP_Error( 'db_error', 'アカウント作成に失敗しました。', array( 'status' => 500 ) );
+		}
 
 		YM_Security::consume_rate_limit( 'auth_register', HOUR_IN_SECONDS );
 		$token = YM_Security::create_session( $uid );
@@ -2400,10 +2515,9 @@ class YM_API {
 		$t_plans = $wpdb->prefix . 'ym_plans';
 		$plan    = $wpdb->get_row(
 			$wpdb->prepare(
-				"SELECT id, share_code, owner_username, venue_id, title, start_date, days_count, is_public, is_official, is_guest, note, extra_json, likes_count, updated_at
+				"SELECT id, share_code, owner_username, venue_id, title, start_date, days_count, is_public, is_official, is_guest, note, extra_json, likes_count, created_at, updated_at
 				 FROM {$t_plans}
-				 WHERE (share_code = %s OR guest_id = %s) AND is_hidden = 0",
-				$code,
+				 WHERE share_code = %s AND is_hidden = 0",
 				$code
 			),
 			ARRAY_A
@@ -2437,6 +2551,11 @@ class YM_API {
 			return $user;
 		}
 
+		$ng_check = self::check_ng_words( array( $username ) );
+		if ( is_wp_error( $ng_check ) ) {
+			return $ng_check;
+		}
+
 		$is_official = current_user_can( 'manage_options' ) ? 1 : 0;
 		$wpdb->insert(
 			$t_users,
@@ -2449,9 +2568,13 @@ class YM_API {
 				'created_at'        => current_time( 'mysql' ),
 			)
 		);
+		$uid = (int) $wpdb->insert_id;
+		if ( $uid <= 0 ) {
+			return new WP_Error( 'db_error', 'ユーザー登録に失敗しました。', array( 'status' => 500 ) );
+		}
 
 		return array(
-			'id'                => (int) $wpdb->insert_id,
+			'id'                => $uid,
 			'username'          => $username,
 			'display_name'      => $username,
 			'default_anonymous' => 0,
@@ -2544,7 +2667,13 @@ class YM_API {
 		}
 		$wpdb->delete( $wpdb->prefix . 'ym_spot_reports', array( 'spot_id' => $spot_id ), array( '%d' ) );
 		$wpdb->delete( $wpdb->prefix . 'ym_plan_items', array( 'spot_id' => $spot_id ), array( '%d' ) );
-		$wpdb->delete( $wpdb->prefix . 'ym_likes', array( 'target_type' => 'spot', 'target_id' => $spot_id ), array( '%s', '%d' ) );
+		$wpdb->query(
+			$wpdb->prepare(
+				"DELETE FROM {$wpdb->prefix}ym_likes WHERE target_type IN ('spot', 'wishlist', 'visited') AND target_id = %d",
+				$spot_id
+			)
+		);
+		$wpdb->delete( $wpdb->prefix . 'ym_abuse_reports', array( 'target_type' => 'spot', 'target_id' => $spot_id ), array( '%s', '%d' ) );
 
 		self::rebuild_snapshot_json();
 		return true;

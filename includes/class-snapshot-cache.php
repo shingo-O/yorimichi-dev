@@ -333,6 +333,7 @@ class YM_Snapshot_Cache {
 				'item_count'     => count( $items ),
 				'items'          => $items,
 				'updated_at'     => (string) $row['updated_at'],
+				'created_at'     => (string) ( $row['created_at'] ?? '' ),
 			);
 		}
 
@@ -449,7 +450,7 @@ class YM_Snapshot_Cache {
 		$questions = array_map( array( __CLASS__, 'map_question_public' ), $q_rows );
 
 		$plan_rows = (array) $wpdb->get_results(
-			"SELECT id, share_code, owner_username, venue_id, title, start_date, days_count, is_public, is_official, is_guest, note, extra_json, likes_count, updated_at
+			"SELECT id, share_code, owner_username, venue_id, title, start_date, days_count, is_public, is_official, is_guest, note, extra_json, likes_count, created_at, updated_at
 			 FROM {$p}ym_plans
 			 WHERE is_public = 1 AND is_hidden = 0
 			 ORDER BY updated_at DESC
