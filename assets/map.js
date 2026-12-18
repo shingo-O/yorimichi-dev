@@ -3091,73 +3091,14 @@
 			: '<span style="font-size:11.5px; color:var(--ym-color-text-muted);">候補ストックは空です。「みんなの寄り道」のしおりマークまたは「＋ 予定追加」から追加できます。</span>';
 
 		const timelineSlots = buildZoomSlots(state.shioriZoom);
-		const calendarRowsHtml = timelineSlots.map(slot => {
-			const isHourHead = slot.endsWith(':00');
-			const slotEvents = dayScheduled
-				.filter(({ it }) => floorToZoomStep(it.custom_time, state.shioriZoom) === slot)
-				.sort((a, b) => String(a.it.custom_time || '').localeCompare(String(b.it.custom_time || '')));
+		const slotIndexMap = new Map(timelineSlots.map((s, i) => [s, i]));
+		const placingItem = (owner && state.selectedCandidateIndex !== null) ? allItems[state.selectedCandidateIndex] : null;
+		const placingSpot = (placingItem && placingItem.spot_id) ? getSpotById(placingItem.spot_id) : null;
+		const durChoices = [15, 30, 45, 60, 90, 120];
 
-			let eventsHtml = '';
-			if (slotEvents.length === 1) {
-				const { it, idx } = slotEvents[0];
-				const spot = it.spot_id ? getSpotById(it.spot_id) : null;
-				const title = spot ? spot.place_name : (it.custom_title || '予定');
-				const endStr = it.end_time || computeEndTime(it.custom_time, it.duration_minutes || (it.custom_title === 'グッズ受け取り' ? 15 : 60));
-				eventsHtml = `
-					<div class="ym-cal-event-card" draggable="${owner ? 'true' : 'false'}" data-drag-item-idx="${idx}" data-open-slot-detail="${slot}">
-						<div class="ym-cal-event-head">
-							<span>${escapeHtml(it.custom_time)}${endStr ? '〜' + escapeHtml(endStr) : ''} ${escapeHtml(title)}</span>
-							<span style="font-size:10.5px; color:var(--ym-color-text-muted);">詳細 ▾</span>
-						</div>
-					</div>
-				`;
-			} else if (slotEvents.length > 1) {
-				const first = slotEvents[0].it;
-				const firstSpot = first.spot_id ? getSpotById(first.spot_id) : null;
-				const firstTitle = firstSpot ? firstSpot.place_name : (first.custom_title || '予定');
-				eventsHtml = `
-					<div class="ym-cal-event-card" data-open-slot-detail="${slot}">
-						<div class="ym-cal-event-head">
-							<span>${escapeHtml(first.custom_time)} ${escapeHtml(firstTitle)} ほか${slotEvents.length - 1}件</span>
-							<span style="font-size:10.5px; color:var(--ym-color-text-muted);">詳細 ▾</span>
-						</div>
-					</div>
-				`;
-			}
-
-			let liveBadge = '';
-			if (isLiveDay && slot === openSlot) {
-				liveBadge = `<span class="ym-cal-live-badge">開場 ${escapeHtml(v.open_time)}</span>`;
-			} else if (isLiveDay && slot === startSlot) {
-				liveBadge = `<span class="ym-cal-live-badge">開演 ${escapeHtml(v.start_time)}</span>`;
-			}
-
-			const tapReadyClass = (owner && state.selectedCandidateIndex !== null) ? 'tap-target-ready' : '';
-			const quarterClass = isHourHead ? '' : 'ym-cal-row-quarter';
-			const placingItem = (owner && state.selectedCandidateIndex !== null) ? allItems[state.selectedCandidateIndex] : null;
-			const placingSpot = (placingItem && placingItem.spot_id) ? getSpotById(placingItem.spot_id) : null;
-			const outsideClass = (placingSpot && currentDayDate && isSpotOutsideHoursAt(placingSpot, currentDayDate, slot)) ? 'is-outside-hours' : '';
-			return `
-				<div class="ym-cal-row ${quarterClass} ${tapReadyClass} ${outsideClass}" data-cal-hour="${slot}">
-					<div class="ym-cal-hour">
-						<span>${slot}</span>
-						${liveBadge}
-					</div>
-					<div class="ym-cal-slot-body">
-						${eventsHtml || `<span class="ym-cal-empty-hint">${owner ? (state.selectedCandidateIndex !== null ? 'ここをタップして配置' : (isHourHead ? 'タップして詳細・追加' : '')) : ''}</span>`}
-					</div>
-				</div>
-			`;
-		}).join('');
-
-		let slotDetailHtml = '';
-		if (state.selectedShioriSlot) {
-			const detailEvents = dayScheduled
-				.filter(({ it }) => floorToZoomStep(it.custom_time, state.shioriZoom) === state.selectedShioriSlot)
-				.sort((a, b) => String(a.it.custom_time || '').localeCompare(String(b.it.custom_time || '')));
-			const durChoices = [15, 30, 45, 60, 90, 120];
-			const itemsDetailHtml = detailEvents.length
-				? detailEvents.map(({ it, idx }) => {
+		const renderInlineItemsHtml = (eventsList, slotKey) => {
+			const itemsHtml = eventsList.length
+				? eventsList.map(({ it, idx }) => {
 					const spot = it.spot_id ? getSpotById(it.spot_id) : null;
 					const title = spot ? spot.place_name : (it.custom_title || '予定');
 					const routeUrl = resolveItemRouteLink(it, spot, v);
@@ -3167,7 +3108,7 @@
 					const startOpts = QUARTER_HOURS_OPTIONS.map(t => `<option value="${t}" ${t === it.custom_time ? 'selected' : ''}>${t}</option>`).join('');
 					const endOpts = QUARTER_HOURS_OPTIONS.map(t => `<option value="${t}" ${t === endVal ? 'selected' : ''}>${t}</option>`).join('');
 					return `
-						<div class="ym-cal-event-card" style="margin-bottom:8px;">
+						<div class="ym-cal-inline-item">
 							<div class="ym-cal-event-head">
 								<strong>${escapeHtml(title)}</strong>
 								<div style="display:flex; gap:8px; align-items:center;">
@@ -3191,17 +3132,108 @@
 				}).join('')
 				: '<p style="font-size:12px; color:var(--ym-color-text-muted); margin:0 0 8px;">この時間帯に予定はありません。</p>';
 
-			slotDetailHtml = `
-				<div id="ym-shiori-slot-detail" class="ym-shiori-slot-detail">
-					<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-						<strong style="font-size:13px;">${escapeHtml(state.selectedShioriSlot)} の時間帯詳細</strong>
-						<button type="button" class="ym-close-btn" data-close-slot-detail="1">×</button>
+			return `
+				<div class="ym-cal-inline-detail" data-stop-card-click="1">
+					<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+						<strong style="font-size:12px;">${escapeHtml(slotKey)} の詳細</strong>
+						<button type="button" class="ym-close-btn" data-close-slot-detail="1" aria-label="閉じる">×</button>
 					</div>
-					${itemsDetailHtml}
-					${owner ? `<button type="button" class="ym-btn-secondary" style="width:100%;" data-slot-add-item="${escapeHtml(state.selectedShioriSlot)}">＋ この時間帯に予定を追加</button>` : ''}
+					${itemsHtml}
+					${owner ? `<button type="button" class="ym-btn-secondary" style="width:100%;" data-slot-add-item="${escapeHtml(slotKey)}">＋ この時間帯に予定を追加</button>` : ''}
 				</div>
 			`;
-		}
+		};
+
+		const positionedEvents = dayScheduled
+			.map(({ it, idx }) => {
+				const startSlotKey = floorToZoomStep(it.custom_time, state.shioriZoom);
+				const startIdx = slotIndexMap.has(startSlotKey) ? slotIndexMap.get(startSlotKey) : 0;
+				const startM = timeToMinutes(it.custom_time);
+				const dur = Number(it.duration_minutes || (it.custom_title === 'グッズ受け取り' ? 15 : 60));
+				const endStr = it.end_time || computeEndTime(it.custom_time, dur);
+				const parsedEndM = timeToMinutes(endStr);
+				const endM = (parsedEndM > startM) ? parsedEndM : (startM + dur);
+				const slotStartM = timeToMinutes(timelineSlots[startIdx]);
+				const rawSpan = Math.max(1, Math.ceil((endM - slotStartM) / state.shioriZoom));
+				const span = Math.min(rawSpan, timelineSlots.length - startIdx);
+				return { it, idx, startIdx, endIdx: startIdx + span, startSlotKey, endStr };
+			})
+			.sort((a, b) => (a.startIdx - b.startIdx) || String(a.it.custom_time || '').localeCompare(String(b.it.custom_time || '')));
+
+		const eventGroups = [];
+		positionedEvents.forEach(ev => {
+			const prev = eventGroups[eventGroups.length - 1];
+			if (prev && ev.startIdx < prev.endIdx) {
+				prev.endIdx = Math.max(prev.endIdx, ev.endIdx);
+				prev.items.push(ev);
+			} else {
+				eventGroups.push({
+					key: ev.startSlotKey,
+					startIdx: ev.startIdx,
+					endIdx: ev.endIdx,
+					items: [ev]
+				});
+			}
+		});
+
+		const occupiedSlotIndexes = new Set();
+		eventGroups.forEach(g => {
+			for (let r = g.startIdx; r < g.endIdx; r++) occupiedSlotIndexes.add(r);
+		});
+
+		const gridBgHtml = timelineSlots.map((slot, rowIdx) => {
+			const gridRow = rowIdx + 1;
+			const isHourHead = slot.endsWith(':00');
+			let liveBadge = '';
+			if (isLiveDay && slot === openSlot) {
+				liveBadge = `<span class="ym-cal-live-badge">開場 ${escapeHtml(v.open_time)}</span>`;
+			} else if (isLiveDay && slot === startSlot) {
+				liveBadge = `<span class="ym-cal-live-badge">開演 ${escapeHtml(v.start_time)}</span>`;
+			}
+			const tapReadyClass = (owner && state.selectedCandidateIndex !== null) ? 'tap-target-ready' : '';
+			const quarterClass = isHourHead ? '' : 'ym-cal-row-quarter';
+			const outsideClass = (placingSpot && currentDayDate && isSpotOutsideHoursAt(placingSpot, currentDayDate, slot)) ? 'is-outside-hours' : '';
+			const isEmptySelected = !occupiedSlotIndexes.has(rowIdx) && state.selectedShioriSlot === slot;
+			const hintText = !occupiedSlotIndexes.has(rowIdx)
+				? (owner ? (state.selectedCandidateIndex !== null ? 'ここをタップして配置' : (isHourHead ? 'タップして詳細・追加' : '')) : '')
+				: '';
+
+			return `
+				<div class="ym-cal-hour ${quarterClass}" style="grid-row:${gridRow};">
+					<span>${slot}</span>
+					${liveBadge}
+				</div>
+				<div class="ym-cal-row ym-cal-slot-bg ${quarterClass} ${tapReadyClass} ${outsideClass}" style="grid-row:${gridRow};" data-cal-hour="${slot}">
+					${isEmptySelected
+						? `<div style="width:100%;">${renderInlineItemsHtml([], slot)}</div>`
+						: (hintText ? `<span class="ym-cal-empty-hint">${hintText}</span>` : '')}
+				</div>
+			`;
+		}).join('');
+
+		const gridEventsHtml = eventGroups.map(g => {
+			const span = Math.max(1, g.endIdx - g.startIdx);
+			const isOpen = state.selectedShioriSlot === g.key;
+			const first = g.items[0];
+			const firstSpot = first.it.spot_id ? getSpotById(first.it.spot_id) : null;
+			const firstTitle = firstSpot ? firstSpot.place_name : (first.it.custom_title || '予定');
+			const headerLabel = g.items.length === 1
+				? `${escapeHtml(first.it.custom_time)}${first.endStr ? '〜' + escapeHtml(first.endStr) : ''} ${escapeHtml(firstTitle)}`
+				: `${escapeHtml(first.it.custom_time)} ${escapeHtml(firstTitle)} ほか${g.items.length - 1}件`;
+
+			return `
+				<div class="ym-cal-event-card ym-cal-event-block ${isOpen ? 'is-detail-open' : ''}" style="grid-row:${g.startIdx + 1} / span ${span};" draggable="${owner && g.items.length === 1 ? 'true' : 'false'}" ${g.items.length === 1 ? `data-drag-item-idx="${first.idx}"` : ''} data-open-slot-detail="${g.key}">
+					<div class="ym-cal-event-head">
+						<span>${headerLabel}</span>
+						<span style="font-size:10.5px; color:var(--ym-color-text-muted); flex-shrink:0;">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span>
+					</div>
+					${isOpen ? renderInlineItemsHtml(g.items, g.key) : ''}
+				</div>
+			`;
+		}).join('');
+
+		const calendarRowsHtml = gridBgHtml + gridEventsHtml;
+		const slotDetailHtml = '';
 
 		const privateSpots = (plan.extra && Array.isArray(plan.extra.private_spots)) ? plan.extra.private_spots : [];
 		const privateHtml = privateSpots.length
@@ -3244,9 +3276,10 @@
 						<button type="button" class="ym-shiori-zoom-btn ${state.shioriZoom === 15 ? 'active' : ''}" data-shiori-zoom="15">15分</button>
 					</div>
 				</div>
-				<div class="ym-time-calendar" id="ym-time-calendar">
+				<div class="ym-time-calendar ym-time-calendar-grid ${state.shioriZoom < 60 ? 'is-compact-zoom' : ''}" id="ym-time-calendar">
 					${calendarRowsHtml}
 				</div>
+				${owner ? `<div class="ym-shiori-bottom-save-bar"><button type="button" class="ym-btn-primary ym-shiori-save-btn" data-save-shiori="1">しおりを保存する</button></div>` : ''}
 				${slotDetailHtml}
 			`;
 
@@ -3272,7 +3305,8 @@
 						${(owner && Number(plan.id) > 0) ? `<button type="button" class="ym-btn-secondary" data-request-delete-shiori="${plan.id}" data-delete-shiori-title="${escapeHtml(plan.title)}">削除</button>` : ''}
 						${!owner ? `<button type="button" class="ym-icon-btn ${state.likedPlanIds.has(Number(plan.id)) ? 'is-active' : ''}" data-like-shiori-code="${escapeHtml(plan.share_code)}" aria-label="いいね">${state.likedPlanIds.has(Number(plan.id)) ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${plan.likes_count || 0}</span></button>` : ''}
 						${!owner ? `<button type="button" class="ym-btn-primary" style="padding:7px 12px; font-size:12px;" data-clone-shiori-code="${escapeHtml(plan.share_code)}">コピーして使う</button>` : ''}
-						${owner ? `<button type="button" id="ym-shiori-add-point-btn" class="ym-btn-primary" style="padding:7px 12px; font-size:12px;">＋ 予定追加</button>` : ''}
+						${owner ? `<button type="button" id="ym-shiori-add-point-btn" class="ym-btn-secondary" style="padding:7px 12px; font-size:12px;">＋ 予定追加</button>` : ''}
+						${owner ? `<button type="button" class="ym-btn-primary ym-shiori-save-btn" style="padding:7px 12px; font-size:12px;" data-save-shiori="1">しおりを保存する</button>` : ''}
 					</div>
 				</div>
 
@@ -3520,12 +3554,13 @@
 	}
 
 	async function persistActiveShioriImmediate() {
-		if (!state.activeShiori || !state.activeShiori.share_code) return;
+		if (!state.activeShiori || !state.activeShiori.share_code) return false;
 		if (shioriSaveInFlight) {
 			shioriSaveQueued = true;
-			return;
+			return true;
 		}
 		shioriSaveInFlight = true;
+		let savedOk = false;
 		const p = state.activeShiori;
 		updateSaveIndicator('保存中...');
 		try {
@@ -3549,6 +3584,7 @@
 					state.mypageData.plans = dedupePlansList([res.plan, ...state.mypageData.plans]);
 				}
 				updateSaveIndicator('保存済');
+				savedOk = true;
 				if (state.activeTab === 'plans') {
 					renderActivePanel();
 				}
@@ -3563,6 +3599,7 @@
 				persistActiveShioriImmediate();
 			}
 		}
+		return savedOk;
 	}
 
 	function schedulePersistActiveShiori() {
@@ -5263,7 +5300,22 @@
 				return;
 			}
 
+			const saveShioriBtn = e.target.closest('[data-save-shiori]');
+			if (saveShioriBtn && state.activeShiori) {
+				e.stopPropagation();
+				await withSubmitLock(saveShioriBtn, async () => {
+					clearTimeout(shioriSaveTimer);
+					shioriSaveTimer = null;
+					const ok = await persistActiveShioriImmediate();
+					if (ok) {
+						showToast('しおりを保存しました');
+					}
+				});
+				return;
+			}
+
 			if (e.target.closest('[data-close-slot-detail]')) {
+				e.stopPropagation();
 				state.selectedShioriSlot = '';
 				renderActivePanel();
 				return;
@@ -5295,7 +5347,8 @@
 			}
 
 			const openSlotDetailEl = e.target.closest('[data-open-slot-detail]');
-			if (openSlotDetailEl && state.activeShiori && !e.target.closest('button') && !e.target.closest('a')) {
+			if (openSlotDetailEl && state.activeShiori && !e.target.closest('button') && !e.target.closest('a') && !e.target.closest('select') && !e.target.closest('.ym-cal-inline-detail')) {
+				e.stopPropagation();
 				const slot = openSlotDetailEl.dataset.openSlotDetail;
 				state.selectedShioriSlot = (state.selectedShioriSlot === slot) ? '' : slot;
 				renderActivePanel();
@@ -5340,6 +5393,7 @@
 			if (e.target.id === 'ym-shiori-matrix-mode-btn') {
 				state.shioriViewMode = 'matrix';
 				state.selectedCandidateIndex = null;
+				state.selectedShioriSlot = '';
 				renderActivePanel();
 				return;
 			}
@@ -5349,6 +5403,7 @@
 				state.shioriViewMode = 'day';
 				state.activeShioriDay = Number(dayBtn.dataset.shioriDay);
 				state.selectedCandidateIndex = null;
+				state.selectedShioriSlot = '';
 				renderActivePanel();
 				return;
 			}

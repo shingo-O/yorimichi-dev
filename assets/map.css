@@ -1821,6 +1821,99 @@ body.ym-fullscreen-body {
 	);
 }
 
+.ym-time-calendar.ym-time-calendar-grid {
+	display: grid;
+	grid-template-columns: 58px minmax(0, 1fr);
+	grid-auto-rows: minmax(40px, auto);
+	border: 1px solid var(--ym-color-border);
+	border-radius: var(--ym-radius-md);
+	overflow: hidden;
+	background: var(--ym-color-bg-card);
+}
+
+.ym-time-calendar.ym-time-calendar-grid.is-compact-zoom {
+	grid-auto-rows: minmax(28px, auto);
+}
+
+.ym-time-calendar-grid .ym-cal-hour {
+	grid-column: 1;
+	border-bottom: 1px solid var(--ym-color-border);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: flex-start;
+	gap: 2px;
+}
+
+.ym-time-calendar-grid .ym-cal-hour.ym-cal-row-quarter {
+	border-bottom: 1px dashed var(--ym-color-border);
+}
+
+.ym-time-calendar-grid .ym-cal-slot-bg {
+	grid-column: 2;
+	display: flex;
+	align-items: flex-start;
+	padding: 4px 8px;
+	border-bottom: 1px solid var(--ym-color-border);
+	min-height: 100%;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.ym-time-calendar-grid .ym-cal-slot-bg.ym-cal-row-quarter {
+	border-bottom: 1px dashed var(--ym-color-border);
+	padding: 2px 8px;
+}
+
+.ym-cal-event-block {
+	grid-column: 2;
+	z-index: 2;
+	margin: 3px 6px;
+	padding: 6px 8px;
+	background: var(--ym-color-bg-card);
+	border: 1px solid var(--ym-color-border-strong);
+	border-left: 3px solid var(--ym-color-text);
+	border-radius: var(--ym-radius-sm);
+	box-shadow: var(--ym-shadow-card);
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-start;
+	min-width: 0;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.ym-cal-event-block.is-detail-open {
+	z-index: 4;
+	border-color: var(--ym-color-text);
+}
+
+.ym-cal-inline-detail {
+	margin-top: 8px;
+	padding-top: 8px;
+	border-top: 1px solid var(--ym-color-border);
+	cursor: default;
+}
+
+.ym-cal-inline-item {
+	padding: 7px 8px;
+	margin-bottom: 6px;
+	background: var(--ym-color-bg-base);
+	border: 1px solid var(--ym-color-border);
+	border-radius: var(--ym-radius-sm);
+}
+
+.ym-shiori-bottom-save-bar {
+	margin-top: 12px;
+	display: flex;
+	justify-content: center;
+}
+
+.ym-shiori-save-btn {
+	white-space: nowrap;
+	flex-shrink: 0;
+}
+
 .ym-cal-hour {
 	font-size: 11.5px;
 	font-weight: 700;
