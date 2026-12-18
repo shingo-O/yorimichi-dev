@@ -2649,9 +2649,9 @@ body.ym-fullscreen-body {
 
 .ym-icon-btn[data-toggle-bookmark-spot].is-active,
 .ym-icon-btn[data-drawer-add-shiori].is-active {
-	background: #eab308;
-	color: #333333;
-	border-color: #ca8a04;
+	background: #eff6ff;
+	color: #1d4ed8;
+	border-color: #2563eb;
 }
 
 .ym-spot-top-actions {
