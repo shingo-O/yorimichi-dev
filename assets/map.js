@@ -198,6 +198,8 @@
 	let shioriSaveQueued = false;
 	let shioriMutationVersion = 0;
 	const deletedPlanCodes = new Set();
+	const pendingBookmarkOps = new Map();
+	const dismissedWishCandidatesByPlan = new Map();
 	let refreshPinsSeq = 0;
 	let shioriCreateInFlight = false;
 	let shioriCloneInFlight = false;
@@ -207,6 +209,54 @@
 
 	function markActiveShioriDirty() {
 		shioriMutationVersion += 1;
+	}
+
+	function markCandidateDismissedForPlan(shareCode, spotId) {
+		const code = String(shareCode || '').trim();
+		const sid = Number(spotId || 0);
+		if (!code || sid <= 0) return;
+		if (!dismissedWishCandidatesByPlan.has(code)) {
+			dismissedWishCandidatesByPlan.set(code, new Set());
+		}
+		dismissedWishCandidatesByPlan.get(code).add(sid);
+	}
+
+	function unmarkCandidateDismissedAll(spotId) {
+		const sid = Number(spotId || 0);
+		if (sid <= 0) return;
+		dismissedWishCandidatesByPlan.forEach(set => set.delete(sid));
+	}
+
+	function syncWishlistCandidatesIntoPlan(plan) {
+		if (!plan || !isShioriOwner(plan)) return 0;
+		plan.items = Array.isArray(plan.items) ? plan.items : [];
+		const code = String(plan.share_code || '').trim();
+		const dismissed = code ? dismissedWishCandidatesByPlan.get(code) : null;
+		const existingSpotIds = new Set(
+			plan.items
+				.map(it => Number(it && it.spot_id ? it.spot_id : 0))
+				.filter(id => id > 0)
+		);
+		let addedCount = 0;
+		state.wishlistSpotIds.forEach(rawId => {
+			const sid = Number(rawId || 0);
+			if (sid <= 0 || existingSpotIds.has(sid)) return;
+			if (dismissed && dismissed.has(sid)) return;
+			if (!getSpotById(sid)) return;
+			plan.items.push({
+				item_type: 'candidate',
+				spot_id: sid,
+				day_number: 1,
+				custom_time: '',
+				end_time: '',
+				duration_minutes: 15,
+				custom_title: '',
+				memo: ''
+			});
+			existingSpotIds.add(sid);
+			addedCount += 1;
+		});
+		return addedCount;
 	}
 
 	const state = {
@@ -943,10 +993,18 @@
 
 	function applyMypageDataToState(data) {
 		state.mypageData = data;
-		state.likedSpotIds = new Set((data.liked_spot_ids || (data.liked_spots || []).map(s => s.id)).map(Number));
-		state.likedPlanIds = new Set((data.liked_plan_ids || []).map(Number));
-		state.wishlistSpotIds = new Set((data.wishlist_spot_ids || (data.wishlist_spots || []).map(s => s.id)).map(Number));
-		state.visitedSpotIds = new Set((data.visited_spot_ids || (data.visited_spots || []).map(s => s.id)).map(Number));
+		state.likedSpotIds = new Set((data.liked_spot_ids || (data.liked_spots || []).map(s => s.id)).map(Number).filter(n => n > 0));
+		state.likedPlanIds = new Set((data.liked_plan_ids || []).map(Number).filter(n => n > 0));
+		const nextWishlist = new Set((data.wishlist_spot_ids || (data.wishlist_spots || []).map(s => s.id)).map(Number).filter(n => n > 0));
+		pendingBookmarkOps.forEach((_, sid) => {
+			if (state.wishlistSpotIds.has(sid)) {
+				nextWishlist.add(sid);
+			} else {
+				nextWishlist.delete(sid);
+			}
+		});
+		state.wishlistSpotIds = nextWishlist;
+		state.visitedSpotIds = new Set((data.visited_spot_ids || (data.visited_spots || []).map(s => s.id)).map(Number).filter(n => n > 0));
 	}
 
 	function upsertMyPlanInState(plan) {
@@ -4451,8 +4509,9 @@
 		if (!sid) return;
 		if (state.activeShiori) {
 			state.activeShiori.items = state.activeShiori.items || [];
-			const candIdx = state.activeShiori.items.findIndex(it => it.item_type === 'candidate' && Number(it.spot_id) === sid);
+			const candIdx = state.activeShiori.items.findIndex(it => (it.item_type === 'candidate' || !it.custom_time) && Number(it.spot_id) === sid);
 			if (candIdx >= 0) {
+				markCandidateDismissedForPlan(state.activeShiori.share_code, sid);
 				state.activeShiori.items.splice(candIdx, 1);
 				schedulePersistActiveShiori();
 				syncSpotActionButtonsUi(sid);
@@ -4467,6 +4526,7 @@
 				showToast('すでにしおりのタイムラインに配置済みです');
 				return;
 			}
+			unmarkCandidateDismissedAll(sid);
 			state.activeShiori.items.push({
 				item_type: 'candidate',
 				spot_id: sid,
@@ -4487,37 +4547,58 @@
 			return;
 		}
 
-		// しおり未作成時はモーダルを出さず即座に「行きたいリスト」へ保存
-		if (state.auth && state.auth.token) {
-			try {
-				const res = await apiFetch(`/spots/${sid}/bookmark`, { method: 'POST', body: JSON.stringify({}) });
-				if (res && res.active) {
-					state.wishlistSpotIds.add(sid);
-					showToast('行きたいリストに保存しました');
-				} else {
-					state.wishlistSpotIds.delete(sid);
-					showToast('行きたいリストから外しました');
-				}
-				if (state.mypageData) {
-					const me = await apiFetch('/auth/me', { method: 'GET' });
-					if (me && me.user) applyMypageDataToState(me);
-				}
-			} catch (err) {
-				showToast(err.message, true);
-			}
+		// しおり未作成・未展開時は即座に「行きたいリスト」へ反映し、編集開始時に候補ストックへ同期
+		const wasSaved = state.wishlistSpotIds.has(sid);
+		if (wasSaved) {
+			state.wishlistSpotIds.delete(sid);
 		} else {
-			if (state.wishlistSpotIds.has(sid)) {
-				state.wishlistSpotIds.delete(sid);
-				showToast('行きたいリストから外しました');
-			} else {
-				state.wishlistSpotIds.add(sid);
-				showToast('行きたいリストに保存しました');
-			}
-			saveJson(STORAGE_KEYS.guestWishlist, Array.from(state.wishlistSpotIds));
+			state.wishlistSpotIds.add(sid);
+			unmarkCandidateDismissedAll(sid);
 		}
 		syncSpotActionButtonsUi(sid);
 		refreshMainMapPins();
 		if (state.viewMode === 'mypage') renderMypageView();
+
+		if (state.auth && state.auth.token) {
+			const opPromise = (async () => {
+				try {
+					const res = await apiFetch(`/spots/${sid}/bookmark`, { method: 'POST', body: JSON.stringify({}) });
+					const isActive = Boolean(res && res.active);
+					if (isActive) {
+						state.wishlistSpotIds.add(sid);
+						unmarkCandidateDismissedAll(sid);
+						showToast('行きたいリストに保存しました');
+					} else {
+						state.wishlistSpotIds.delete(sid);
+						showToast('行きたいリストから外しました');
+					}
+					if (state.mypageData && typeof state.mypageData === 'object') {
+						state.mypageData.wishlist_spot_ids = Array.from(state.wishlistSpotIds);
+						const sp = getSpotById(sid);
+						const prevRows = Array.isArray(state.mypageData.wishlist_spots) ? state.mypageData.wishlist_spots : [];
+						if (isActive && sp && !prevRows.some(r => Number(r.id) === sid)) {
+							state.mypageData.wishlist_spots = [sp, ...prevRows];
+						} else if (!isActive) {
+							state.mypageData.wishlist_spots = prevRows.filter(r => Number(r.id) !== sid);
+						}
+					}
+				} catch (err) {
+					if (wasSaved) state.wishlistSpotIds.add(sid);
+					else state.wishlistSpotIds.delete(sid);
+					showToast(err.message, true);
+				} finally {
+					pendingBookmarkOps.delete(sid);
+					syncSpotActionButtonsUi(sid);
+					refreshMainMapPins();
+					if (state.viewMode === 'mypage') renderMypageView();
+				}
+			})();
+			pendingBookmarkOps.set(sid, opPromise);
+			await opPromise;
+		} else {
+			saveJson(STORAGE_KEYS.guestWishlist, Array.from(state.wishlistSpotIds));
+			showToast(wasSaved ? '行きたいリストから外しました' : '行きたいリストに保存しました');
+		}
 	}
 
 	async function toggleVisitedSpot(spotId) {
@@ -6202,10 +6283,20 @@
 			const enterEditBtn = e.target.closest('[data-enter-shiori-edit]');
 			if (enterEditBtn && state.activeShiori) {
 				e.stopPropagation();
+				if (shioriSaveInFlight && shioriSavePromise) {
+					await shioriSavePromise;
+				}
+				if (pendingBookmarkOps.size > 0) {
+					await Promise.allSettled(Array.from(pendingBookmarkOps.values()));
+				}
 				state.shioriMode = 'edit';
 				state.selectedShioriSlot = '';
 				state.shioriSaveState = '変更は自動で保存されます';
-				rerenderCurrentShioriHost();
+				if (syncWishlistCandidatesIntoPlan(state.activeShiori) > 0) {
+					schedulePersistActiveShiori();
+				} else {
+					rerenderCurrentShioriHost();
+				}
 				return;
 			}
 
@@ -6444,6 +6535,10 @@
 			const rmItemBtn = e.target.closest('[data-remove-shiori-item]');
 			if (rmItemBtn && state.activeShiori) {
 				const idx = Number(rmItemBtn.dataset.removeShioriItem);
+				const removed = state.activeShiori.items[idx];
+				if (removed && Number(removed.spot_id) > 0 && (removed.item_type === 'candidate' || !removed.custom_time)) {
+					markCandidateDismissedForPlan(state.activeShiori.share_code, Number(removed.spot_id));
+				}
 				state.activeShiori.items.splice(idx, 1);
 				schedulePersistActiveShiori();
 				return;
@@ -7187,21 +7282,41 @@
 
 	async function openShioriByCode(code, defaultView = 'matrix', initialMode = 'view') {
 		try {
-			const res = await apiFetch(`/shiori/${encodeURIComponent(code)}`, { method: 'GET' });
+			const targetCode = String(code || '').trim();
+			if (!targetCode) return;
+			if (state.activeShiori && String(state.activeShiori.share_code || '') === targetCode && (shioriSaveTimer || shioriSaveInFlight)) {
+				clearTimeout(shioriSaveTimer);
+				shioriSaveTimer = null;
+				await persistActiveShioriImmediate();
+			} else if (shioriSaveInFlight && shioriSavePromise) {
+				await shioriSavePromise;
+			}
+			if (pendingBookmarkOps.size > 0) {
+				await Promise.allSettled(Array.from(pendingBookmarkOps.values()));
+			}
+			const res = await apiFetch(`/shiori/${encodeURIComponent(targetCode)}`, { method: 'GET' });
 			if (res && res.plan) {
 				state.activeShiori = res.plan;
 				state.activeShioriDay = 1;
 				state.shioriViewMode = defaultView;
 				state.shioriMode = initialMode === 'edit' ? 'edit' : 'view';
+				let syncedAdded = 0;
 				if (state.shioriMode === 'edit') {
 					state.plansSubTab = 'mine';
 					state.shioriSaveState = '変更は自動で保存されます';
+					syncedAdded = syncWishlistCandidatesIntoPlan(state.activeShiori);
 				}
+				upsertMyPlanInState(state.activeShiori);
 				state.selectedShioriSlot = '';
+				state.selectedCandidateIndex = null;
 				state.activeTab = 'plans';
-				localStorage.setItem(STORAGE_KEYS.activeShioriCode, code);
+				localStorage.setItem(STORAGE_KEYS.activeShioriCode, targetCode);
 				syncTabButtons();
-				renderActivePanel();
+				if (syncedAdded > 0) {
+					schedulePersistActiveShiori();
+				} else {
+					renderActivePanel();
+				}
 				renderActiveShioriDock();
 			}
 		} catch (err) {
