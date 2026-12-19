@@ -4166,7 +4166,7 @@
 				return `
 					<div class="ym-candidate-chip ${isTapSelected ? 'selected-for-tap' : ''}">
 						<span class="ym-candidate-chip-label">
-							<span class="ym-candidate-chip-dot" data-cat-accent="${accent}" aria-hidden="true"></span>
+							<span class="ym-candidate-chip-bar" data-cat-accent="${accent}" aria-hidden="true"></span>
 							<span class="ym-candidate-chip-name">${escapeHtml(label)}</span>
 							<span class="ym-candidate-chip-genre">${escapeHtml(genreLabel)}</span>
 						</span>
@@ -4338,7 +4338,7 @@
 			const outsideClass = (placingSpot && currentDayDate && isSpotOutsideHoursAt(placingSpot, currentDayDate, slot)) ? 'is-outside-hours' : '';
 			const isEmptySelected = !isPlacingMode && !occupiedSlotIndexes.has(rowIdx) && state.selectedShioriSlot === slot;
 			const hintText = !occupiedSlotIndexes.has(rowIdx)
-				? (owner ? (isPlacingMode ? 'タップしてここに配置' : (isHourHead ? 'タップして詳細・追加' : '')) : '')
+				? (owner ? (isPlacingMode ? 'タップしてここに配置' : (isHourHead ? '予定を追加' : '')) : '')
 				: '';
 
 			return `
@@ -4378,7 +4378,9 @@
 					<div class="ym-cal-event-head">
 						<span class="ym-cal-event-head-title">${headerLabel}</span>
 						<div class="ym-cal-event-head-actions">
-							<span class="ym-cal-event-detail-toggle">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span>
+							${(isEditMode && g.items.length === 1)
+								? `<button type="button" class="ym-btn-secondary ym-cal-event-edit-btn" data-edit-shiori-item-idx="${first.idx}">編集</button>`
+								: `<span class="ym-cal-event-detail-toggle">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span>`}
 							${(isEditMode && g.items.length === 1 && !isProtectedLiveScheduleItem(first.it)) ? `<button type="button" class="ym-cal-event-cancel-btn" data-cancel-shiori-item="${first.idx}" aria-label="予定を取り消す" title="予定を取り消す">×</button>` : ''}
 						</div>
 					</div>
@@ -6449,6 +6451,122 @@
 
 		// メインパネル内イベント
 		const panelEl = document.getElementById('ym-panel-content');
+
+		function openShioriItemEditModal(idx) {
+			if (!state.activeShiori || !Array.isArray(state.activeShiori.items)) return;
+			const item = state.activeShiori.items[idx];
+			if (!item) return;
+
+			const sid = Number(item.spot_id || 0);
+			const spot = sid > 0 ? getSpotById(sid) : null;
+			const title = spot ? spot.place_name : (item.custom_title || '予定');
+			const isFreeEditable = sid === 0 && !isProtectedLiveScheduleItem(item) && String(item.custom_title || '').trim() !== 'グッズ受け取り';
+			const startVal = item.custom_time || '12:00';
+			const dur = Math.max(15, Number(item.duration_minutes || 15));
+			const endVal = item.end_time || computeEndTime(startVal, dur);
+			const startOpts = QUARTER_HOURS_OPTIONS.map(t => `<option value="${t}" ${t === startVal ? 'selected' : ''}>${t}</option>`).join('');
+			const endOpts = QUARTER_HOURS_OPTIONS.map(t => `<option value="${t}" ${t === endVal ? 'selected' : ''}>${t}</option>`).join('');
+
+			let modal = document.getElementById('ym-shiori-item-edit-modal');
+			if (!modal) {
+				modal = document.createElement('div');
+				modal.id = 'ym-shiori-item-edit-modal';
+				modal.className = 'ym-modal-backdrop';
+				modal.setAttribute('role', 'dialog');
+				modal.setAttribute('aria-modal', 'true');
+				document.body.appendChild(modal);
+			}
+
+			modal.innerHTML = `
+				<div class="ym-modal" style="max-width:420px;">
+					<div class="ym-modal-header">
+						<h3 style="margin:0; font-size:15px;">予定を編集</h3>
+						<button type="button" class="ym-close-btn" data-close-item-edit-modal="1" aria-label="閉じる">×</button>
+					</div>
+					<div class="ym-modal-body" style="display:flex; flex-direction:column; gap:10px;">
+						<div>
+							<label style="display:block; font-size:11.5px; color:var(--ym-color-text-muted); margin-bottom:4px;">予定名</label>
+							${isFreeEditable
+								? `<input type="text" id="ym-edit-item-title" class="ym-input" maxlength="80" value="${escapeHtml(item.custom_title || '')}" placeholder="予定名を入力">`
+								: `<div style="font-size:14px; font-weight:700; color:var(--ym-color-text); padding:4px 0;">${escapeHtml(title)}</div>`}
+						</div>
+						<div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+							<label style="font-size:12px;">開始: <select id="ym-edit-item-start" class="ym-sort-select">${startOpts}</select></label>
+							<label style="font-size:12px;">終了: <select id="ym-edit-item-end" class="ym-sort-select">${endOpts}</select></label>
+						</div>
+						<div>
+							<label for="ym-edit-item-memo" style="display:block; font-size:11.5px; color:var(--ym-color-text-muted); margin-bottom:4px;">コメント・メモ</label>
+							<textarea id="ym-edit-item-memo" class="ym-textarea" rows="3" maxlength="200" placeholder="コメント・メモ（集合場所・座席番号・持ち物など）">${escapeHtml(item.memo || '')}</textarea>
+						</div>
+						<div style="display:flex; gap:8px; justify-content:flex-end; margin-top:4px;">
+							<button type="button" class="ym-btn-secondary" data-close-item-edit-modal="1">閉じる</button>
+							<button type="button" class="ym-btn-primary" id="ym-edit-item-save-btn">保存する</button>
+						</div>
+					</div>
+				</div>
+			`;
+			modal.classList.add('open');
+
+			const closeModal = () => modal.classList.remove('open');
+			modal.onclick = ev => {
+				if (ev.target === modal || (ev.target.closest && ev.target.closest('[data-close-item-edit-modal]'))) {
+					closeModal();
+				}
+			};
+			const startSel = modal.querySelector('#ym-edit-item-start');
+			const endSel = modal.querySelector('#ym-edit-item-end');
+			if (startSel && endSel) {
+				startSel.onchange = () => {
+					const sM = timeToMinutes(startSel.value);
+					const eM = timeToMinutes(endSel.value);
+					if (eM <= sM) {
+						const nextEnd = computeEndTime(startSel.value, 15);
+						endSel.value = QUARTER_HOURS_OPTIONS.includes(nextEnd) ? nextEnd : QUARTER_HOURS_OPTIONS[QUARTER_HOURS_OPTIONS.length - 1];
+					}
+				};
+			}
+			const saveBtn = modal.querySelector('#ym-edit-item-save-btn');
+			if (saveBtn) {
+				saveBtn.onclick = () => {
+					const newStart = startSel ? startSel.value : startVal;
+					const sM = timeToMinutes(newStart);
+					let eM = endSel ? timeToMinutes(endSel.value) : (sM + 15);
+					if (eM <= sM) eM = Math.min(24 * 60, sM + 15);
+					const newDur = Math.max(15, Math.round((eM - sM) / 15) * 15);
+					const newEnd = computeEndTime(newStart, newDur);
+					if (isFreeEditable) {
+						const titleInput = modal.querySelector('#ym-edit-item-title');
+						const nextTitle = titleInput ? titleInput.value.trim() : '';
+						if (!nextTitle) {
+							showToast('予定名を入力してください', true);
+							return;
+						}
+						item.custom_title = nextTitle;
+					}
+					const memoInput = modal.querySelector('#ym-edit-item-memo');
+					item.custom_time = newStart;
+					item.end_time = newEnd;
+					item.duration_minutes = newDur;
+					item.memo = memoInput ? memoInput.value.trim() : '';
+					closeModal();
+					schedulePersistActiveShiori();
+					showToast('予定を更新しました');
+				};
+			}
+		}
+
+		// 配置済み予定の「編集」ボタンを document レベル（capture）で最優先捕捉
+		document.addEventListener('click', e => {
+			const editItemBtn = e.target && e.target.closest ? e.target.closest('[data-edit-shiori-item-idx]') : null;
+			if (!editItemBtn || !state.activeShiori || !Array.isArray(state.activeShiori.items)) return;
+			if (Number.isInteger(state.selectedCandidateIndex)) return;
+			e.preventDefault();
+			e.stopPropagation();
+			const idx = Number(editItemBtn.dataset.editShioriItemIdx);
+			if (Number.isInteger(idx) && state.activeShiori.items[idx]) {
+				openShioriItemEditModal(idx);
+			}
+		}, true);
 
 		// 配置済み予定の「×」ボタン（候補へ戻す / 削除）を document レベル（capture）で最優先捕捉
 		document.addEventListener('click', e => {
