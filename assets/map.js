@@ -1893,16 +1893,8 @@
 						</div>
 
 						<div class="ym-form-group" id="ym-spot-plan-title-wrap" style="display:none;">
-							<label class="ym-label">予定内容（任意・空欄なら場所名）</label>
-							<input type="text" id="ym-spot-plan-title" class="ym-input" maxlength="80" placeholder="例：ランチ・集合・荷物預け">
-						</div>
-
-						<div class="ym-form-group" id="ym-spot-private-type-wrap" style="display:none;">
-							<label class="ym-label">予定の種類</label>
-							<div id="ym-spot-private-grid" class="ym-push-grid-2">
-								${Object.entries(PRIVATE_TYPE_LABELS).map(([k, label]) => `<button type="button" class="ym-push-btn ${k === 'spot' ? 'selected' : ''}" data-ptype="${k}">${label}</button>`).join('')}
-							</div>
-							<p id="ym-hotel-blur-note" style="display:none; font-size:11px; color:var(--ym-color-text-muted); margin:6px 0 0;">※安全のためホテルの生座標は保存せず、最寄り駅・周辺ハブへ自動ぼかしを行います。</p>
+							<label class="ym-label">予定内容（空欄で場所名）</label>
+							<input type="text" id="ym-spot-plan-title" class="ym-input" maxlength="80" placeholder="予定内容（空欄で場所名）">
 						</div>
 
 						<div class="ym-form-group" id="ym-spot-time-wrap" style="display:none;">
@@ -4237,7 +4229,7 @@
 				const detailBoxHtml = isDetailExpanded ? `
 					<div class="ym-candidate-detail-box">
 						<div style="margin-bottom:6px;">
-							<input type="text" class="ym-cal-inline-title-input" maxlength="80" value="${escapeHtml(it.custom_title || '')}" placeholder="予定内容" data-cand-title-key="${escapeHtml(key)}">
+							<input type="text" class="ym-cal-inline-title-input" maxlength="80" value="${escapeHtml(it.custom_title || '')}" placeholder="予定内容（空欄で場所名）" data-cand-title-key="${escapeHtml(key)}">
 						</div>
 						${spot && spot.business_hours ? `<div class="ym-candidate-detail-meta">営業時間: ${escapeHtml(spot.business_hours)}</div>` : ''}
 						${spot && spot.address ? `<div class="ym-candidate-detail-meta">住所: ${escapeHtml(spot.address)}</div>` : ''}
@@ -4305,7 +4297,7 @@
 				? `
 					<div class="ym-slot-quick-add">
 						<div style="margin-bottom:6px;">
-							<input type="text" class="ym-input" style="width:100%; padding:5px 8px; font-size:12px;" data-quick-add-free-title="1" maxlength="80" placeholder="予定内容（任意・空欄なら場所名）">
+							<input type="text" class="ym-input" style="width:100%; padding:5px 8px; font-size:12px;" data-quick-add-free-title="1" maxlength="80" placeholder="予定内容（空欄で場所名）">
 						</div>
 						<div style="display:flex; gap:6px; margin-bottom:8px;">
 							<button type="button" class="${defaultQuickMode === 'candidate' ? 'ym-btn-primary' : 'ym-btn-secondary'}" style="flex:1; padding:5px 8px; font-size:11.5px;" data-quick-add-mode="candidate">地点を登録する</button>
@@ -4367,7 +4359,7 @@
 						<div class="ym-cal-inline-item">
 							${(owner && !isProtected && eventsList.length > 1) ? `
 								<div style="margin-bottom:6px;">
-									<input type="text" class="ym-cal-inline-title-input" maxlength="80" value="${escapeHtml(it.custom_title || '')}" placeholder="${spot ? escapeHtml(spot.place_name) + '（空欄で場所名）' : '予定内容を入力'}" data-slot-title-idx="${idx}">
+									<input type="text" class="ym-cal-inline-title-input" maxlength="80" value="${escapeHtml(it.custom_title || '')}" placeholder="予定内容（空欄で場所名）" data-slot-title-idx="${idx}">
 								</div>
 							` : ''}
 							${(owner && !isProtected && !isGoods) ? `
@@ -4508,7 +4500,7 @@
 				<div class="ym-cal-event-card ym-cal-event-block ${isOpen ? 'is-detail-open' : ''}" data-cat-accent="${firstAccent}" style="grid-row:${g.startIdx + 1} / span ${span};" data-open-slot-detail="${g.key}">
 					<div class="ym-cal-event-head">
 						${isInlineTitleEditable
-							? `<input type="text" class="ym-cal-inline-title-input" maxlength="80" value="${escapeHtml(first.it.custom_title || '')}" placeholder="${firstSpot ? escapeHtml(firstSpot.place_name) + '（空欄で場所名）' : '予定内容を入力'}" data-slot-title-idx="${first.idx}">`
+							? `<input type="text" class="ym-cal-inline-title-input" maxlength="80" value="${escapeHtml(first.it.custom_title || '')}" placeholder="予定内容（空欄で場所名）" data-slot-title-idx="${first.idx}">`
 							: `<span class="ym-cal-event-head-title">${headerLabel}</span>`}
 						<div class="ym-cal-event-head-actions">
 							${(isEditMode && g.items.length === 1)
@@ -4744,9 +4736,11 @@
 		if (planTitleWrap) planTitleWrap.style.display = isShiori ? 'block' : 'none';
 		const spotNameEl = document.getElementById('ym-spot-name');
 		if (spotNameEl) spotNameEl.required = !isShiori;
-		document.getElementById('ym-spot-private-type-wrap').style.display = isShiori ? 'block' : 'none';
+		const privateTypeWrap = document.getElementById('ym-spot-private-type-wrap');
+		if (privateTypeWrap) privateTypeWrap.style.display = 'none';
 		document.getElementById('ym-spot-time-wrap').style.display = isShiori ? 'block' : 'none';
-		document.getElementById('ym-hotel-blur-note').style.display = 'none';
+		const hotelBlurNote = document.getElementById('ym-hotel-blur-note');
+		if (hotelBlurNote) hotelBlurNote.style.display = 'none';
 		document.getElementById('ym-spot-submit-btn').textContent = isShiori ? 'しおりに追加' : '登録する';
 
 		document.querySelectorAll('#ym-spot-private-grid .ym-push-btn').forEach(b => {
