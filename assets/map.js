@@ -5046,60 +5046,83 @@
 
 	async function toggleBookmarkSpot(spotId) {
 		const sid = Number(spotId);
-		if (!sid) return;
-		if (state.activeShiori) {
-			state.activeShiori.items = state.activeShiori.items || [];
-			const candIdx = state.activeShiori.items.findIndex(it => (it.item_type === 'candidate' || !it.custom_time) && Number(it.spot_id) === sid);
-			if (candIdx >= 0) {
-				markCandidateDismissedForPlan(state.activeShiori.share_code, sid);
-				state.activeShiori.items.splice(candIdx, 1);
-				schedulePersistActiveShiori();
-				syncSpotActionButtonsUi(sid);
-				if (state.activeTab === 'plans') renderActivePanel();
-				renderActiveShioriDock();
-				if (state.viewMode === 'mypage') renderMypageView();
-				refreshMainMapPins();
-				showToast('しおり候補から外しました');
-				return;
-			}
-			if (state.activeShiori.items.some(it => Number(it.spot_id) === sid)) {
-				showToast('すでにしおりのタイムラインに配置済みです');
-				return;
-			}
-			unmarkCandidateDismissedAll(sid);
-			state.activeShiori.items.push({
-				item_type: 'candidate',
-				spot_id: sid,
-				day_number: state.activeShioriDay,
-				custom_time: '',
-				end_time: '',
-				duration_minutes: 15,
-				custom_title: '',
-				memo: ''
-			});
-			schedulePersistActiveShiori();
-			syncSpotActionButtonsUi(sid);
-			if (state.activeTab === 'plans') renderActivePanel();
-			renderActiveShioriDock();
-			if (state.viewMode === 'mypage') renderMypageView();
-			refreshMainMapPins();
-			showToast('しおり候補に追加しました');
+		if (!sid || pendingBookmarkOps.has(sid)) return;
+
+		const wasInWishlist = state.wishlistSpotIds.has(sid);
+		const activeItems = (state.activeShiori && Array.isArray(state.activeShiori.items)) ? state.activeShiori.items : null;
+		const candIdx = activeItems
+			? activeItems.findIndex(it => (it.item_type === 'candidate' || !it.custom_time) && Number(it.spot_id) === sid)
+			: -1;
+		const isScheduledInShiori = activeItems
+			? activeItems.some(it => Number(it.spot_id) === sid && it.item_type !== 'candidate' && Boolean(it.custom_time))
+			: false;
+		const isCurrentlySaved = wasInWishlist || candIdx >= 0;
+
+		if (!isCurrentlySaved && isScheduledInShiori) {
+			showToast('すでにしおりのタイムラインに配置済みです');
 			return;
 		}
 
-		// しおり未作成・未展開時は即座に「行きたいリスト」へ反映し、編集開始時に候補ストックへ同期
-		const wasSaved = state.wishlistSpotIds.has(sid);
-		if (wasSaved) {
-			state.wishlistSpotIds.delete(sid);
-		} else {
+		const nextSaved = !isCurrentlySaved;
+		const syncMypageWishlist = (saved) => {
+			if (state.mypageData && typeof state.mypageData === 'object') {
+				state.mypageData.wishlist_spot_ids = Array.from(state.wishlistSpotIds);
+				const sp = getSpotById(sid);
+				const prevRows = Array.isArray(state.mypageData.wishlist_spots) ? state.mypageData.wishlist_spots : [];
+				if (saved && sp && !prevRows.some(r => Number(r.id) === sid)) {
+					state.mypageData.wishlist_spots = [sp, ...prevRows];
+				} else if (!saved) {
+					state.mypageData.wishlist_spots = prevRows.filter(r => Number(r.id) !== sid);
+				}
+			}
+		};
+		const syncAllViews = () => {
+			syncSpotActionButtonsUi(sid);
+			refreshMainMapPins();
+			renderActiveShioriDock();
+			if (state.activeTab === 'plans') renderActivePanel();
+			if (state.viewMode === 'mypage') renderMypageView();
+		};
+
+		// 楽観的更新
+		if (nextSaved) {
 			state.wishlistSpotIds.add(sid);
 			unmarkCandidateDismissedAll(sid);
+			if (state.activeShiori) {
+				state.activeShiori.items = state.activeShiori.items || [];
+				if (!state.activeShiori.items.some(it => Number(it.spot_id) === sid)) {
+					state.activeShiori.items.push({
+						item_type: 'candidate',
+						spot_id: sid,
+						day_number: state.activeShioriDay,
+						custom_time: '',
+						end_time: '',
+						duration_minutes: 15,
+						custom_title: '',
+						memo: ''
+					});
+					schedulePersistActiveShiori();
+				}
+			}
+		} else {
+			state.wishlistSpotIds.delete(sid);
+			if (activeItems && candIdx >= 0) {
+				markCandidateDismissedForPlan(state.activeShiori.share_code, sid);
+				activeItems.splice(candIdx, 1);
+				schedulePersistActiveShiori();
+			}
 		}
-		syncSpotActionButtonsUi(sid);
-		refreshMainMapPins();
-		if (state.viewMode === 'mypage') renderMypageView();
+
+		syncMypageWishlist(nextSaved);
+		syncAllViews();
 
 		if (state.auth && state.auth.token) {
+			// ログイン中：サーバー側のトグルAPI（/spots/{id}/bookmark）を同期実行
+			const shouldCallServer = (nextSaved && !wasInWishlist) || (!nextSaved && wasInWishlist);
+			if (!shouldCallServer) {
+				showToast(nextSaved ? 'しおり候補に追加しました' : 'しおり候補から外しました');
+				return;
+			}
 			const opPromise = (async () => {
 				try {
 					const res = await apiFetch(`/spots/${sid}/bookmark`, { method: 'POST', body: JSON.stringify({}) });
@@ -5107,37 +5130,27 @@
 					if (isActive) {
 						state.wishlistSpotIds.add(sid);
 						unmarkCandidateDismissedAll(sid);
-						showToast('行きたいリストに保存しました');
+						showToast('しおり候補に追加しました');
 					} else {
 						state.wishlistSpotIds.delete(sid);
-						showToast('行きたいリストから外しました');
+						showToast('しおり候補から外しました');
 					}
-					if (state.mypageData && typeof state.mypageData === 'object') {
-						state.mypageData.wishlist_spot_ids = Array.from(state.wishlistSpotIds);
-						const sp = getSpotById(sid);
-						const prevRows = Array.isArray(state.mypageData.wishlist_spots) ? state.mypageData.wishlist_spots : [];
-						if (isActive && sp && !prevRows.some(r => Number(r.id) === sid)) {
-							state.mypageData.wishlist_spots = [sp, ...prevRows];
-						} else if (!isActive) {
-							state.mypageData.wishlist_spots = prevRows.filter(r => Number(r.id) !== sid);
-						}
-					}
+					syncMypageWishlist(isActive);
 				} catch (err) {
-					if (wasSaved) state.wishlistSpotIds.add(sid);
+					if (wasInWishlist) state.wishlistSpotIds.add(sid);
 					else state.wishlistSpotIds.delete(sid);
+					syncMypageWishlist(wasInWishlist);
 					showToast(err.message, true);
 				} finally {
 					pendingBookmarkOps.delete(sid);
-					syncSpotActionButtonsUi(sid);
-					refreshMainMapPins();
-					if (state.viewMode === 'mypage') renderMypageView();
+					syncAllViews();
 				}
 			})();
 			pendingBookmarkOps.set(sid, opPromise);
 			await opPromise;
 		} else {
 			saveJson(STORAGE_KEYS.guestWishlist, Array.from(state.wishlistSpotIds));
-			showToast(wasSaved ? '行きたいリストから外しました' : '行きたいリストに保存しました');
+			showToast(nextSaved ? 'しおり候補に追加しました' : 'しおり候補から外しました');
 		}
 	}
 
@@ -5693,6 +5706,7 @@
 			}
 			const drawerBmBtn = e.target.closest('[data-toggle-bookmark-spot]');
 			if (drawerBmBtn) {
+				e.preventDefault();
 				e.stopPropagation();
 				await toggleBookmarkSpot(Number(drawerBmBtn.dataset.toggleBookmarkSpot));
 				return;
@@ -6230,6 +6244,7 @@
 				}
 				const bmBtn = e.target.closest('[data-toggle-bookmark-spot]');
 				if (bmBtn) {
+					e.preventDefault();
 					e.stopPropagation();
 					await toggleBookmarkSpot(Number(bmBtn.dataset.toggleBookmarkSpot));
 					return;
@@ -6837,6 +6852,7 @@
 
 			const toggleBmBtn = e.target.closest('[data-toggle-bookmark-spot]');
 			if (toggleBmBtn) {
+				e.preventDefault();
 				e.stopPropagation();
 				await toggleBookmarkSpot(Number(toggleBmBtn.dataset.toggleBookmarkSpot));
 				return;
@@ -8210,6 +8226,7 @@
 
 		document.querySelectorAll(`[data-toggle-bookmark-spot="${sid}"]`).forEach(btn => {
 			btn.classList.toggle('is-active', isBookmarked);
+			btn.setAttribute('aria-pressed', isBookmarked ? 'true' : 'false');
 			btn.innerHTML = isBookmarked ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG;
 		});
 	}
