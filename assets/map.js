@@ -1998,12 +1998,12 @@
 			<!-- 10. 編集中しおり 共有・印刷プレビューモーダル -->
 			<div id="ym-shiori-share-modal" class="ym-modal-backdrop">
 				<div class="ym-modal ym-modal-fullscreen">
-					<div class="ym-modal-header ym-no-print">
+					<div class="ym-modal-header ym-share-modal-header ym-no-print">
 						<h2 class="ym-modal-title">しおり共有・印刷プレビュー</h2>
-						<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+						<div class="ym-share-modal-actions">
 							<button type="button" id="ym-share-copy-text-btn" class="ym-btn-secondary">テキストコピー</button>
-							<button type="button" id="ym-share-print-btn" class="ym-btn-primary" style="padding:7px 12px; font-size:12px;">印刷 / PDF保存</button>
-							<button type="button" class="ym-close-btn" data-close-modal="ym-shiori-share-modal">×</button>
+							<button type="button" id="ym-share-print-btn" class="ym-btn-secondary">印刷 / PDF保存</button>
+							<button type="button" class="ym-close-btn" data-close-modal="ym-shiori-share-modal" aria-label="閉じる">×</button>
 						</div>
 					</div>
 					<div id="ym-shiori-share-body" class="ym-share-print-area"></div>
@@ -4123,6 +4123,7 @@
 			.map((it, idx) => ({ it, idx }))
 			.filter(({ it }) => {
 				if (!(it.item_type === 'candidate' || !it.custom_time)) return false;
+				if (String(it.custom_title || '').trim() === 'グッズ受け取り') return true;
 				const sid = Number(it.spot_id || 0);
 				if (sid > 0 && planVenueId > 0) {
 					const sp = getSpotById(sid);
@@ -4146,7 +4147,6 @@
 						<span>${escapeHtml(label)}</span>
 						${owner ? `<button type="button" class="ym-btn-secondary" style="padding:2px 5px; font-size:10px;" data-cycle-candidate-duration="${idx}" title="タップで所要時間を変更">${dur}分</button>` : `<span style="font-size:10px; color:var(--ym-color-text-muted);">${dur}分</span>`}
 						${owner ? `<button type="button" class="ym-btn-secondary" style="padding:2px 6px; font-size:10.5px;" data-tap-select-candidate="${idx}">${isTapSelected ? '枠をタップ' : '配置'}</button>` : ''}
-						${owner ? `<button type="button" style="border:none; background:none; color:var(--ym-color-text-muted); cursor:pointer; font-weight:700;" data-remove-shiori-item="${idx}">×</button>` : ''}
 					</div>
 				`;
 			}).join('')
@@ -4341,8 +4341,11 @@
 			return `
 				<div class="ym-cal-event-card ym-cal-event-block ${isOpen ? 'is-detail-open' : ''}" data-cat-accent="${firstAccent}" style="grid-row:${g.startIdx + 1} / span ${span};" draggable="${isEditMode && g.items.length === 1 ? 'true' : 'false'}" ${g.items.length === 1 ? `data-drag-item-idx="${first.idx}"` : ''} data-open-slot-detail="${g.key}">
 					<div class="ym-cal-event-head">
-						<span>${headerLabel}</span>
-						<span style="font-size:10.5px; color:var(--ym-color-text-muted); flex-shrink:0;">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span>
+						<span class="ym-cal-event-head-title">${headerLabel}</span>
+						<div class="ym-cal-event-head-actions">
+							<span class="ym-cal-event-detail-toggle">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span>
+							${(isEditMode && g.items.length === 1) ? `<button type="button" class="ym-cal-event-cancel-btn" data-cancel-shiori-item="${first.idx}" aria-label="予定を取り消す" title="予定を取り消す">×</button>` : ''}
+						</div>
 					</div>
 					${(!isOpen && memoPreview) ? `<div class="ym-cal-event-memo-preview">${escapeHtml(memoPreview)}</div>` : ''}
 					${isOpen ? renderInlineItemsHtml(g.items, g.key) : ''}
@@ -6803,6 +6806,7 @@
 
 			const zoomBtn = e.target.closest('[data-shiori-zoom]');
 			if (zoomBtn) {
+				e.stopPropagation();
 				state.shioriZoom = Number(zoomBtn.dataset.shioriZoom || 60);
 				state.selectedShioriSlot = '';
 				rerenderCurrentShioriHost();
@@ -6811,13 +6815,15 @@
 
 			const cycleDurBtn = e.target.closest('[data-cycle-candidate-duration]');
 			if (cycleDurBtn && state.activeShiori) {
+				e.stopPropagation();
 				const idx = Number(cycleDurBtn.dataset.cycleCandidateDuration);
 				const item = state.activeShiori.items[idx];
 				if (item) {
 					const steps = [15, 30, 45, 60, 90, 120];
-					const cur = Number(item.duration_minutes || 15);
+					const cur = resolvePlacementDurationMinutes(item, false);
 					const nextIdx = (steps.indexOf(cur) + 1) % steps.length;
 					item.duration_minutes = steps[nextIdx];
+					item._manualDuration = true;
 					schedulePersistActiveShiori();
 				}
 				return;
@@ -7200,6 +7206,7 @@
 
 			const cancelItemBtn = e.target.closest('[data-cancel-shiori-item]');
 			if (cancelItemBtn && state.activeShiori) {
+				e.stopPropagation();
 				const idx = Number(cancelItemBtn.dataset.cancelShioriItem);
 				const target = state.activeShiori.items[idx];
 				if (target) {
@@ -7409,6 +7416,8 @@
 			// 長押しポインタドラッグ（スマホ・PC共通：候補配置＆配置済み予定の時間変更＋キャンセル領域＋上下自動スクロール）
 			let holdTimer = null;
 			let activeDragIdx = null;
+			let activePointerId = null;
+			let activeDragSourceEl = null;
 			let isPointerDragging = false;
 			let startX = 0;
 			let startY = 0;
@@ -7430,6 +7439,9 @@
 				clearTimeout(holdTimer);
 				holdTimer = null;
 				stopAutoScroll();
+				if (activeDragSourceEl && activePointerId !== null) {
+					try { activeDragSourceEl.releasePointerCapture(activePointerId); } catch (err) {}
+				}
 				if (hoveredRow) {
 					hoveredRow.classList.remove('drag-over');
 					hoveredRow = null;
@@ -7445,6 +7457,35 @@
 				document.body.classList.remove('ym-shiori-dragging');
 				isPointerDragging = false;
 				activeDragIdx = null;
+				activePointerId = null;
+				activeDragSourceEl = null;
+			};
+
+			const updateDragPosition = (clientX, clientY) => {
+				lastClientX = clientX;
+				lastClientY = clientY;
+				if (ghostEl) {
+					ghostEl.style.left = `${clientX}px`;
+					ghostEl.style.top = `${clientY}px`;
+				}
+				let overCancel = false;
+				if (cancelZoneEl) {
+					const czRect = cancelZoneEl.getBoundingClientRect();
+					overCancel = (clientY >= czRect.top && clientY <= czRect.bottom && clientX >= czRect.left && clientX <= czRect.right);
+					cancelZoneEl.classList.toggle('is-over', overCancel);
+				}
+				if (hoveredRow) {
+					hoveredRow.classList.remove('drag-over');
+					hoveredRow = null;
+				}
+				if (!overCancel) {
+					const elUnder = document.elementFromPoint(clientX, clientY);
+					const row = elUnder ? elUnder.closest('[data-cal-hour]') : null;
+					if (row) {
+						hoveredRow = row;
+						hoveredRow.classList.add('drag-over');
+					}
+				}
 			};
 
 			const runAutoScrollLoop = () => {
@@ -7468,10 +7509,17 @@
 				scrollRafId = requestAnimationFrame(runAutoScrollLoop);
 			};
 
+			// 長押し中のブラウザ標準コンテキストメニューを抑止
+			containerEl.addEventListener('contextmenu', e => {
+				if (isPointerDragging || activeDragIdx !== null) {
+					e.preventDefault();
+				}
+			});
+
 			containerEl.addEventListener('pointerdown', e => {
 				if (!state.activeShiori || !isShioriEditing()) return;
 				if (e.button !== 0 && e.pointerType === 'mouse') return;
-				if (e.target.closest('button') || e.target.closest('a') || e.target.closest('select') || e.target.closest('textarea') || e.target.closest('input')) return;
+				if (e.target.closest('button') || e.target.closest('a') || e.target.closest('select') || e.target.closest('textarea') || e.target.closest('input') || e.target.closest('.ym-cal-inline-detail') || e.target.closest('.ym-cal-event-detail-toggle')) return;
 				const dragEl = e.target.closest('[data-drag-item-idx]');
 				if (!dragEl) return;
 
@@ -7484,11 +7532,16 @@
 				lastClientX = e.clientX;
 				lastClientY = e.clientY;
 				activeDragIdx = idx;
+				activePointerId = e.pointerId;
+				activeDragSourceEl = dragEl;
 
 				clearTimeout(holdTimer);
 				holdTimer = setTimeout(() => {
 					isPointerDragging = true;
 					document.body.classList.add('ym-shiori-dragging');
+					if (activeDragSourceEl && activePointerId !== null) {
+						try { activeDragSourceEl.setPointerCapture(activePointerId); } catch (err) {}
+					}
 					const spot = item.spot_id ? getSpotById(item.spot_id) : null;
 					const label = spot ? spot.place_name : (item.custom_title || '予定');
 
@@ -7513,43 +7566,29 @@
 
 			window.addEventListener('pointermove', e => {
 				if (activeDragIdx === null) return;
-				lastClientX = e.clientX;
-				lastClientY = e.clientY;
+				if (activePointerId !== null && e.pointerId !== activePointerId) return;
 				if (!isPointerDragging) {
 					if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) {
-						clearTimeout(holdTimer);
-						holdTimer = null;
-						activeDragIdx = null;
+						cleanupPointerDrag();
 					}
 					return;
 				}
 				e.preventDefault();
-				if (ghostEl) {
-					ghostEl.style.left = `${e.clientX}px`;
-					ghostEl.style.top = `${e.clientY}px`;
-				}
-				let overCancel = false;
-				if (cancelZoneEl) {
-					const czRect = cancelZoneEl.getBoundingClientRect();
-					overCancel = (e.clientY >= czRect.top && e.clientY <= czRect.bottom && e.clientX >= czRect.left && e.clientX <= czRect.right);
-					cancelZoneEl.classList.toggle('is-over', overCancel);
-				}
-				if (hoveredRow) {
-					hoveredRow.classList.remove('drag-over');
-					hoveredRow = null;
-				}
-				if (!overCancel) {
-					const elUnder = document.elementFromPoint(e.clientX, e.clientY);
-					const row = elUnder ? elUnder.closest('[data-cal-hour]') : null;
-					if (row) {
-						hoveredRow = row;
-						hoveredRow.classList.add('drag-over');
-					}
+				updateDragPosition(e.clientX, e.clientY);
+			}, { passive: false });
+
+			// スマホ実機でドラッグ中のスクロール横取り（pointercancel）を防ぐためtouchmoveでも抑止・追跡
+			window.addEventListener('touchmove', e => {
+				if (!isPointerDragging) return;
+				e.preventDefault();
+				if (e.touches && e.touches[0]) {
+					updateDragPosition(e.touches[0].clientX, e.touches[0].clientY);
 				}
 			}, { passive: false });
 
 			const finishPointerDrag = e => {
 				if (activeDragIdx === null) return;
+				if (e && e.pointerId !== undefined && activePointerId !== null && e.pointerId !== activePointerId) return;
 				if (!isPointerDragging) {
 					cleanupPointerDrag();
 					return;
@@ -7575,7 +7614,15 @@
 			};
 
 			window.addEventListener('pointerup', finishPointerDrag);
-			window.addEventListener('pointercancel', cleanupPointerDrag);
+			window.addEventListener('touchend', e => {
+				if (isPointerDragging) finishPointerDrag(e);
+			});
+			window.addEventListener('pointercancel', e => {
+				if (activePointerId !== null && e.pointerId !== activePointerId) return;
+				if (!isPointerDragging) {
+					cleanupPointerDrag();
+				}
+			});
 		}
 
 		panelEl.addEventListener('click', e => handlePanelClickEvent(panelEl, e));
