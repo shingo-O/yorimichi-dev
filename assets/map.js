@@ -246,7 +246,8 @@
 			if (!sp) return;
 			if (Number(plan.venue_id) > 0 && Number(sp.venue_id) !== Number(plan.venue_id)) return;
 			plan.items.push({
-				item_type: 'candidate',
+				item_type: 'spot',
+				status: 'candidate',
 				spot_id: sid,
 				day_number: 1,
 				custom_time: '',
@@ -5169,7 +5170,8 @@
 				state.activeShiori.items = state.activeShiori.items || [];
 				if (!state.activeShiori.items.some(it => Number(it.spot_id) === sid)) {
 					state.activeShiori.items.push({
-						item_type: 'candidate',
+						item_type: 'spot',
+						status: 'candidate',
 						spot_id: sid,
 						day_number: state.activeShioriDay,
 						custom_time: '',
@@ -6750,7 +6752,8 @@
 				state.picksSpotIds.forEach(sid => {
 					if (!state.activeShiori.items.some(it => Number(it.spot_id) === sid)) {
 						state.activeShiori.items.push({
-							item_type: 'candidate',
+							item_type: 'spot',
+							status: 'candidate',
 							spot_id: sid,
 							day_number: state.activeShioriDay,
 							custom_time: '',
@@ -8028,7 +8031,8 @@
 			const addedSpotIds = new Set();
 			if (state.pendingCandidateSpotId > 0) {
 				initialItems.push({
-					item_type: 'candidate',
+					item_type: 'spot',
+					status: 'candidate',
 					spot_id: state.pendingCandidateSpotId,
 					day_number: 1,
 					custom_time: '',
@@ -8047,7 +8051,8 @@
 				if (!sp) return;
 				if (Number(venueId) > 0 && Number(sp.venue_id) !== Number(venueId)) return;
 				initialItems.push({
-					item_type: 'candidate',
+					item_type: 'spot',
+					status: 'candidate',
 					spot_id: Number(sid),
 					day_number: 1,
 					custom_time: '',
@@ -8087,7 +8092,8 @@
 							const dayNum = dIdx + 1;
 							const liveDayLabel = formatDateShortWithWeekday(dateIso);
 							initialItems.push({
-								item_type: 'candidate',
+								item_type: 'goods',
+								status: 'candidate',
 								spot_id: 0,
 								day_number: dayNum,
 								custom_time: '',
