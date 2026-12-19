@@ -1152,6 +1152,40 @@ body.ym-fullscreen-body #wpadminbar {
 	color: var(--ym-color-text-muted);
 }
 
+.ym-activity-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	flex-shrink: 0;
+}
+
+.ym-activity-icon-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 34px;
+	min-height: 34px;
+	padding: 0;
+	border: none;
+	border-radius: 6px;
+	background: transparent;
+	color: #666666;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.ym-activity-icon-btn:hover,
+.ym-activity-icon-btn:active {
+	background: #f0f0f0;
+	color: #333333;
+}
+
+.ym-activity-icon-btn.is-delete:hover,
+.ym-activity-icon-btn.is-delete:active {
+	background: #f0f0f0;
+	color: #b91c1c;
+}
+
 .ym-activity-title {
 	font-size: 13px;
 	font-weight: 700;
@@ -3985,6 +4019,40 @@ body.ym-fullscreen-body #wpadminbar {
 .ym-activity-submeta {
 	font-size: 11px;
 	color: var(--ym-color-text-muted);
+}
+
+.ym-activity-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	flex-shrink: 0;
+}
+
+.ym-activity-icon-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 34px;
+	min-height: 34px;
+	padding: 0;
+	border: none;
+	border-radius: 6px;
+	background: transparent;
+	color: #666666;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.ym-activity-icon-btn:hover,
+.ym-activity-icon-btn:active {
+	background: #f0f0f0;
+	color: #333333;
+}
+
+.ym-activity-icon-btn.is-delete:hover,
+.ym-activity-icon-btn.is-delete:active {
+	background: #f0f0f0;
+	color: #b91c1c;
 }
 
 .ym-activity-title {
