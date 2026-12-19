@@ -4253,6 +4253,7 @@
 						</div>
 						<div style="display:flex; justify-content:flex-end; gap:6px; margin-top:6px;">
 							<button type="button" class="ym-btn-secondary" style="padding:3px 10px; font-size:11px;" data-close-candidate-detail="1">閉じる</button>
+							<button type="button" class="ym-btn-primary" style="padding:3px 10px; font-size:11px;" data-cand-schedule-key="${escapeHtml(key)}">予定に追加</button>
 						</div>
 					</div>
 				` : '';
@@ -4974,22 +4975,35 @@
 							? findShioriItemByKey(state.activeShiori, state.selectedCandidateKey)
 							: null;
 						const prevSelectedItem = prevSelectedFound ? prevSelectedFound.item : null;
+						const prevExpandedFound = state.expandedCandidateKey
+							? findShioriItemByKey(state.activeShiori, state.expandedCandidateKey)
+							: null;
+						const prevExpandedItem = prevExpandedFound ? prevExpandedFound.item : null;
 						state.activeShiori = res.plan;
-						if (state.selectedCandidateKey && prevSelectedItem) {
-							let nextFound = findShioriItemByKey(state.activeShiori, state.selectedCandidateKey);
-							if (!nextFound && Number(prevSelectedItem.spot_id) > 0) {
-								nextFound = findShioriItemByKey(state.activeShiori, `spot:${Number(prevSelectedItem.spot_id)}`);
+						const remapCandidateItem = (prevKey, prevItem) => {
+							if (!prevKey || !prevItem) return null;
+							let nextFound = findShioriItemByKey(state.activeShiori, prevKey);
+							if (!nextFound && Number(prevItem.spot_id) > 0) {
+								nextFound = findShioriItemByKey(state.activeShiori, `spot:${Number(prevItem.spot_id)}`);
 							}
-							if (!nextFound && prevSelectedItem.custom_title) {
+							if (!nextFound && prevItem.custom_title) {
 								const tIdx = (state.activeShiori.items || []).findIndex(
-									it => isShioriItemCandidate(it) && String(it.custom_title || '').trim() === String(prevSelectedItem.custom_title || '').trim()
+									it => isShioriItemCandidate(it) && String(it.custom_title || '').trim() === String(prevItem.custom_title || '').trim()
 								);
 								if (tIdx >= 0) nextFound = { item: state.activeShiori.items[tIdx], idx: tIdx };
 							}
 							if (nextFound && isShioriItemCandidate(nextFound.item)) {
-								state.selectedCandidateKey = getShioriItemKey(nextFound.item);
+								if (prevItem._prefStartTime) nextFound.item._prefStartTime = prevItem._prefStartTime;
+								if (prevItem._prefEndTime) nextFound.item._prefEndTime = prevItem._prefEndTime;
+								if (prevItem._manualDuration) nextFound.item._manualDuration = true;
+								return getShioriItemKey(nextFound.item);
 							}
-						}
+							return null;
+						};
+						const remappedSelected = remapCandidateItem(state.selectedCandidateKey, prevSelectedItem);
+						if (remappedSelected) state.selectedCandidateKey = remappedSelected;
+						const remappedExpanded = remapCandidateItem(state.expandedCandidateKey, prevExpandedItem);
+						if (remappedExpanded) state.expandedCandidateKey = remappedExpanded;
 						const activeEl = document.activeElement;
 						const isTypingMemo = Boolean(activeEl && activeEl.matches && activeEl.matches('[data-slot-memo-idx]'));
 						if (!isTypingMemo) {
@@ -6775,6 +6789,36 @@
 				e.stopPropagation();
 				state.expandedCandidateKey = null;
 				rerenderCurrentShioriHost();
+				return;
+			}
+			const candScheduleBtn = e.target && e.target.closest ? e.target.closest('[data-cand-schedule-key]') : null;
+			if (candScheduleBtn && state.activeShiori) {
+				e.preventDefault();
+				e.stopPropagation();
+				const key = String(candScheduleBtn.dataset.candScheduleKey || '').trim();
+				const found = findShioriItemByKey(state.activeShiori, key);
+				if (found && found.item) {
+					const item = found.item;
+					const dur = resolvePlacementDurationMinutes(item, false);
+					const spot = resolveShioriItemSpot(item);
+					const label = String(item.custom_title || '').trim() || (spot ? spot.place_name : '予定');
+					const isGoods = item.item_type === 'goods' || String(item.custom_title || '').trim() === 'グッズ受け取り';
+					const startTime = String(item._prefStartTime || item.custom_time || '12:00');
+					const endTime = String(item._prefEndTime || '') || computeEndTime(startTime, dur);
+					item.status = 'scheduled';
+					item.item_type = Number(item.spot_id) > 0 ? 'spot' : (isGoods ? 'goods' : 'custom');
+					item.day_number = state.activeShioriDay;
+					item.custom_time = startTime;
+					item.end_time = endTime;
+					item.duration_minutes = dur;
+					delete item._prefStartTime;
+					delete item._prefEndTime;
+					state.selectedCandidateKey = null;
+					state.expandedCandidateKey = null;
+					state.selectedShioriSlot = '';
+					schedulePersistActiveShiori();
+					showToast(`「${label}」を ${startTime} に追加しました`);
+				}
 				return;
 			}
 			const candDurBtn = e.target && e.target.closest ? e.target.closest('[data-cand-dur-key]') : null;
