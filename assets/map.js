@@ -4142,7 +4142,7 @@
 				const dur = resolvePlacementDurationMinutes(it, false);
 				const isTapSelected = state.selectedCandidateIndex === idx;
 				return `
-					<div class="ym-candidate-chip ${isTapSelected ? 'selected-for-tap' : ''}" draggable="${owner ? 'true' : 'false'}" data-drag-item-idx="${idx}">
+					<div class="ym-candidate-chip ${isTapSelected ? 'selected-for-tap' : ''}" data-drag-item-idx="${idx}">
 						<span>${escapeHtml(label)}</span>
 						${owner ? `<button type="button" class="ym-btn-secondary" style="padding:2px 5px; font-size:10px;" data-cycle-candidate-duration="${idx}" title="タップで所要時間を変更">${dur}分</button>` : `<span style="font-size:10px; color:var(--ym-color-text-muted);">${dur}分</span>`}
 						${owner ? `<button type="button" class="ym-btn-secondary" style="padding:2px 6px; font-size:10.5px;" data-tap-select-candidate="${idx}">${isTapSelected ? '枠をタップ' : '配置'}</button>` : ''}
@@ -4338,7 +4338,7 @@
 
 			const firstAccent = getShioriItemAccentKey(first.it, firstSpot);
 			return `
-				<div class="ym-cal-event-card ym-cal-event-block ${isOpen ? 'is-detail-open' : ''}" data-cat-accent="${firstAccent}" style="grid-row:${g.startIdx + 1} / span ${span};" draggable="${isEditMode && g.items.length === 1 ? 'true' : 'false'}" ${g.items.length === 1 ? `data-drag-item-idx="${first.idx}"` : ''} data-open-slot-detail="${g.key}">
+				<div class="ym-cal-event-card ym-cal-event-block ${isOpen ? 'is-detail-open' : ''}" data-cat-accent="${firstAccent}" style="grid-row:${g.startIdx + 1} / span ${span};" ${g.items.length === 1 ? `data-drag-item-idx="${first.idx}"` : ''} data-open-slot-detail="${g.key}">
 					<div class="ym-cal-event-head">
 						<span class="ym-cal-event-head-title">${headerLabel}</span>
 						<div class="ym-cal-event-head-actions">
@@ -7365,6 +7365,7 @@
 
 			const applyDropToHour = (idx, hour) => {
 				if (idx === null || !state.activeShiori || !state.activeShiori.items[idx]) return;
+				const prevScrollY = window.scrollY;
 				const item = state.activeShiori.items[idx];
 				const wasScheduled = item.item_type !== 'candidate' && Boolean(item.custom_time);
 				const dur = resolvePlacementDurationMinutes(item, wasScheduled);
@@ -7375,6 +7376,9 @@
 				item.end_time = computeEndTime(hour, dur);
 				state.selectedShioriSlot = floorToZoomStep(hour, state.shioriZoom);
 				schedulePersistActiveShiori();
+				if (Math.abs(window.scrollY - prevScrollY) > 4) {
+					window.scrollTo(0, prevScrollY);
+				}
 				showToast(wasScheduled ? `${hour} へ時間を変更しました` : `${hour} に配置しました`);
 			};
 
@@ -7585,9 +7589,6 @@
 				clearTimeout(holdTimer);
 				holdTimer = null;
 				stopAutoScroll();
-				window.removeEventListener('pointermove', onPointerMove);
-				window.removeEventListener('touchmove', onTouchMove);
-
 				if (hoveredRow) {
 					hoveredRow.classList.remove('drag-over', 'is-drop-target');
 					hoveredRow = null;
@@ -7615,9 +7616,15 @@
 				}
 			});
 
-			// 終了系リスナーは常設（動的登録だとモバイルで touchend を取りこぼすため）。ドラッグ中のみ反応する
+			// 移動・終了系リスナーはすべて初期化時に常設（進行中タッチでも確実に preventDefault / touchend を捕捉するため）
+			window.addEventListener('pointermove', onPointerMove, { passive: false });
+			window.addEventListener('touchmove', onTouchMove, { passive: false });
 			window.addEventListener('pointerup', e => { if (activeDragIdx !== null) finishDrag(e); });
-			window.addEventListener('touchend', e => { if (activeDragIdx !== null) finishDrag(e); });
+			window.addEventListener('touchend', e => {
+				if (activeDragIdx !== null && (!e.touches || e.touches.length === 0)) {
+					finishDrag(e);
+				}
+			});
 			window.addEventListener('pointercancel', e => { if (activeDragIdx !== null) onCancelOrBlur(e); });
 			window.addEventListener('touchcancel', e => { if (activeDragIdx !== null) onCancelOrBlur(e); });
 			window.addEventListener('blur', e => { if (activeDragIdx !== null) onCancelOrBlur(e); });
@@ -7639,9 +7646,6 @@
 				lastClientX = e.clientX;
 				lastClientY = e.clientY;
 				activeDragIdx = idx;
-
-				window.addEventListener('pointermove', onPointerMove, { passive: false });
-				window.addEventListener('touchmove', onTouchMove, { passive: false });
 
 				holdTimer = setTimeout(() => {
 					if (activeDragIdx === null) return;
