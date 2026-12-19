@@ -316,7 +316,6 @@
 		shioriSaveState: '',
 		pendingCandidateSpotId: 0,
 		selectedCandidateIndex: null,
-		dragPayload: null,
 		mainMap: null,
 		mainMarkers: [],
 		mainMarkersMap: new Map(),
@@ -1989,7 +1988,7 @@
 						</ul>
 					</div>
 					<p style="font-size:13px; color:var(--ym-color-text-muted); line-height:1.6; margin:10px 0 0;">
-						会場横の「絞込」「地図」ボタンでフィルターや地図を開閉できます。右下の「＋」ボタンは長押しで好きな位置へ移動できます。
+						会場横の「絞込」「地図」ボタンでフィルターや地図を開閉できます。
 					</p>
 				</div>
 			</div>
@@ -4142,10 +4141,12 @@
 				const dur = resolvePlacementDurationMinutes(it, false);
 				const isTapSelected = state.selectedCandidateIndex === idx;
 				return `
-					<div class="ym-candidate-chip ${isTapSelected ? 'selected-for-tap' : ''}" data-drag-item-idx="${idx}">
-						<span>${escapeHtml(label)}</span>
-						${owner ? `<button type="button" class="ym-btn-secondary" style="padding:2px 5px; font-size:10px;" data-cycle-candidate-duration="${idx}" title="タップで所要時間を変更">${dur}分</button>` : `<span style="font-size:10px; color:var(--ym-color-text-muted);">${dur}分</span>`}
-						${owner ? `<button type="button" class="ym-btn-secondary" style="padding:2px 6px; font-size:10.5px;" data-tap-select-candidate="${idx}">${isTapSelected ? '枠をタップ' : '配置'}</button>` : ''}
+					<div class="ym-candidate-chip ${isTapSelected ? 'selected-for-tap' : ''}">
+						<span class="ym-candidate-chip-label">${escapeHtml(label)}</span>
+						<div class="ym-candidate-chip-actions">
+							${owner ? `<button type="button" class="ym-btn-secondary" style="padding:2px 6px; font-size:10.5px;" data-cycle-candidate-duration="${idx}" title="タップで所要時間を変更">${dur}分</button>` : `<span style="font-size:10.5px; color:var(--ym-color-text-muted);">${dur}分</span>`}
+							${owner ? `<button type="button" class="${isTapSelected ? 'ym-btn-primary' : 'ym-btn-secondary'}" style="padding:3px 8px; font-size:11px;" data-tap-select-candidate="${idx}">${isTapSelected ? '枠をタップ' : '配置'}</button>` : ''}
+						</div>
 					</div>
 				`;
 			}).join('')
@@ -4338,7 +4339,7 @@
 
 			const firstAccent = getShioriItemAccentKey(first.it, firstSpot);
 			return `
-				<div class="ym-cal-event-card ym-cal-event-block ${isOpen ? 'is-detail-open' : ''}" data-cat-accent="${firstAccent}" style="grid-row:${g.startIdx + 1} / span ${span};" ${g.items.length === 1 ? `data-drag-item-idx="${first.idx}"` : ''} data-open-slot-detail="${g.key}">
+				<div class="ym-cal-event-card ym-cal-event-block ${isOpen ? 'is-detail-open' : ''}" data-cat-accent="${firstAccent}" style="grid-row:${g.startIdx + 1} / span ${span};" data-open-slot-detail="${g.key}">
 					<div class="ym-cal-event-head">
 						<span class="ym-cal-event-head-title">${headerLabel}</span>
 						<div class="ym-cal-event-head-actions">
@@ -4398,9 +4399,10 @@
 				? `
 					<div class="ym-candidate-box">
 						<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-							<strong style="font-size:12px;">候補（「配置」→時間枠タップ／長押しドラッグで登録）</strong>
-							<button type="button" id="ym-shiori-add-candidate-btn" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;">＋ 候補・拠点を追加</button>
+							<strong style="font-size:12px;">候補（「配置」→時間枠タップで登録）</strong>
+							<button type="button" id="ym-shiori-add-candidate-btn" class="ym-btn-secondary" style="padding:4px 9px; font-size:11px;">＋ 候補・拠点を追加</button>
 						</div>
+						${placingItem ? `<div style="font-size:11.5px; color:var(--ym-color-text); margin-top:6px; padding:5px 8px; background:var(--ym-color-bg-sub); border-radius:var(--ym-radius-sm);">「${escapeHtml(placingSpot ? placingSpot.place_name : (placingItem.custom_title || '候補地点'))}」を選択中：下の時間枠をタップして配置（もう一度「枠をタップ」で解除）</div>` : ''}
 						<div class="ym-candidate-list">${candidatesHtml}</div>
 					</div>
 					<div class="ym-shiori-zoom-bar">
@@ -4428,30 +4430,41 @@
 		panel.innerHTML = `
 			<div class="ym-shiori-workspace">
 				<div class="ym-shiori-top-nav">
-					<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-						${isMypageFs
-							? '<button type="button" id="ym-mypage-shiori-back-btn" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;">← マイページ一覧へ戻る</button>'
-							: '<button type="button" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;" data-back-to-shiori-list="1">← しおり一覧へ戻る</button>'}
-						${saveBadgeHtml}
-					</div>
-					<div class="ym-shiori-top-actions">
-						<div class="ym-shiori-top-actions-main">
-							<button type="button" id="ym-shiori-share-preview-btn" class="ym-icon-btn ym-icon-btn-sm" aria-label="共有" title="共有・印刷表示">${SHARE_SVG}</button>
-							${!owner ? `<button type="button" class="ym-icon-btn ${state.likedPlanIds.has(Number(plan.id)) ? 'is-active' : ''}" data-like-shiori-code="${escapeHtml(plan.share_code)}" aria-label="いいね">${state.likedPlanIds.has(Number(plan.id)) ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${plan.likes_count || 0}</span></button>` : ''}
-							${!owner ? `<button type="button" class="ym-btn-primary" style="padding:7px 12px; font-size:12px;" data-clone-shiori-code="${escapeHtml(plan.share_code)}">コピーして使う</button>` : ''}
-							${isEditMode ? `<button type="button" class="ym-btn-primary ym-shiori-save-btn" style="padding:7px 12px; font-size:12px;" data-finish-shiori-edit="1">編集を終える</button>` : ''}
-							${(owner && !isEditMode) ? `<button type="button" class="ym-btn-primary ym-shiori-save-btn" style="padding:7px 12px; font-size:12px;" data-enter-shiori-edit="1">編集する</button>` : ''}
-							${(!isEditMode && !isMypageFs) ? `<button type="button" id="ym-open-create-shiori-btn" class="ym-btn-secondary" style="padding:7px 12px; font-size:12px;">＋ しおり新規作成</button>` : ''}
-						</div>
-						${(isEditMode && Number(plan.id) > 0) ? `<button type="button" class="ym-icon-btn ym-icon-btn-sm ym-plan-trash-btn ym-shiori-delete-icon-btn" data-request-delete-shiori="${plan.id}" data-delete-shiori-code="${escapeHtml(plan.share_code || '')}" data-delete-shiori-title="${escapeHtml(plan.title)}" aria-label="しおりを削除" title="しおりを削除">${TRASH_SVG}</button>` : ''}
-					</div>
+					${isEditMode
+						? `
+							<div class="ym-shiori-top-actions" style="width:100%;">
+								<div class="ym-shiori-top-actions-main">
+									${isMypageFs ? '<button type="button" id="ym-mypage-shiori-back-btn" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;">← マイページ一覧へ戻る</button>' : ''}
+									<button type="button" id="ym-shiori-share-preview-btn" class="ym-icon-btn ym-icon-btn-sm" aria-label="共有" title="共有・印刷表示">${SHARE_SVG}</button>
+									<button type="button" class="ym-btn-primary ym-shiori-save-btn" style="padding:6px 12px; font-size:12px;" data-finish-shiori-edit="1">編集を終える</button>
+									${saveBadgeHtml}
+								</div>
+								${Number(plan.id) > 0 ? `<button type="button" class="ym-icon-btn ym-icon-btn-sm ym-plan-trash-btn ym-shiori-delete-icon-btn" data-request-delete-shiori="${plan.id}" data-delete-shiori-code="${escapeHtml(plan.share_code || '')}" data-delete-shiori-title="${escapeHtml(plan.title)}" aria-label="しおりを削除" title="しおりを削除">${TRASH_SVG}</button>` : ''}
+							</div>
+						`
+						: `
+							<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+								${isMypageFs
+									? '<button type="button" id="ym-mypage-shiori-back-btn" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;">← マイページ一覧へ戻る</button>'
+									: '<button type="button" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;" data-back-to-shiori-list="1">← しおり一覧へ戻る</button>'}
+							</div>
+							<div class="ym-shiori-top-actions">
+								<div class="ym-shiori-top-actions-main">
+									<button type="button" id="ym-shiori-share-preview-btn" class="ym-icon-btn ym-icon-btn-sm" aria-label="共有" title="共有・印刷表示">${SHARE_SVG}</button>
+									${!owner ? `<button type="button" class="ym-icon-btn ${state.likedPlanIds.has(Number(plan.id)) ? 'is-active' : ''}" data-like-shiori-code="${escapeHtml(plan.share_code)}" aria-label="いいね">${state.likedPlanIds.has(Number(plan.id)) ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${plan.likes_count || 0}</span></button>` : ''}
+									${!owner ? `<button type="button" class="ym-btn-primary" style="padding:7px 12px; font-size:12px;" data-clone-shiori-code="${escapeHtml(plan.share_code)}">コピーして使う</button>` : ''}
+									${owner ? `<button type="button" class="ym-btn-primary ym-shiori-save-btn" style="padding:7px 12px; font-size:12px;" data-enter-shiori-edit="1">編集する</button>` : ''}
+									${!isMypageFs ? `<button type="button" id="ym-open-create-shiori-btn" class="ym-btn-secondary" style="padding:7px 12px; font-size:12px;">＋ しおり新規作成</button>` : ''}
+								</div>
+							</div>
+						`}
 				</div>
 
 				<div style="margin-bottom:10px;">
+					<h2 style="margin:0 0 2px; font-size:16px; font-weight:700;">${escapeHtml(plan.title)}</h2>
 					<div style="font-size:11px; color:var(--ym-color-text-muted);">
 						${v ? escapeHtml(getVenueTitle(v)) : ''} / 作成: ${escapeHtml(plan.owner_username)} / ${plan.is_public ? '公開中' : '非公開'}
 					</div>
-					<h2 style="margin:2px 0 0; font-size:16px; font-weight:700;">${escapeHtml(plan.title)}</h2>
 				</div>
 
 				<div class="ym-day-tabs">
@@ -7270,16 +7283,21 @@
 					const item = state.activeShiori.items[state.selectedCandidateIndex];
 					if (item) {
 						const dur = resolvePlacementDurationMinutes(item, false);
+						const spot = item.spot_id ? getSpotById(item.spot_id) : null;
+						const label = spot ? spot.place_name : (item.custom_title || '予定');
 						item.item_type = item.spot_id ? 'spot' : 'custom';
 						item.day_number = state.activeShioriDay;
 						item.custom_time = hour;
 						item.duration_minutes = dur;
 						item.end_time = computeEndTime(hour, dur);
+						state.selectedCandidateIndex = null;
+						state.selectedShioriSlot = floorToZoomStep(hour, state.shioriZoom);
+						schedulePersistActiveShiori();
+						showToast(`「${label}」を ${hour} に配置しました`);
+					} else {
+						state.selectedCandidateIndex = null;
+						rerenderCurrentShioriHost();
 					}
-					state.selectedCandidateIndex = null;
-					state.selectedShioriSlot = hour;
-					schedulePersistActiveShiori();
-					showToast(`${hour} に配置しました`);
 				} else if (!e.target.closest('.ym-cal-event-card')) {
 					state.selectedShioriSlot = (state.selectedShioriSlot === hour) ? '' : hour;
 					rerenderCurrentShioriHost();
@@ -7363,330 +7381,9 @@
 			}
 		}
 
-		function bindShioriDragEvents(containerEl) {
-			if (!containerEl) return;
-
-			const applyDropToHour = (idx, hour) => {
-				if (idx === null || !Number.isInteger(idx) || !state.activeShiori || !Array.isArray(state.activeShiori.items) || !state.activeShiori.items[idx]) return;
-				const prevScrollY = window.scrollY;
-				const item = state.activeShiori.items[idx];
-				const wasScheduled = item.item_type !== 'candidate' && Boolean(item.custom_time);
-				const dur = resolvePlacementDurationMinutes(item, wasScheduled);
-				const spot = item.spot_id ? getSpotById(item.spot_id) : null;
-				const label = spot ? spot.place_name : (item.custom_title || '予定');
-				item.item_type = item.spot_id ? 'spot' : 'custom';
-				item.day_number = state.activeShioriDay;
-				item.custom_time = hour;
-				item.duration_minutes = dur;
-				item.end_time = computeEndTime(hour, dur);
-				state.selectedCandidateIndex = null;
-				state.selectedShioriSlot = floorToZoomStep(hour, state.shioriZoom);
-				schedulePersistActiveShiori();
-				if (Math.abs(window.scrollY - prevScrollY) > 4) {
-					window.scrollTo(0, prevScrollY);
-				}
-				showToast(wasScheduled ? `「${label}」を ${hour} へ変更しました` : `「${label}」を ${hour} に配置しました`);
-			};
-
-			// HTML5 ドラッグ（PCマウス）
-			containerEl.addEventListener('dragstart', e => {
-				if (!state.activeShiori || !isShioriEditing()) return;
-				const dragEl = e.target.closest('[data-drag-item-idx]');
-				if (!dragEl) return;
-				state.dragPayload = Number(dragEl.dataset.dragItemIdx);
-				if (e.dataTransfer) {
-					e.dataTransfer.effectAllowed = 'move';
-					e.dataTransfer.setData('text/plain', String(state.dragPayload));
-				}
-			});
-			containerEl.addEventListener('dragover', e => {
-				if (!state.activeShiori || !isShioriEditing()) return;
-				const calRow = e.target.closest('[data-cal-hour]');
-				if (!calRow) return;
-				e.preventDefault();
-				calRow.classList.add('drag-over');
-			});
-			containerEl.addEventListener('dragleave', e => {
-				const calRow = e.target.closest('[data-cal-hour]');
-				if (calRow) calRow.classList.remove('drag-over');
-			});
-			containerEl.addEventListener('drop', e => {
-				if (!state.activeShiori || !isShioriEditing()) return;
-				const calRow = e.target.closest('[data-cal-hour]');
-				if (!calRow) return;
-				e.preventDefault();
-				calRow.classList.remove('drag-over');
-				const hour = calRow.dataset.calHour;
-				const idx = state.dragPayload;
-				state.dragPayload = null;
-				applyDropToHour(idx, hour);
-			});
-
-			// 長押しポインタドラッグ（スマホ・PC共通：setPointerCapture不使用・全終了経路でcleanupDrag保証）
-			let holdTimer = null;
-			let activeDragIdx = null;
-			let isDragging = false;
-			let startX = 0;
-			let startY = 0;
-			let lastClientX = 0;
-			let lastClientY = 0;
-			let ghostEl = null;
-			let cancelZoneEl = null;
-			let hoveredRow = null;
-			let scrollRafId = 0;
-
-			const stopAutoScroll = () => {
-				if (scrollRafId) {
-					cancelAnimationFrame(scrollRafId);
-					scrollRafId = 0;
-				}
-			};
-
-			// 移動中に毎回、指の座標からキャンセル領域／ドロップ先スロット（Y座標ベース）を判定して記憶する
-			let isOverCancelZone = false;
-			let activeDropHour = '';
-
-			const findDropTargetAt = (x, y) => {
-				let overCancel = false;
-				if (cancelZoneEl) {
-					const cz = cancelZoneEl.getBoundingClientRect();
-					overCancel = (y >= cz.top && y <= cz.bottom && x >= cz.left && x <= cz.right);
-				}
-				let calRow = null;
-				if (!overCancel) {
-					const scopedRows = containerEl.querySelectorAll('[data-cal-hour]');
-					const rows = scopedRows.length ? scopedRows : document.querySelectorAll('[data-cal-hour]');
-					for (const row of rows) {
-						const r = row.getBoundingClientRect();
-						if (r.height > 0 && y >= r.top && y < r.bottom && x >= r.left - 80 && x <= r.right + 32) {
-							calRow = row;
-							break;
-						}
-					}
-				}
-				return { overCancel, calRow };
-			};
-
-			const updateDragPosition = (clientX, clientY) => {
-				lastClientX = clientX;
-				lastClientY = clientY;
-				if (ghostEl) {
-					ghostEl.style.left = `${clientX}px`;
-					ghostEl.style.top = `${clientY}px`;
-				}
-				const { overCancel, calRow } = findDropTargetAt(clientX, clientY);
-				isOverCancelZone = overCancel;
-				activeDropHour = (!overCancel && calRow) ? String(calRow.dataset.calHour || '') : '';
-				if (cancelZoneEl) {
-					cancelZoneEl.classList.toggle('is-over', overCancel);
-				}
-				if (hoveredRow && hoveredRow !== calRow) {
-					hoveredRow.classList.remove('drag-over', 'is-drop-target');
-					hoveredRow = null;
-				}
-				if (!overCancel && calRow) {
-					hoveredRow = calRow;
-					hoveredRow.classList.add('drag-over', 'is-drop-target');
-				}
-			};
-
-			const runAutoScrollLoop = () => {
-				if (!isDragging) {
-					stopAutoScroll();
-					return;
-				}
-				const edgePx = 60;
-				const vh = window.innerHeight || 700;
-				let delta = 0;
-				if (lastClientY < edgePx) {
-					delta = -Math.max(4, Math.round((edgePx - lastClientY) / 5));
-				} else if (lastClientY > vh - edgePx - 56) {
-					if (!(cancelZoneEl && cancelZoneEl.classList.contains('is-over'))) {
-						delta = Math.max(4, Math.round((lastClientY - (vh - edgePx - 56)) / 5));
-					}
-				}
-				if (delta !== 0) {
-					window.scrollBy(0, delta);
-				}
-				scrollRafId = requestAnimationFrame(runAutoScrollLoop);
-			};
-
-			const onPointerMove = e => {
-				if (activeDragIdx === null) return;
-				if (!isDragging) {
-					if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) {
-						cleanupDrag();
-					}
-					return;
-				}
-				e.preventDefault();
-				updateDragPosition(e.clientX, e.clientY);
-			};
-
-			const onTouchMove = e => {
-				if (!isDragging) return;
-				e.preventDefault();
-				if (e.touches && e.touches[0]) {
-					updateDragPosition(e.touches[0].clientX, e.touches[0].clientY);
-				}
-			};
-
-			let isFinishing = false;
-
-			const finishDrag = e => {
-				// pointerup と touchend の二重実行・非ドラッグ時の誤発火を防ぐ
-				if (isFinishing || activeDragIdx === null) return;
-				if (!isDragging) {
-					cleanupDrag();
-					return;
-				}
-				isFinishing = true;
-				// 1. 状態をローカル変数へ退避
-				const droppedIdx = activeDragIdx;
-				let dropX = lastClientX;
-				let dropY = lastClientY;
-				if (e && e.changedTouches && e.changedTouches[0]) {
-					dropX = e.changedTouches[0].clientX;
-					dropY = e.changedTouches[0].clientY;
-				} else if (e && typeof e.clientX === 'number' && typeof e.clientY === 'number' && (e.clientX !== 0 || e.clientY !== 0)) {
-					dropX = e.clientX;
-					dropY = e.clientY;
-				}
-
-				const prevDropHour = activeDropHour;
-				let overCancel = false;
-				let targetHour = '';
-				try {
-					// 離した座標で最終再判定し、取れなければ移動中に記憶した prevDropHour をフォールバック使用する
-					updateDragPosition(dropX, dropY);
-					overCancel = isOverCancelZone;
-					targetHour = overCancel ? '' : (activeDropHour || prevDropHour);
-				} finally {
-					// 2. 先にクリーンアップ
-					cleanupDrag();
-				}
-
-				// ドラッグ直後の誤タップは短時間だけ抑止（クリックが来なくても次のタップを食わないよう自動解除）
-				const suppressClick = ev => {
-					ev.stopPropagation();
-					ev.preventDefault();
-					containerEl.removeEventListener('click', suppressClick, true);
-				};
-				containerEl.addEventListener('click', suppressClick, true);
-				setTimeout(() => containerEl.removeEventListener('click', suppressClick, true), 350);
-
-				try {
-					if (overCancel) {
-						showToast('移動をキャンセルしました');
-					} else if (targetHour) {
-						// 3. データ更新＋同期再描画（保存はdebounceで非同期）
-						applyDropToHour(droppedIdx, targetHour);
-					}
-				} finally {
-					isFinishing = false;
-				}
-			};
-
-			const onCancelOrBlur = e => {
-				// タッチでドラッグ成立後の pointercancel はスクロール介入によるもの。touchend/touchcancel 側で確定・終了する
-				if (e && e.type === 'pointercancel' && e.pointerType === 'touch' && isDragging) return;
-				cleanupDrag();
-			};
-
-			const cleanupDrag = () => {
-				clearTimeout(holdTimer);
-				holdTimer = null;
-				stopAutoScroll();
-				if (hoveredRow) {
-					hoveredRow.classList.remove('drag-over', 'is-drop-target');
-					hoveredRow = null;
-				}
-				if (ghostEl) {
-					ghostEl.remove();
-					ghostEl = null;
-				}
-				if (cancelZoneEl) {
-					cancelZoneEl.remove();
-					cancelZoneEl = null;
-				}
-				isOverCancelZone = false;
-				activeDropHour = '';
-				document.querySelectorAll('.ym-drag-cancel-zone, .ym-drag-ghost').forEach(el => el.remove());
-				document.querySelectorAll('.is-drop-target, .drag-over').forEach(el => el.classList.remove('is-drop-target', 'drag-over'));
-				document.body.classList.remove('ym-shiori-dragging');
-				isDragging = false;
-				activeDragIdx = null;
-			};
-
-			containerEl.addEventListener('contextmenu', e => {
-				if (isDragging || activeDragIdx !== null) {
-					e.preventDefault();
-				}
-			});
-
-			// 移動・終了系リスナーはすべて初期化時に常設（進行中タッチでも確実に preventDefault / touchend を捕捉するため）
-			window.addEventListener('pointermove', onPointerMove, { passive: false });
-			window.addEventListener('touchmove', onTouchMove, { passive: false });
-			window.addEventListener('pointerup', e => { if (activeDragIdx !== null) finishDrag(e); });
-			window.addEventListener('touchend', e => {
-				if (activeDragIdx !== null && (!e.touches || e.touches.length === 0)) {
-					finishDrag(e);
-				}
-			});
-			window.addEventListener('pointercancel', e => { if (activeDragIdx !== null) onCancelOrBlur(e); });
-			window.addEventListener('touchcancel', e => { if (activeDragIdx !== null) onCancelOrBlur(e); });
-			window.addEventListener('blur', e => { if (activeDragIdx !== null) onCancelOrBlur(e); });
-
-			containerEl.addEventListener('pointerdown', e => {
-				if (!state.activeShiori || !isShioriEditing()) return;
-				if (e.button !== 0 && e.pointerType === 'mouse') return;
-				if (e.target.closest('[data-cancel-shiori-item], button, a, select, textarea, input, .ym-cal-inline-detail, .ym-cal-event-detail-toggle')) return;
-				const dragEl = e.target.closest('[data-drag-item-idx]');
-				if (!dragEl) return;
-
-				const idx = Number(dragEl.dataset.dragItemIdx);
-				const item = state.activeShiori.items[idx];
-				if (!item) return;
-
-				cleanupDrag();
-				startX = e.clientX;
-				startY = e.clientY;
-				lastClientX = e.clientX;
-				lastClientY = e.clientY;
-				activeDragIdx = idx;
-
-				holdTimer = setTimeout(() => {
-					if (activeDragIdx === null) return;
-					isDragging = true;
-					document.body.classList.add('ym-shiori-dragging');
-					const spot = item.spot_id ? getSpotById(item.spot_id) : null;
-					const label = spot ? spot.place_name : (item.custom_title || '予定');
-
-					ghostEl = document.createElement('div');
-					ghostEl.className = 'ym-drag-ghost';
-					ghostEl.textContent = label;
-					ghostEl.style.left = `${lastClientX}px`;
-					ghostEl.style.top = `${lastClientY}px`;
-					document.body.appendChild(ghostEl);
-
-					cancelZoneEl = document.createElement('div');
-					cancelZoneEl.className = 'ym-drag-cancel-zone';
-					cancelZoneEl.textContent = 'キャンセル';
-					document.body.appendChild(cancelZoneEl);
-
-					if (navigator.vibrate) {
-						try { navigator.vibrate(15); } catch (err) {}
-					}
-					runAutoScrollLoop();
-				}, 320);
-			});
-		}
-
 		panelEl.addEventListener('click', e => handlePanelClickEvent(panelEl, e));
 		panelEl.addEventListener('change', handlePanelChangeEvent);
 		panelEl.addEventListener('input', handlePanelInputEvent);
-		bindShioriDragEvents(panelEl);
-		bindShioriDragEvents(mypageEl);
 
 		document.getElementById('ym-active-shiori-dock-wrap').addEventListener('click', e => {
 			if (e.target.id === 'ym-return-shiori-btn') {
