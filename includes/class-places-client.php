@@ -148,7 +148,7 @@ class YM_Places_Client {
 				'timeout' => 10,
 				'headers' => self::build_request_headers(
 					$api_key,
-					'id,displayName,formattedAddress,location,regularOpeningHours,rating,userRatingCount,photos,types'
+					'id,displayName,formattedAddress,location,regularOpeningHours,rating,userRatingCount,types'
 				),
 			)
 		);

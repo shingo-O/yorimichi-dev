@@ -305,7 +305,8 @@
 		activeShioriDay: 1,
 		shioriViewMode: 'matrix',
 		shioriMode: 'view',
-		plansSubTab: 'public',
+		plansSubTab: (loadSavedJson(STORAGE_KEYS.auth, null) && loadSavedJson(STORAGE_KEYS.auth, null).user) ? 'mine' : 'public',
+		plansSubTabManuallyChosen: false,
 		myPlansLoading: false,
 		myPlansError: '',
 		planPreviewTabByCode: {},
@@ -540,19 +541,23 @@
 			state.myPlansCollapsedCodes.clear();
 			state.myPlansExpandedCodes.clear();
 			state.onlyMyQuestions = false;
+			state.plansSubTab = 'public';
+			state.plansSubTabManuallyChosen = false;
 			if (state.activeShiori) {
 				const guestCodes = loadSavedJson(STORAGE_KEYS.guestShioriCodes, []).map(String);
 				const isLocalGuestPlan = Boolean(state.activeShiori.is_guest && guestCodes.includes(String(state.activeShiori.share_code || '')));
-				if (!isLocalGuestPlan) {
+				if (!isLocalGuestPlan || state.shioriMode !== 'edit') {
 					state.activeShiori = null;
 					state.shioriMode = 'view';
 					state.selectedShioriSlot = '';
 					state.selectedCandidateKey = null;
-		state.expandedCandidateKey = null;
+					state.expandedCandidateKey = null;
 					state.mypageShioriFullscreen = false;
 					localStorage.removeItem(STORAGE_KEYS.activeShioriCode);
 				}
 			}
+		} else if (authObj && authObj.user && !state.plansSubTabManuallyChosen) {
+			state.plansSubTab = 'mine';
 		}
 		updateHeaderAuthButton();
 	}
@@ -1170,9 +1175,116 @@
 		`;
 	}
 
+	const spotRandomPhotoIdxCache = new Map();
+
+	function isGoogleLegacyPhotoUrl(url) {
+		const u = String(url || '');
+		return !u || u.includes('yorimichi-cache/photos/') || u.includes('places.googleapis.com');
+	}
+
+	function getSpotUserPhotos(spot) {
+		if (!spot) return [];
+		if (Array.isArray(spot.user_photos) && spot.user_photos.length > 0) {
+			return spot.user_photos
+				.map(p => (typeof p === 'string' ? { url: p } : p))
+				.filter(p => p && p.url && !isGoogleLegacyPhotoUrl(p.url));
+		}
+		const fallback = spot.photo_url || spot.image_url || '';
+		if (fallback && !isGoogleLegacyPhotoUrl(fallback)) {
+			return [{ url: fallback }];
+		}
+		return [];
+	}
+
 	function getSpotPhotoUrl(spot) {
-		if (!spot) return '';
-		return spot.photo_url || spot.image_url || (spot.extra && spot.extra.photo_url) || '';
+		const photos = getSpotUserPhotos(spot);
+		if (!photos.length) return '';
+		if (photos.length === 1) return photos[0].url;
+		const sid = Number(spot.id || 0);
+		if (!spotRandomPhotoIdxCache.has(sid)) {
+			spotRandomPhotoIdxCache.set(sid, Math.floor(Math.random() * photos.length));
+		}
+		const idx = spotRandomPhotoIdxCache.get(sid) % photos.length;
+		return photos[idx].url;
+	}
+
+	function renderSpotPhotoGalleryHtml(spot) {
+		const photos = getSpotUserPhotos(spot);
+		if (!photos.length) return '';
+		const sid = Number(spot.id || 0);
+		return `
+			<div class="ym-spot-photo-strip" aria-label="ユーザー投稿写真">
+				${photos.map((p, i) => `
+					<button type="button" class="ym-spot-photo-strip-btn" data-open-photo-viewer-spot="${sid}" data-open-photo-viewer-idx="${i}" aria-label="写真を拡大表示">
+						<img src="${escapeHtml(p.url)}" alt="${escapeHtml(spot.place_name || '店舗写真')}" class="ym-spot-photo-strip-img" loading="lazy">
+					</button>
+				`).join('')}
+			</div>
+		`;
+	}
+
+	function openPhotoViewerModal(photos, startIdx = 0) {
+		if (!Array.isArray(photos) || !photos.length) return;
+		let curIdx = Math.max(0, Math.min(photos.length - 1, Number(startIdx || 0)));
+		let modal = document.getElementById('ym-photo-viewer-modal');
+		if (!modal) {
+			modal = document.createElement('div');
+			modal.id = 'ym-photo-viewer-modal';
+			modal.className = 'ym-modal-backdrop';
+			modal.setAttribute('role', 'dialog');
+			modal.setAttribute('aria-modal', 'true');
+			document.body.appendChild(modal);
+		}
+		const render = () => {
+			const cur = photos[curIdx];
+			modal.innerHTML = `
+				<div class="ym-modal ym-photo-viewer-dialog">
+					<div class="ym-modal-header">
+						<span style="font-size:12px; color:var(--ym-color-text-muted);">${curIdx + 1} / ${photos.length}</span>
+						<button type="button" class="ym-close-btn" data-close-photo-viewer="1" aria-label="閉じる">×</button>
+					</div>
+					<div class="ym-photo-viewer-stage">
+						<img src="${escapeHtml(cur.url)}" alt="投稿写真" class="ym-photo-viewer-img">
+					</div>
+					${photos.length > 1 ? `
+						<div style="display:flex; justify-content:space-between; gap:8px; margin-top:10px;">
+							<button type="button" class="ym-btn-secondary" data-photo-viewer-nav="-1">← 前へ</button>
+							<button type="button" class="ym-btn-secondary" data-photo-viewer-nav="1">次へ →</button>
+						</div>
+					` : ''}
+				</div>
+			`;
+		};
+		const close = () => {
+			modal.classList.remove('open');
+			document.removeEventListener('keydown', onKeyDown);
+		};
+		const onKeyDown = ev => {
+			if (ev.key === 'Escape') close();
+			if (ev.key === 'ArrowLeft' && photos.length > 1) {
+				curIdx = (curIdx - 1 + photos.length) % photos.length;
+				render();
+			}
+			if (ev.key === 'ArrowRight' && photos.length > 1) {
+				curIdx = (curIdx + 1) % photos.length;
+				render();
+			}
+		};
+		modal.onclick = ev => {
+			if (ev.target === modal || (ev.target.closest && ev.target.closest('[data-close-photo-viewer]'))) {
+				close();
+				return;
+			}
+			const navBtn = ev.target.closest ? ev.target.closest('[data-photo-viewer-nav]') : null;
+			if (navBtn) {
+				const delta = Number(navBtn.dataset.photoViewerNav || 0);
+				curIdx = (curIdx + delta + photos.length) % photos.length;
+				render();
+			}
+		};
+		render();
+		modal.classList.add('open');
+		document.addEventListener('keydown', onKeyDown);
 	}
 
 	function buildGoogleMapsPlaceUrl(placeOrName, placeId) {
@@ -1624,7 +1736,8 @@
 		const params = new URLSearchParams(window.location.search);
 		const qId = Number(params.get('q') || 0);
 		const picksParam = params.get('picks') || '';
-		const shioriCode = localStorage.getItem(STORAGE_KEYS.activeShioriCode) || '';
+		// URLの ?shiori= 共有リンク直アクセス時のみ個別しおりを開き、通常起動時は一覧画面をデフォルト表示する
+		const shioriCode = params.get('shiori') || '';
 
 		if (picksParam) {
 			state.picksSpotIds = picksParam
@@ -1931,11 +2044,12 @@
 					</div>
 					<form id="ym-create-shiori-form">
 						<div class="ym-form-group">
-							<label class="ym-label">しおりタイトル（必須）</label>
+							<p class="ym-required-legend"><span class="ym-required-mark" aria-hidden="true">*</span> は必須項目です</p>
+							<label class="ym-label">しおりタイトル<span class="ym-required-mark" aria-hidden="true">*</span></label>
 							<input type="text" id="ym-shiori-title" class="ym-input" maxlength="80" placeholder="例：アピクラ広島 遠征しおり" required>
 						</div>
 						<div class="ym-form-group">
-							<label class="ym-label">会場（必須）</label>
+							<label class="ym-label">会場<span class="ym-required-mark" aria-hidden="true">*</span></label>
 							<select id="ym-shiori-venue" class="ym-select" required></select>
 						</div>
 						<div id="ym-shiori-live-dates-wrap" class="ym-form-group" style="display:none;">
@@ -2019,7 +2133,7 @@
 						</div>
 
 						<div class="ym-form-group ym-search-wrap">
-							<label class="ym-label">店名・スポット名（必須）</label>
+							<label class="ym-label">店名・スポット名<span class="ym-required-mark" aria-hidden="true">*</span></label>
 							<input type="text" id="ym-spot-name" class="ym-input" autocomplete="off" maxlength="120" placeholder="検索または地図タップで選択" required>
 							<div id="ym-spot-autocomplete-list" class="ym-autocomplete-dropdown"></div>
 							<div id="ym-spot-selected-badge" style="margin-top:4px; font-size:11.5px; font-weight:700; color:var(--ym-color-text);"></div>
@@ -2370,7 +2484,8 @@
 						${staticTags.length ? `<div class="ym-static-tags-wrap">${staticTags.map(t => `<span class="ym-static-tag">${escapeHtml(t)}</span>`).join('')}</div>` : ''}
 					</div>
 					<div class="ym-spot-card-side${photoUrl ? '' : ' is-no-thumb'}">
-						${photoUrl ? `<div class="ym-spot-thumb-wrap"><img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(spot.place_name)}" class="ym-spot-thumb-img" loading="lazy"></div>` : ''}
+						${photoUrl ? `<div class="ym-spot-thumb-wrap"><img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(spot.place_name)}" class="ym-spot-thumb-img" loading="lazy">${getSpotUserPhotos(spot).length > 1 ? `<span class="ym-spot-photo-count">${getSpotUserPhotos(spot).length}枚</span>` : ''}</div>` : ''}
+			${renderSpotPhotoGalleryHtml(spot)}
 						<details class="ym-more-menu" data-stop-card-click="1">
 							<summary aria-label="その他の操作">⋯</summary>
 							<div class="ym-more-dropdown">
@@ -2802,7 +2917,8 @@
 								${renderBusinessHoursHtml(spot, true)}
 								<p style="margin:0 0 8px; font-size:12.5px; color:var(--ym-color-text);">${escapeHtml(report.comment)}</p>
 							</div>
-							${photoUrl ? `<div class="ym-spot-thumb-wrap"><img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(spot.place_name)}" class="ym-spot-thumb-img" loading="lazy"></div>` : ''}
+							${photoUrl ? `<div class="ym-spot-thumb-wrap"><img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(spot.place_name)}" class="ym-spot-thumb-img" loading="lazy">${getSpotUserPhotos(spot).length > 1 ? `<span class="ym-spot-photo-count">${getSpotUserPhotos(spot).length}枚</span>` : ''}</div>` : ''}
+			${renderSpotPhotoGalleryHtml(spot)}
 						</div>
 						<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
 							<button type="button" class="ym-btn-secondary" data-focus-spot="${spot.id}">地図</button>
@@ -2942,22 +3058,169 @@
 		cardEl.classList.add('open');
 	}
 
+	function filterCandidateSpotsForQuestion(spots, question, venue) {
+		const list = Array.isArray(spots) ? spots : [];
+		const vid = venue ? Number(venue.id || 0) : Number((question && question.venue_id) || 0);
+		const normQCat = question ? normalizeCatKey(question.category) : '';
+		const useCatFilter = Boolean(normQCat && normQCat !== 'all' && normQCat !== 'other');
+		const qSlot = question ? String(question.time_slot || '').trim() : '';
+		const useSlotFilter = Boolean(qSlot && qSlot !== 'all' && qSlot !== 'anytime');
+
+		return list.filter(s => {
+			if (!s) return false;
+			if (vid > 0 && Number(s.venue_id) !== vid) return false;
+			if (useCatFilter) {
+				const sCat = normalizeCatKey(s.category);
+				const alsoLocal = Boolean(s.extra && (s.extra.also_local_food || (Array.isArray(s.extra.categories) && s.extra.categories.includes('local_food'))));
+				const catMatch = (sCat === normQCat) || (normQCat === 'local_food' && alsoLocal);
+				if (!catMatch) return false;
+			}
+			if (useSlotFilter) {
+				const sSlot = String(s.time_slot || '').trim();
+				const slotMatch = (!sSlot || sSlot === 'anytime' || sSlot === qSlot);
+				if (!slotMatch) return false;
+			}
+			return true;
+		});
+	}
+
 	function syncHelperCategoryButtons() {
 		const grid = document.getElementById('ym-helper-cat-grid');
 		if (!grid) return;
+		const locked = state.helperLockedCategory || '';
+		const lockedLocal = Boolean(state.helperLockedLocalFood);
 		grid.querySelectorAll('.ym-push-btn').forEach(btn => {
 			const val = btn.dataset.val;
 			btn.classList.remove('selected', 'is-locked');
 			btn.disabled = false;
+			btn.setAttribute('aria-disabled', 'false');
 
-			if (state.helperLockedCategory && val === state.helperLockedCategory) {
-				btn.classList.add('selected', 'is-locked');
-				btn.disabled = true;
-			} else if (val === 'local_food' && state.helperLocalFoodSelected) {
-				btn.classList.add('selected');
-			} else if (!state.helperLockedCategory && val === 'ramen') {
-				btn.classList.add('selected');
+			if (val === 'local_food') {
+				if (lockedLocal) {
+					btn.classList.add('selected', 'is-locked');
+					btn.disabled = true;
+					btn.setAttribute('aria-disabled', 'true');
+				} else if (state.helperLocalFoodSelected) {
+					btn.classList.add('selected');
+				}
+				return;
 			}
+
+			if (locked && locked !== 'local_food') {
+				// パターン1・3: 主ジャンル指定あり → 指定ジャンル固定、他ジャンルは選択不可
+				if (val === locked) {
+					btn.classList.add('selected', 'is-locked');
+					btn.disabled = true;
+					btn.setAttribute('aria-disabled', 'true');
+				} else {
+					btn.disabled = true;
+					btn.setAttribute('aria-disabled', 'true');
+				}
+			} else if (locked === 'local_food') {
+				// パターン2: local_food のみ固定 → 他ジャンルは単一選択可
+				if (state.helperExtraCategory && val === state.helperExtraCategory) {
+					btn.classList.add('selected');
+				}
+			} else {
+				// パターン4: ロックなし → 全ジャンル選択可（初期 ramen）
+				if (state.helperExtraCategory) {
+					if (val === state.helperExtraCategory) btn.classList.add('selected');
+				} else if (val === 'ramen') {
+					btn.classList.add('selected');
+				}
+			}
+		});
+	}
+
+	function renderHelperPinStripAndSummary(q, v) {
+		const existingAnswers = getAnswersForQuestion(q.id).map(a => a.spot);
+		const existingAnswerIds = new Set(existingAnswers.map(s => Number(s.id)));
+		const venueSpots = state.helperFilterEnabled
+			? filterCandidateSpotsForQuestion(state.spots, q, v)
+			: state.spots.filter(s => !v || Number(s.venue_id) === Number(v.id));
+
+		const candidateMap = new Map();
+		existingAnswers.forEach(s => candidateMap.set(s.id, s));
+		venueSpots.forEach(s => candidateMap.set(s.id, s));
+		const pinCandidates = Array.from(candidateMap.values()).slice(0, 15);
+
+		const stripEl = document.getElementById('ym-helper-pin-strip');
+		if (!stripEl) return pinCandidates;
+
+		let filterBarEl = document.getElementById('ym-helper-filter-bar');
+		if (!filterBarEl && stripEl.parentNode) {
+			filterBarEl = document.createElement('div');
+			filterBarEl.id = 'ym-helper-filter-bar';
+			filterBarEl.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px; font-size:11.5px; color:var(--ym-color-text-muted);';
+			stripEl.parentNode.insertBefore(filterBarEl, stripEl);
+		}
+		if (filterBarEl) {
+			const condParts = [];
+			const normCat = normalizeCatKey(q.category);
+			if (normCat && normCat !== 'all' && normCat !== 'other' && CATEGORIES[normCat]) {
+				condParts.push(CATEGORIES[normCat].label || CATEGORIES[normCat].shortLabel);
+			}
+			const qSlot = String(q.time_slot || '').trim();
+			if (qSlot && qSlot !== 'all' && qSlot !== 'anytime' && TIME_SLOTS[qSlot]) {
+				condParts.push(TIME_SLOTS[qSlot].label || TIME_SLOTS[qSlot].shortLabel);
+			}
+			const summaryText = state.helperFilterEnabled && condParts.length
+				? `募集条件（${condParts.join(' / ')}）で絞り込み中：${pinCandidates.length}件`
+				: `この会場の登録済みスポット全表示：${pinCandidates.length}件`;
+			const toggleLabel = state.helperFilterEnabled ? '条件を外して全表示' : '条件で絞り込む';
+			filterBarEl.innerHTML = `
+				<span>${escapeHtml(summaryText)}</span>
+				${condParts.length ? `<button type="button" class="ym-btn-secondary" style="padding:2px 8px; font-size:11px;" id="ym-helper-filter-toggle-btn">${toggleLabel}</button>` : ''}
+			`;
+			const tBtn = document.getElementById('ym-helper-filter-toggle-btn');
+			if (tBtn) {
+				tBtn.onclick = () => {
+					state.helperFilterEnabled = !state.helperFilterEnabled;
+					const nextPins = renderHelperPinStripAndSummary(q, v);
+					refreshHelperMapSpotPins(v, nextPins);
+				};
+			}
+		}
+
+		stripEl.innerHTML = pinCandidates.length
+			? pinCandidates.map(s => {
+				const isAns = existingAnswerIds.has(Number(s.id));
+				return `<button type="button" class="ym-helper-pin-chip ${isAns ? 'is-existing-answer' : ''}" data-pick-existing-spot="${s.id}">${isAns ? '[回答済] ' : ''}${escapeHtml(s.place_name)}</button>`;
+			}).join('')
+			: '<span style="font-size:11px; color:var(--ym-color-text-muted);">募集条件に合う登録済みスポットはまだありません。上の検索バーまたは地図タップから選択できます。</span>';
+
+		return pinCandidates;
+	}
+
+	async function refreshHelperMapSpotPins(venue, pinCandidates) {
+		if (!state.helperMap) return;
+		const ready = await waitForGoogleMaps(3000);
+		if (!ready) return;
+		const { AdvancedMarkerElement } = await google.maps.importLibrary('marker');
+		state.helperMarkers.forEach(m => { m.map = null; });
+		state.helperMarkers = [];
+		if (venue && venue.lat) {
+			state.helperMarkers.push(new AdvancedMarkerElement({
+				position: { lat: Number(venue.lat), lng: Number(venue.lng) },
+				map: state.helperMap,
+				title: getVenueTitle(venue),
+				zIndex: 300,
+				collisionBehavior: getMarkerCollisionBehavior(),
+				content: createAdvMarkerPin('is-venue', getVenueTitle(venue))
+			}));
+		}
+		(pinCandidates || []).forEach(sp => {
+			if (!sp || !sp.lat || !sp.lng) return;
+			const marker = new AdvancedMarkerElement({
+				position: { lat: Number(sp.lat), lng: Number(sp.lng) },
+				map: state.helperMap,
+				title: sp.place_name,
+				zIndex: 120,
+				collisionBehavior: getMarkerCollisionBehavior(),
+				content: createAdvMarkerPin('is-spot', sp.place_name)
+			});
+			marker.addListener('click', () => selectExistingSpotForHelper(sp));
+			state.helperMarkers.push(marker);
 		});
 	}
 
@@ -2966,9 +3229,13 @@
 		if (!q) return;
 		state.helperQuestionId = q.id;
 		state.helperSelectedPlace = null;
+		state.helperFilterEnabled = true;
 		const normCat = normalizeCatKey(q.category);
-		state.helperLockedCategory = (normCat && normCat !== 'other') ? normCat : '';
-		state.helperLocalFoodSelected = (normCat === 'local_food');
+		const qAlsoLocal = Boolean(q.extra && q.extra.also_local_food);
+		state.helperLockedCategory = (normCat && normCat !== 'all' && normCat !== 'other') ? normCat : '';
+		state.helperLockedLocalFood = (normCat === 'local_food' || qAlsoLocal);
+		state.helperLocalFoodSelected = state.helperLockedLocalFood;
+		state.helperExtraCategory = '';
 
 		const v = getVenueById(q.venue_id) || getVenueById(state.selectedVenueId) || state.venues[0];
 		const conditionTags = [
@@ -2998,21 +3265,7 @@
 			document.getElementById('ym-helper-nickname').value = state.auth.user.display_name || state.auth.user.username;
 		}
 
-		const existingAnswerIds = new Set(getAnswersForQuestion(q.id).map(a => Number(a.spot.id)));
-		const venueSpots = state.spots.filter(s => v && Number(s.venue_id) === Number(v.id));
-		const existingAnswers = getAnswersForQuestion(q.id).map(a => a.spot);
-		const candidateMap = new Map();
-		existingAnswers.forEach(s => candidateMap.set(s.id, s));
-		venueSpots.forEach(s => candidateMap.set(s.id, s));
-		const pinCandidates = Array.from(candidateMap.values()).slice(0, 15);
-
-		const stripEl = document.getElementById('ym-helper-pin-strip');
-		stripEl.innerHTML = pinCandidates.length
-			? pinCandidates.map(s => {
-				const isAns = existingAnswerIds.has(Number(s.id));
-				return `<button type="button" class="ym-helper-pin-chip ${isAns ? 'is-existing-answer' : ''}" data-pick-existing-spot="${s.id}">${isAns ? '[回答済] ' : ''}${escapeHtml(s.place_name)}</button>`;
-			}).join('')
-			: '<span style="font-size:11px; color:var(--ym-color-text-muted);">登録済みピンはまだありません。地図タップまたは下の検索欄から選べます。</span>';
+		const pinCandidates = renderHelperPinStripAndSummary(q, v);
 
 		document.getElementById('ym-helper-modal').classList.add('open');
 		setTimeout(() => initHelperGoogleMap(v, pinCandidates), 60);
@@ -3516,7 +3769,7 @@
 								${s.comment ? `<div class="ym-comment-label">おすすめコメント${s.nickname ? `・${escapeHtml(s.nickname)}` : ''}</div><p class="ym-card-body">${escapeHtml(s.comment)}</p>` : ''}
 								${staticTags.length ? `<div class="ym-static-tags-wrap">${staticTags.map(t => `<span class="ym-static-tag">${escapeHtml(t)}</span>`).join('')}</div>` : ''}
 							</div>
-							${photoUrl ? `<div class="ym-spot-card-side"><div class="ym-spot-thumb-wrap"><img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(s.place_name)}" class="ym-spot-thumb-img" loading="lazy"></div></div>` : ''}
+							${photoUrl ? `<div class="ym-spot-card-side"><div class="ym-spot-thumb-wrap"><img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(s.place_name)}" class="ym-spot-thumb-img" loading="lazy">${getSpotUserPhotos(s).length > 1 ? `<span class="ym-spot-photo-count">${getSpotUserPhotos(s).length}枚</span>` : ''}</div></div>` : ''}
 						</div>
 						<div class="ym-spot-bottom-actions">
 							<div class="ym-spot-flat-actions">
@@ -5287,22 +5540,27 @@
 		if (!bodyEl) return;
 
 		if (state.pendingCredentials) {
-			titleEl.textContent = 'ログイン情報の保管';
+			titleEl.textContent = 'ログイン情報の保管（重要）';
 			const creds = state.pendingCredentials;
+			const nick = creds.display_name || (state.auth && state.auth.user && (state.auth.user.display_name || state.auth.user.username)) || '';
+			const bundleText = `ログインID: ${creds.username}\nパスワード: ${creds.password}${nick ? `\nニックネーム: ${nick}` : ''}`;
 			bodyEl.innerHTML = `
 				<div class="ym-cred-box">
-					<p style="margin:0 0 8px; font-size:13px; font-weight:700;">スクリーンショットまたはメモで保管してください（パスワードは再表示されません）</p>
-					<div class="ym-cred-row">
-						<span>ID: ${escapeHtml(creds.username)}</span>
-						<button type="button" class="ym-btn-secondary" style="padding:3px 8px; font-size:11px;" data-copy-text="${escapeHtml(creds.username)}">コピー</button>
+					<p style="margin:0 0 8px; font-size:12.5px; font-weight:700; line-height:1.45;">スクリーンショットまたはメモで保管してください（パスワードは再表示されません）</p>
+					<div class="ym-cred-mono-block">
+						<div class="ym-cred-row">
+							<span>ログインID: <strong class="ym-cred-mono">${escapeHtml(creds.username)}</strong></span>
+							<button type="button" class="ym-btn-secondary" style="padding:3px 8px; font-size:11px;" data-copy-text="${escapeHtml(creds.username)}">コピー</button>
+						</div>
+						<div class="ym-cred-row">
+							<span>パスワード: <strong class="ym-cred-mono">${escapeHtml(creds.password)}</strong></span>
+							<button type="button" class="ym-btn-secondary" style="padding:3px 8px; font-size:11px;" data-copy-text="${escapeHtml(creds.password)}">コピー</button>
+						</div>
+						${nick ? `<div class="ym-cred-row"><span>ニックネーム: <strong class="ym-cred-mono">${escapeHtml(nick)}</strong></span></div>` : ''}
 					</div>
-					<div class="ym-cred-row">
-						<span>PW: ${escapeHtml(creds.password)}</span>
-						<button type="button" class="ym-btn-secondary" style="padding:3px 8px; font-size:11px;" data-copy-text="${escapeHtml(creds.password)}">コピー</button>
-					</div>
-					<button type="button" class="ym-btn-primary" style="width:100%; margin-top:10px;" data-copy-text="ID: ${escapeHtml(creds.username)}\nPW: ${escapeHtml(creds.password)}">まとめてコピー</button>
+					<button type="button" id="ym-cred-copy-all-btn" class="ym-btn-primary" style="width:100%; margin-top:10px;" data-copy-text="${escapeHtml(bundleText)}">ID・パスワードをまとめてコピー</button>
 				</div>
-				<button type="button" id="ym-cred-done-btn" class="ym-btn-secondary" style="width:100%;">マイページへ</button>
+				<button type="button" id="ym-cred-done-btn" class="ym-btn-secondary" style="width:100%;">控えたので完了する</button>
 			`;
 			return;
 		}
@@ -5365,36 +5623,40 @@
 			return;
 		}
 
-		titleEl.textContent = 'ログイン / 新規登録';
+		titleEl.textContent = 'ログイン / 新規作成';
 		const isSignup = state.authModalTab !== 'login';
 
 		bodyEl.innerHTML = `
+			<p class="ym-auth-lead">閲覧・投稿は登録なしでも使えます。メールアドレス不要・10秒で作成できます。</p>
 			${buildAuthEditPermissionHtml()}
 			<div class="ym-auth-tabs">
-				<button type="button" class="ym-auth-tab-btn ${isSignup ? 'active' : ''}" data-auth-tab="signup">新規登録</button>
-				<button type="button" class="ym-auth-tab-btn ${!isSignup ? 'active' : ''}" data-auth-tab="login">ログイン</button>
+				<button type="button" class="ym-auth-tab-btn ${isSignup ? 'active' : ''}" data-auth-tab="signup">新規作成（ニックネームだけ）</button>
+				<button type="button" class="ym-auth-tab-btn ${!isSignup ? 'active' : ''}" data-auth-tab="login">ログイン（ID・パスワード）</button>
 			</div>
 			${isSignup
 				? `
 					<form id="ym-register-form">
-						<p style="font-size:12px; color:var(--ym-color-text-muted); margin-top:0;">ニックネームだけで登録できます（あとで変更可）。IDとパスワードは自動発行されます。</p>
+						<p class="ym-required-legend"><span class="ym-required-mark" aria-hidden="true">*</span> は必須項目です（ログインIDとパスワードは自動発行されます）</p>
 						<div class="ym-form-group">
-							<label class="ym-label">ニックネーム（必須）</label>
-							<input type="text" id="ym-reg-nickname" class="ym-input" maxlength="30" placeholder="例：アピクラ遠征民" required>
+							<label class="ym-label">ニックネーム（あとで変更可・匿名投稿OK）<span class="ym-required-mark" aria-hidden="true">*</span></label>
+							<input type="text" id="ym-reg-nickname" class="ym-input" maxlength="30" autocomplete="nickname" placeholder="例：アピクラ遠征民" required>
 						</div>
-						<button type="submit" class="ym-submit-btn">登録する</button>
+						<button type="submit" class="ym-submit-btn">アカウントを作成する</button>
 					</form>
 				`
 				: `
 					<form id="ym-login-form">
-						<p style="font-size:12px; color:var(--ym-color-text-muted); margin-top:0;">発行されたユーザーIDとパスワードを入力してください。</p>
+						<p class="ym-required-legend"><span class="ym-required-mark" aria-hidden="true">*</span> は必須項目です</p>
 						<div class="ym-form-group">
-							<label class="ym-label">ユーザーID</label>
-							<input type="text" id="ym-login-username" class="ym-input" maxlength="60" placeholder="例：ym_xxxxxxxx" required>
+							<label class="ym-label">ログインID（変更不可）<span class="ym-required-mark" aria-hidden="true">*</span></label>
+							<input type="text" id="ym-login-username" class="ym-input" maxlength="60" autocomplete="username" placeholder="例：ym_xxxxxxxx" required>
 						</div>
 						<div class="ym-form-group">
-							<label class="ym-label">パスワード</label>
-							<input type="password" id="ym-login-password" class="ym-input" maxlength="32" required>
+							<label class="ym-label">パスワード<span class="ym-required-mark" aria-hidden="true">*</span></label>
+							<div class="ym-pw-field-wrap">
+								<input type="password" id="ym-login-password" class="ym-input ym-pw-input" maxlength="32" autocomplete="current-password" required>
+								<button type="button" class="ym-btn-secondary ym-pw-toggle-btn" data-toggle-pw-visibility="ym-login-password" aria-label="パスワードを表示">表示</button>
+							</div>
 						</div>
 						<button type="submit" class="ym-submit-btn">ログイン</button>
 					</form>
@@ -5711,6 +5973,7 @@
 			`;
 		} else if (state.mypageTab === 'wishlist') {
 			tabBodyHtml = `
+				<h3 class="ym-mypage-subhead">しおり候補（${wishlistList.length}件）</h3>
 				<ul class="ym-mypage-list">
 					${wishlistList.length
 						? wishlistList.map(s => {
@@ -5748,6 +6011,7 @@
 			`;
 		} else if (state.mypageTab === 'liked') {
 			tabBodyHtml = `
+				<h3 class="ym-mypage-subhead">いいね（${likedList.length}件）</h3>
 				<ul class="ym-mypage-list">
 					${likedList.length
 						? likedList.map(s => {
@@ -5773,54 +6037,88 @@
 			const mySpots = mp.spots || [];
 			const myReports = mp.reports || [];
 			const myQuestions = mp.questions || [];
+			const activeFilter = state.mypageActivityFilter || 'all';
+			const totalCount = mySpots.length + myReports.length + myQuestions.length;
+
+			const feedItems = [];
+			if (activeFilter === 'all' || activeFilter === 'spots') {
+				mySpots.forEach(s => {
+					feedItems.push({
+						kind: 'spot',
+						badge: 'おすすめスポット',
+						title: s.place_name || 'スポット',
+						body: s.comment || '',
+						meta: `いいね ${s.likes_count || 0}${Number(s.other_reports_count || 0) > 0 ? ` / 他コメント ${Number(s.other_reports_count)}件` : ''}`,
+						createdAt: String(s.created_at || ''),
+						editAttr: `data-mypage-edit-spot="${s.id}"`,
+						delAttr: `data-mypage-delete-spot="${s.id}"`
+					});
+				});
+			}
+			if (activeFilter === 'all' || activeFilter === 'reports') {
+				myReports.forEach(r => {
+					feedItems.push({
+						kind: 'report',
+						badge: 'コメント',
+						title: r.place_name || 'スポット',
+						body: r.comment || '',
+						meta: '',
+						createdAt: String(r.created_at || ''),
+						editAttr: `data-mypage-edit-report="${r.id}"`,
+						delAttr: `data-mypage-delete-report="${r.id}"`
+					});
+				});
+			}
+			if (activeFilter === 'all' || activeFilter === 'questions') {
+				myQuestions.forEach(q => {
+					feedItems.push({
+						kind: 'question',
+						badge: 'お助け募集',
+						title: q.title || 'お助け募集',
+						body: q.body || '',
+						meta: `${q.is_closed ? '解決済' : '募集中'}${Number(q.answers_count || 0) > 0 ? ` / 回答 ${Number(q.answers_count)}件` : ''}`,
+						createdAt: String(q.created_at || ''),
+						editAttr: `data-mypage-edit-question="${q.id}"`,
+						delAttr: `data-mypage-delete-question="${q.id}"`
+					});
+				});
+			}
+			feedItems.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+			const pills = [
+				{ key: 'all', label: `すべて (${totalCount})` },
+				{ key: 'spots', label: `おすすめスポット (${mySpots.length})` },
+				{ key: 'reports', label: `コメント (${myReports.length})` },
+				{ key: 'questions', label: `お助け募集 (${myQuestions.length})` }
+			];
+
 			tabBodyHtml = `
-				<div style="display:flex; flex-direction:column; gap:14px;">
-					<div>
-						<strong style="font-size:12.5px;">登録したおすすめスポット（${mySpots.length}件）</strong>
-						<ul class="ym-mypage-list">
-							${mySpots.length
-								? mySpots.map(s => `
-									<li>
-										<div class="ym-mypage-item-main">
-											<span class="ym-mypage-item-title">${escapeHtml(s.place_name)}</span>
-											<span style="font-size:11px; color:var(--ym-color-text-muted);">いいね ${s.likes_count || 0}${Number(s.other_reports_count || 0) > 0 ? ` / 他コメント ${Number(s.other_reports_count)}件` : ''}</span>
+				<div class="ym-activity-pills" role="tablist" aria-label="投稿履歴フィルター">
+					${pills.map(p => `<button type="button" class="ym-activity-pill ${activeFilter === p.key ? 'active' : ''}" data-mypage-activity-filter="${p.key}">${escapeHtml(p.label)}</button>`).join('')}
+				</div>
+				<div class="ym-activity-feed">
+					${feedItems.length
+						? feedItems.map(item => `
+							<article class="ym-activity-row">
+								<div class="ym-activity-row-head">
+									<div class="ym-activity-row-meta">
+										<span class="ym-activity-badge">${escapeHtml(item.badge)}</span>
+										${item.createdAt ? `<span class="ym-activity-date">${escapeHtml(item.createdAt.slice(0, 10))}</span>` : ''}
+										${item.meta ? `<span class="ym-activity-submeta">${escapeHtml(item.meta)}</span>` : ''}
+									</div>
+									<details class="ym-more-menu">
+										<summary class="ym-more-summary" aria-label="操作メニュー">⋯</summary>
+										<div class="ym-more-dropdown">
+											<button type="button" class="ym-more-item" ${item.editAttr}>編集</button>
+											<button type="button" class="ym-more-item" ${item.delAttr}>削除</button>
 										</div>
-										<div style="display:flex; gap:6px; align-items:center; flex-shrink:0;">
-											<button type="button" class="ym-btn-secondary" style="padding:3px 8px; font-size:11px;" data-mypage-edit-spot="${s.id}">編集</button>
-											<button type="button" class="ym-btn-secondary" style="padding:3px 8px; font-size:11px;" data-mypage-delete-spot="${s.id}">削除</button>
-										</div>
-									</li>
-								`).join('')
-								: '<li style="color:var(--ym-color-text-muted);">登録したスポットはありません</li>'}
-						</ul>
-					</div>
-					<div>
-						<strong style="font-size:12.5px;">自分のコメント（${myReports.length}件）</strong>
-						<ul class="ym-mypage-list">
-							${myReports.length
-								? myReports.map(r => `
-									<li>
-										<div class="ym-mypage-item-main">
-											<span class="ym-mypage-item-title">${escapeHtml(r.place_name || 'スポット')}</span>
-											<span style="font-size:11.5px; color:var(--ym-color-text-muted); white-space:pre-wrap;">${escapeHtml(r.comment || '')}</span>
-										</div>
-										<div style="display:flex; gap:6px; align-items:center; flex-shrink:0;">
-											<button type="button" class="ym-btn-secondary" style="padding:3px 8px; font-size:11px;" data-mypage-edit-report="${r.id}">編集</button>
-											<button type="button" class="ym-btn-secondary" style="padding:3px 8px; font-size:11px;" data-mypage-delete-report="${r.id}">削除</button>
-										</div>
-									</li>
-								`).join('')
-								: '<li style="color:var(--ym-color-text-muted);">投稿したコメントはありません</li>'}
-						</ul>
-					</div>
-					<div>
-						<strong style="font-size:12.5px;">お助け募集（${myQuestions.length}件）</strong>
-						<ul class="ym-mypage-list">
-							${myQuestions.length
-								? myQuestions.map(q => `<li><div class="ym-mypage-item-main"><span class="ym-mypage-item-title">${escapeHtml(q.title)}</span></div><span>${q.is_closed ? '解決済' : '募集中'}</span></li>`).join('')
-								: '<li style="color:var(--ym-color-text-muted);">作成した募集はありません</li>'}
-						</ul>
-					</div>
+									</details>
+								</div>
+								<div class="ym-activity-title">${escapeHtml(item.title)}</div>
+								${item.body ? `<p class="ym-activity-body">${escapeHtml(item.body)}</p>` : ''}
+							</article>
+						`).join('')
+						: '<div style="padding:18px 0; font-size:12.5px; color:var(--ym-color-text-muted); text-align:center;">該当する投稿はまだありません</div>'}
 				</div>
 			`;
 		}
@@ -5858,9 +6156,9 @@
 
 			<div class="ym-mypage-main-card">
 				<div class="ym-mypage-tabs">
-					<button type="button" class="ym-mypage-tab-btn ${state.mypageTab === 'plans' ? 'active' : ''}" data-mypage-tab="plans">自分のしおり (${myPlansList.length})</button>
-					<button type="button" class="ym-mypage-tab-btn ${state.mypageTab === 'wishlist' ? 'active' : ''}" data-mypage-tab="wishlist">行きたい (${wishlistList.length})</button>
-					<button type="button" class="ym-mypage-tab-btn ${state.mypageTab === 'liked' ? 'active' : ''}" data-mypage-tab="liked">いいね (${likedList.length})</button>
+					<button type="button" class="ym-mypage-tab-btn ${state.mypageTab === 'plans' ? 'active' : ''}" data-mypage-tab="plans">自分のしおり</button>
+					<button type="button" class="ym-mypage-tab-btn ym-mypage-tab-icon ${state.mypageTab === 'wishlist' ? 'active' : ''}" data-mypage-tab="wishlist" aria-label="しおり候補" title="しおり候補">${state.mypageTab === 'wishlist' ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG}</button>
+					<button type="button" class="ym-mypage-tab-btn ym-mypage-tab-icon ${state.mypageTab === 'liked' ? 'active' : ''}" data-mypage-tab="liked" aria-label="いいね" title="いいね">${state.mypageTab === 'liked' ? HEART_FILLED_SVG : HEART_OUTLINE_SVG}</button>
 					<button type="button" class="ym-mypage-tab-btn ${state.mypageTab === 'activity' ? 'active' : ''}" data-mypage-tab="activity">投稿履歴</button>
 				</div>
 				<div class="ym-mypage-main-body">
@@ -6535,17 +6833,27 @@
 
 		document.getElementById('ym-helper-cat-grid').addEventListener('click', e => {
 			const btn = e.target.closest('.ym-push-btn');
-			if (!btn || btn.disabled) return;
+			if (!btn || btn.disabled || btn.getAttribute('aria-disabled') === 'true') return;
 			const val = btn.dataset.val;
-			if (state.helperLockedCategory) {
-				if (val === 'local_food') {
+			const locked = state.helperLockedCategory || '';
+			const lockedLocal = Boolean(state.helperLockedLocalFood);
+			if (val === 'local_food') {
+				if (!lockedLocal) {
 					state.helperLocalFoodSelected = !state.helperLocalFoodSelected;
 					syncHelperCategoryButtons();
 				}
 				return;
 			}
-			document.querySelectorAll('#ym-helper-cat-grid .ym-push-btn').forEach(b => b.classList.remove('selected'));
-			btn.classList.add('selected');
+			if (locked && locked !== 'local_food') {
+				return;
+			}
+			if (locked === 'local_food') {
+				state.helperExtraCategory = (state.helperExtraCategory === val) ? '' : val;
+				syncHelperCategoryButtons();
+				return;
+			}
+			state.helperExtraCategory = val;
+			syncHelperCategoryButtons();
 		});
 
 		['ym-q-cat-grid', 'ym-q-time-grid', 'ym-spot-cat-grid'].forEach(gridId => {
@@ -6581,11 +6889,36 @@
 				} catch (err) {}
 				return;
 			}
+			const pwToggleBtn = e.target.closest ? e.target.closest('[data-toggle-pw-visibility]') : null;
+			if (pwToggleBtn) {
+				e.preventDefault();
+				const targetInput = document.getElementById(pwToggleBtn.dataset.togglePwVisibility);
+				if (targetInput) {
+					const isHidden = targetInput.type === 'password';
+					targetInput.type = isHidden ? 'text' : 'password';
+					pwToggleBtn.textContent = isHidden ? '隠す' : '表示';
+					pwToggleBtn.setAttribute('aria-label', isHidden ? 'パスワードを隠す' : 'パスワードを表示');
+				}
+				return;
+			}
 			if (e.target.id === 'ym-cred-done-btn') {
-				state.pendingCredentials = null;
-				document.getElementById('ym-auth-modal').classList.remove('open');
-				await enterMypageView(true);
-				renderActivePanel();
+				const finishCreds = async () => {
+					state.pendingCredentials = null;
+					state.pendingCredentialsCopied = false;
+					document.getElementById('ym-auth-modal').classList.remove('open');
+					await enterMypageView(true);
+					renderActivePanel();
+				};
+				if (!state.pendingCredentialsCopied) {
+					openConfirmModal({
+						title: '保管の確認',
+						message: 'ログインIDとパスワードを控えましたか？<br>この画面を閉じるとパスワードは再表示できません。',
+						okLabel: '控えたので閉じる',
+						onConfirm: finishCreds
+					});
+					return;
+				}
+				await finishCreds();
 				return;
 			}
 			if (e.target.id === 'ym-reissue-pw-btn') {
@@ -6606,20 +6939,27 @@
 				return;
 			}
 			if (e.target.id === 'ym-logout-btn') {
-				try {
-					await apiFetch('/auth/logout', { method: 'POST', body: JSON.stringify({}) });
-				} catch (err) {}
-				saveAuth(null);
-				document.getElementById('ym-auth-modal').classList.remove('open');
-				if (state.viewMode === 'mypage') {
-					await exitMypageView(true);
-				} else {
-					renderActivePanel();
-				}
-				await refreshMainMapPins();
-				syncAllSpotActionButtonsUi();
-				renderActiveShioriDock();
-				showToast('ログアウトしました');
+				openConfirmModal({
+					title: 'ログアウトの確認',
+					message: 'ログアウトしますか？<br>再ログインにはログインIDとパスワードが必要です。',
+					okLabel: 'ログアウトする',
+					onConfirm: async () => {
+						try {
+							await apiFetch('/auth/logout', { method: 'POST', body: JSON.stringify({}) });
+						} catch (err) {}
+						saveAuth(null);
+						document.getElementById('ym-auth-modal').classList.remove('open');
+						if (state.viewMode === 'mypage') {
+							await exitMypageView(true);
+						} else {
+							renderActivePanel();
+						}
+						await refreshMainMapPins();
+						syncAllSpotActionButtonsUi();
+						renderActiveShioriDock();
+						showToast('ログアウトしました');
+					}
+				});
 				return;
 			}
 			const openMyShiori = e.target.closest('[data-mypage-open-shiori]');
@@ -7090,6 +7430,137 @@
 		}
 
 		document.addEventListener('click', e => {
+			const actFilterBtn = e.target && e.target.closest ? e.target.closest('[data-mypage-activity-filter]') : null;
+			if (actFilterBtn) {
+				e.preventDefault();
+				e.stopPropagation();
+				state.mypageActivityFilter = actFilterBtn.dataset.mypageActivityFilter || 'all';
+				renderMypageView();
+				return;
+			}
+			const editQBtn = e.target && e.target.closest ? e.target.closest('[data-mypage-edit-question]') : null;
+			if (editQBtn && state.mypageData) {
+				e.preventDefault();
+				e.stopPropagation();
+				const qid = Number(editQBtn.dataset.mypageEditQuestion || 0);
+				const q = (state.mypageData.questions || []).find(item => Number(item.id) === qid);
+				if (!q) return;
+				const v = getVenueById(q.venue_id);
+				const venueLabel = v ? getVenueTitle(v) : '指定なし';
+				const curCat = normalizeCatKey(q.category);
+				const mainCat = curCat === 'local_food' ? 'other' : (curCat || 'other');
+				const alsoLocal = Boolean(curCat === 'local_food' || (q.extra && q.extra.also_local_food));
+				const mainCats = [
+					{ k: 'other', label: '指定なし' },
+					{ k: 'ramen', label: 'ラーメン・麺類' },
+					{ k: 'cafe', label: '喫茶店・カフェ' },
+					{ k: 'dining', label: 'ご飯・居酒屋' },
+					{ k: 'sightseeing', label: '観光・暇つぶし' }
+				];
+				const timeOpts = Object.entries(TIME_SLOTS)
+					.map(([k, tv]) => `<option value="${k}" ${k === q.time_slot ? 'selected' : ''}>${escapeHtml(tv.label || tv.shortLabel || k)}</option>`)
+					.join('');
+				openMypageEditModal({
+					title: 'お助け募集を編集',
+					bodyHtml: `
+						<p class="ym-required-legend"><span class="ym-required-mark" aria-hidden="true">*</span> は必須項目です</p>
+						<div style="font-size:11.5px; color:var(--ym-color-text-muted);">会場: <strong>${escapeHtml(venueLabel)}</strong>（変更不可）</div>
+						<div>
+							<label class="ym-label">タイトル<span class="ym-required-mark" aria-hidden="true">*</span></label>
+							<input type="text" id="ym-mp-edit-q-title" class="ym-input" maxlength="60" value="${escapeHtml(q.title || '')}" required>
+						</div>
+						<div>
+							<label class="ym-label">希望内容<span class="ym-required-mark" aria-hidden="true">*</span></label>
+							<textarea id="ym-mp-edit-q-body" class="ym-textarea" rows="3" maxlength="140" required>${escapeHtml(q.body || '')}</textarea>
+						</div>
+						<div>
+							<label class="ym-label">主ジャンル（1つ選択）</label>
+							<div class="ym-cat-radio-grid">
+								${mainCats.map(c => `<label class="ym-cat-radio-card"><input type="radio" name="ym-mp-edit-q-cat" value="${c.k}" ${mainCat === c.k ? 'checked' : ''}><span>${escapeHtml(c.label)}</span></label>`).join('')}
+							</div>
+							<label class="ym-local-food-bar">
+								<input type="checkbox" id="ym-mp-edit-q-local" ${alsoLocal ? 'checked' : ''}>
+								<span><strong>名物・ご当地グルメ</strong> <span style="font-size:11px; color:var(--ym-color-text-muted);">（上のジャンルと併用できます）</span></span>
+							</label>
+						</div>
+						<div>
+							<label class="ym-label">時間帯</label>
+							<select id="ym-mp-edit-q-time" class="ym-select">${timeOpts}</select>
+						</div>
+						<label style="display:flex; align-items:center; gap:6px; font-size:12px; cursor:pointer;">
+							<input type="checkbox" id="ym-mp-edit-q-anon" ${Number(q.post_anonymous) ? 'checked' : ''}> 匿名で表示する
+						</label>
+					`,
+					onSave: async (modal) => {
+						const title = (modal.querySelector('#ym-mp-edit-q-title')?.value || '').trim();
+						const body = (modal.querySelector('#ym-mp-edit-q-body')?.value || '').trim();
+						const checkedRadio = modal.querySelector('input[name="ym-mp-edit-q-cat"]:checked');
+						const pickedMain = checkedRadio ? checkedRadio.value : 'other';
+						const isLocalOn = Boolean(modal.querySelector('#ym-mp-edit-q-local')?.checked);
+						const finalCat = (pickedMain === 'other' && isLocalOn) ? 'local_food' : pickedMain;
+						const timeSlot = modal.querySelector('#ym-mp-edit-q-time')?.value || q.time_slot;
+						const postAnon = Boolean(modal.querySelector('#ym-mp-edit-q-anon')?.checked) ? 1 : 0;
+						if (!title || !body) {
+							showToast('タイトルと希望内容を入力してください', true);
+							return false;
+						}
+						try {
+							const res = await apiFetch(`/questions/${qid}/update`, {
+								method: 'POST',
+								body: JSON.stringify({
+									title,
+									body,
+									category: finalCat,
+									also_local_food: isLocalOn,
+									time_slot: timeSlot,
+									post_anonymous: postAnon
+								})
+							});
+							if (res.payload) applyPayload(res.payload);
+							if (res.mypage) state.mypageData = res.mypage;
+							renderMypageView();
+							showToast('お助け募集を更新しました');
+							return true;
+						} catch (err) {
+							showToast(err.message, true);
+							return false;
+						}
+					}
+				});
+				return;
+			}
+
+			const delQBtn = e.target && e.target.closest ? e.target.closest('[data-mypage-delete-question]') : null;
+			if (delQBtn && state.mypageData) {
+				e.preventDefault();
+				e.stopPropagation();
+				const qid = Number(delQBtn.dataset.mypageDeleteQuestion || 0);
+				const q = (state.mypageData.questions || []).find(item => Number(item.id) === qid);
+				if (!q) return;
+				const ansCnt = Number(q.answers_count || 0);
+				const msg = ansCnt > 0
+					? `「${q.title}」を削除しますか？\n削除すると元に戻せません。寄せられた回答のお店自体は、おすすめスポットに残ります。`
+					: `「${q.title}」を削除しますか？\n削除すると元に戻せません。`;
+				openConfirmModal({
+					title: 'お助け募集の削除',
+					message: msg,
+					okLabel: '削除する',
+					onConfirm: async () => {
+						try {
+							const res = await apiFetch(`/questions/${qid}/delete`, { method: 'POST' });
+							if (res.payload) applyPayload(res.payload);
+							if (res.mypage) state.mypageData = res.mypage;
+							if (Number(state.expandedQuestionId) === qid) state.expandedQuestionId = 0;
+							renderMypageView();
+							showToast('お助け募集を削除しました');
+						} catch (err) {
+							showToast(err.message, true);
+						}
+					}
+				});
+				return;
+			}
+
 			const editSpotBtn = e.target && e.target.closest ? e.target.closest('[data-mypage-edit-spot]') : null;
 			if (editSpotBtn && state.mypageData) {
 				e.preventDefault();
@@ -7240,6 +7711,20 @@
 						}
 					}
 				});
+			}
+		}, true);
+
+		// ユーザー投稿写真の拡大プレビューモーダル起動
+		document.addEventListener('click', e => {
+			const photoBtn = e.target && e.target.closest ? e.target.closest('[data-open-photo-viewer-spot]') : null;
+			if (!photoBtn) return;
+			e.preventDefault();
+			e.stopPropagation();
+			const sid = Number(photoBtn.dataset.openPhotoViewerSpot || 0);
+			const idx = Number(photoBtn.dataset.openPhotoViewerIdx || 0);
+			const spot = getSpotById(sid);
+			if (spot) {
+				openPhotoViewerModal(getSpotUserPhotos(spot), idx);
 			}
 		}, true);
 
@@ -7915,6 +8400,7 @@
 				e.stopPropagation();
 				const nextTab = plansSubTabBtn.dataset.plansSubtab === 'mine' ? 'mine' : 'public';
 				state.plansSubTab = nextTab;
+				state.plansSubTabManuallyChosen = true;
 				if (nextTab === 'mine' && state.auth && state.auth.token) {
 					ensureMyPlansLoaded(false);
 				}

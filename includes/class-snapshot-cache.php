@@ -24,16 +24,7 @@ class YM_Snapshot_Cache {
 	}
 
 	public static function get_local_cached_photo_url( string $place_id ): string {
-		$clean_id = preg_replace( '#^places/#', '', trim( $place_id ) );
-		if ( '' === $clean_id ) {
-			return '';
-		}
-		$paths = self::get_cache_paths();
-		$hash  = md5( $clean_id );
-		$file  = $paths['photos_dir'] . '/' . $hash . '.jpg';
-		if ( file_exists( $file ) && filesize( $file ) > 0 ) {
-			return $paths['photos_url'] . '/' . $hash . '.jpg';
-		}
+		// Google Place Photos キャッシュ利用は廃止済み
 		return '';
 	}
 
@@ -181,13 +172,30 @@ class YM_Snapshot_Cache {
 			? (string) ( $row['image_url'] ?? '' )
 			: '';
 
-		$photo_url = (string) ( $extra['photo_url'] ?? '' );
-		if ( '' === $photo_url && '' !== $image_url ) {
-			$photo_url = $image_url;
+		$is_google_photo = static function ( string $u ): bool {
+			return '' === $u || str_contains( $u, 'yorimichi-cache/photos/' ) || str_contains( $u, 'places.googleapis.com' );
+		};
+
+		$user_photos = array();
+		$seen_urls   = array();
+		if ( '' !== $image_url && ! $is_google_photo( $image_url ) ) {
+			$seen_urls[ $image_url ] = true;
+			$user_photos[]           = array(
+				'url'        => $image_url,
+				'created_at' => (string) ( $row['created_at'] ?? '' ),
+			);
 		}
-		if ( '' === $photo_url && ! empty( $row['google_place_id'] ) ) {
-			$photo_url = self::get_local_cached_photo_url( (string) $row['google_place_id'] );
+		foreach ( $reports as $rep ) {
+			$rurl = (string) ( $rep['image_url'] ?? '' );
+			if ( '' !== $rurl && ! isset( $seen_urls[ $rurl ] ) && ! $is_google_photo( $rurl ) ) {
+				$seen_urls[ $rurl ] = true;
+				$user_photos[]      = array(
+					'url'        => $rurl,
+					'created_at' => (string) ( $rep['created_at'] ?? '' ),
+				);
+			}
 		}
+		$photo_url = ! empty( $user_photos ) ? (string) $user_photos[0]['url'] : '';
 
 		$business_hours = (string) ( $row['business_hours'] ?? '' );
 		if ( ! empty( $extra['full_business_hours'] ) ) {
@@ -212,6 +220,7 @@ class YM_Snapshot_Cache {
 			'google_place_id'      => (string) $row['google_place_id'],
 			'image_url'            => $image_url,
 			'photo_url'            => $photo_url,
+			'user_photos'          => $user_photos,
 			'rating'               => isset( $extra['rating'] ) ? (float) $extra['rating'] : null,
 			'user_rating_count'    => (int) ( $extra['user_rating_count'] ?? 0 ),
 			'weekday_descriptions' => ( ! empty( $extra['weekday_descriptions'] ) && is_array( $extra['weekday_descriptions'] ) ) ? $extra['weekday_descriptions'] : array(),

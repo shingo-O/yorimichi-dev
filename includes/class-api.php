@@ -120,6 +120,26 @@ class YM_API {
 
 		register_rest_route(
 			$ns,
+			'/questions/(?P<id>\d+)/update',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'update_question' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/questions/(?P<id>\d+)/delete',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'delete_question' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			$ns,
 			'/spots/(?P<id>\d+)/like',
 			array(
 				'methods'             => 'POST',
@@ -653,73 +673,7 @@ class YM_API {
 	}
 
 	public static function fetch_and_cache_place_photo( string $place_id, string $photo_name = '' ): string {
-		$clean_id = preg_replace( '#^places/#', '', trim( $place_id ) );
-		if ( '' === $clean_id ) {
-			return '';
-		}
-
-		$existing_url = YM_Snapshot_Cache::get_local_cached_photo_url( $clean_id );
-		if ( '' !== $existing_url ) {
-			return $existing_url;
-		}
-
-		$api_key = YM_Places_Client::get_server_api_key();
-		if ( '' === $api_key || ! YM_Places_Client::can_consume_quota() ) {
-			return '';
-		}
-
-		if ( '' === $photo_name ) {
-			$detail = self::get_place_detail_cached( $clean_id );
-			if ( is_array( $detail ) && ! empty( $detail['photo_name'] ) ) {
-				$photo_name = (string) $detail['photo_name'];
-			}
-		}
-		if ( '' === $photo_name ) {
-			return '';
-		}
-
-		$headers = array( 'X-Goog-Api-Key' => $api_key );
-		if ( '' === trim( (string) get_option( 'ym_google_maps_server_api_key', '' ) ) ) {
-			$headers['Referer'] = home_url( '/' );
-		}
-
-		YM_Places_Client::increment_usage( YM_Places_Client::BUCKET_REALTIME );
-		$media_endpoint = 'https://places.googleapis.com/v1/' . ltrim( $photo_name, '/' ) . '/media?maxWidthPx=480&skipHttpRedirect=true';
-		$meta_res       = wp_remote_get( $media_endpoint, array( 'timeout' => 10, 'headers' => $headers ) );
-
-		if ( is_wp_error( $meta_res ) || wp_remote_retrieve_response_code( $meta_res ) >= 400 ) {
-			return '';
-		}
-
-		$meta_json = json_decode( (string) wp_remote_retrieve_body( $meta_res ), true );
-		$photo_uri = (string) ( $meta_json['photoUri'] ?? '' );
-		if ( '' === $photo_uri ) {
-			return '';
-		}
-
-		$img_res = wp_remote_get( $photo_uri, array( 'timeout' => 12 ) );
-		if ( is_wp_error( $img_res ) || wp_remote_retrieve_response_code( $img_res ) >= 400 ) {
-			return '';
-		}
-
-		$content_type = (string) wp_remote_retrieve_header( $img_res, 'content-type' );
-		$img_body     = (string) wp_remote_retrieve_body( $img_res );
-		if ( '' === $img_body || 0 !== strpos( $content_type, 'image/' ) ) {
-			return '';
-		}
-
-		$paths = YM_Snapshot_Cache::get_cache_paths();
-		if ( ! wp_mkdir_p( $paths['photos_dir'] ) ) {
-			return '';
-		}
-		$hash = md5( $clean_id );
-		$file = $paths['photos_dir'] . '/' . $hash . '.jpg';
-
-		if ( false !== file_put_contents( $file, $img_body, LOCK_EX ) && file_exists( $file ) && filesize( $file ) > 0 ) {
-			@chmod( $file, 0644 );
-			return $paths['photos_url'] . '/' . $hash . '.jpg';
-		}
-
+		// Google Place Photos API による写真自動取得・キャッシュ保存は廃止済み
 		return '';
 	}
 
@@ -2150,15 +2104,23 @@ class YM_API {
 
 		$questions = (array) $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT id, venue_id, title, is_closed, created_at
-				 FROM {$p}ym_questions
-				 WHERE (user_id = %d OR (user_id = 0 AND nickname = %s)) AND is_hidden = 0
-				 ORDER BY id DESC LIMIT 100",
+				"SELECT q.id, q.venue_id, q.title, q.body, q.category, q.time_slot, q.party_size, q.transport, q.is_urgent, q.is_closed, q.post_anonymous, q.extra_json, q.created_at,
+				        (SELECT COUNT(*) FROM {$p}ym_spot_reports r WHERE r.question_id = q.id AND r.is_hidden = 0) AS answers_count
+				 FROM {$p}ym_questions q
+				 WHERE (q.user_id = %d OR (q.user_id = 0 AND q.nickname = %s)) AND q.is_hidden = 0
+				 ORDER BY q.id DESC LIMIT 100",
 				$uid,
 				$uname
 			),
 			ARRAY_A
 		);
+		foreach ( $questions as &$qr ) {
+			$qr['extra']         = ! empty( $qr['extra_json'] ) ? ( json_decode( (string) $qr['extra_json'], true ) ?: array() ) : array();
+			$qr['answers_count'] = (int) ( $qr['answers_count'] ?? 0 );
+			$qr['is_resolved']   = (int) ( $qr['is_closed'] ?? 0 );
+			unset( $qr['extra_json'] );
+		}
+		unset( $qr );
 
 		$liked_spots = (array) $wpdb->get_results(
 			$wpdb->prepare(
@@ -2688,7 +2650,7 @@ class YM_API {
 			$headers = array(
 				'Content-Type'     => 'application/json',
 				'X-Goog-Api-Key'   => $api_key,
-				'X-Goog-FieldMask' => 'places.id,places.displayName,places.formattedAddress,places.location,places.regularOpeningHours,places.rating,places.userRatingCount,places.photos',
+				'X-Goog-FieldMask' => 'places.id,places.displayName,places.formattedAddress,places.location,places.regularOpeningHours,places.rating,places.userRatingCount',
 			);
 			if ( '' === trim( (string) get_option( 'ym_google_maps_server_api_key', '' ) ) ) {
 				$headers['Referer'] = home_url( '/' );
@@ -3207,6 +3169,162 @@ class YM_API {
 				'deleted' => true,
 				'payload' => $payload,
 				'mypage'  => $user ? self::build_user_mypage_data( $user ) : null,
+			)
+		);
+	}
+
+	public static function update_question( WP_REST_Request $request ) {
+		global $wpdb;
+		$is_admin = current_user_can( 'manage_options' );
+		$user     = YM_Security::get_current_user_row( $request );
+		if ( ! $is_admin && ! $user ) {
+			return new WP_Error( 'auth_required', 'ログインが必要です。', array( 'status' => 401 ) );
+		}
+
+		$qid         = absint( $request['id'] );
+		$t_questions = $wpdb->prefix . 'ym_questions';
+		$q           = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT id, venue_id, user_id, nickname, title, body, category, time_slot, party_size, transport, is_urgent, post_anonymous, extra_json
+				 FROM {$t_questions} WHERE id = %d AND is_hidden = 0",
+				$qid
+			),
+			ARRAY_A
+		);
+		if ( ! $q ) {
+			return new WP_Error( 'not_found', '対象のお助け募集が見つかりませんでした。', array( 'status' => 404 ) );
+		}
+
+		$uid      = $user ? (int) $user['id'] : 0;
+		$uname    = $user ? (string) $user['username'] : '';
+		$is_owner = $is_admin
+			|| ( $uid > 0 && (int) $q['user_id'] === $uid )
+			|| ( (int) $q['user_id'] === 0 && '' !== $uname && (string) $q['nickname'] === $uname );
+		if ( ! $is_owner ) {
+			return new WP_Error( 'forbidden', 'この募集を編集する権限がありません。', array( 'status' => 403 ) );
+		}
+
+		$params     = (array) $request->get_json_params();
+		$title      = mb_substr( sanitize_text_field( (string) ( $params['title'] ?? $q['title'] ) ), 0, 60 );
+		$body       = mb_substr( sanitize_textarea_field( (string) ( $params['body'] ?? $q['body'] ) ), 0, 140 );
+		$category   = YM_Config::normalize_category( (string) ( $params['category'] ?? $q['category'] ) );
+		$time_slot  = YM_Config::normalize_time_slot( (string) ( $params['time_slot'] ?? $q['time_slot'] ) );
+		$party_size = sanitize_key( (string) ( $params['party_size'] ?? $q['party_size'] ) );
+		$transport  = sanitize_key( (string) ( $params['transport'] ?? $q['transport'] ) );
+		$is_urgent  = isset( $params['is_urgent'] ) ? ( ! empty( $params['is_urgent'] ) ? 1 : 0 ) : (int) $q['is_urgent'];
+		$post_anon  = isset( $params['post_anonymous'] ) ? ( ! empty( $params['post_anonymous'] ) ? 1 : 0 ) : (int) $q['post_anonymous'];
+
+		if ( '' === trim( $title ) || '' === trim( $body ) ) {
+			return new WP_Error( 'invalid_input', 'タイトルと希望内容は必須です。', array( 'status' => 400 ) );
+		}
+		if ( YM_Security::contains_url( $title . ' ' . $body ) ) {
+			return new WP_Error( 'url_forbidden', '募集内容にURLやリンクを含めることはできません。', array( 'status' => 400 ) );
+		}
+		if ( YM_Security::is_spam_repeated_chars( $title . ' ' . $body ) ) {
+			return new WP_Error( 'spam_detected', '連続した文字が多すぎるため送信できませんでした。', array( 'status' => 400 ) );
+		}
+
+		$existing_extra = ! empty( $q['extra_json'] ) ? ( json_decode( (string) $q['extra_json'], true ) ?: array() ) : array();
+		$incoming_extra = isset( $params['extra'] ) && is_array( $params['extra'] ) ? self::sanitize_extra_json( $params['extra'] ) : array();
+		$merged_extra   = array_merge( $existing_extra, $incoming_extra );
+		if ( isset( $params['also_local_food'] ) ) {
+			$merged_extra['also_local_food'] = ! empty( $params['also_local_food'] );
+		}
+
+		$ng_check = self::check_ng_words( array( $title, $body, $merged_extra ) );
+		if ( is_wp_error( $ng_check ) ) {
+			return $ng_check;
+		}
+
+		$updated = $wpdb->update(
+			$t_questions,
+			array(
+				'title'          => $title,
+				'body'           => $body,
+				'category'       => $category,
+				'time_slot'      => $time_slot,
+				'party_size'     => $party_size,
+				'transport'      => $transport,
+				'is_urgent'      => $is_urgent,
+				'post_anonymous' => $post_anon,
+				'extra_json'     => ! empty( $merged_extra ) ? wp_json_encode( $merged_extra, JSON_UNESCAPED_UNICODE ) : '',
+			),
+			array( 'id' => $qid ),
+			array( '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%d', '%s' ),
+			array( '%d' )
+		);
+		if ( false === $updated ) {
+			error_log( '[yorimichi-map] update_question DB update failed: ' . (string) $wpdb->last_error );
+			return new WP_Error( 'db_error', '募集の更新に失敗しました。', array( 'status' => 500 ) );
+		}
+
+		$payload = self::rebuild_snapshot_json();
+		return rest_ensure_response(
+			array(
+				'updated' => true,
+				'payload' => $payload,
+				'mypage'  => $user ? self::build_user_mypage_data( $user ) : null,
+			)
+		);
+	}
+
+	public static function delete_question( WP_REST_Request $request ) {
+		global $wpdb;
+		$is_admin = current_user_can( 'manage_options' );
+		$user     = YM_Security::get_current_user_row( $request );
+		if ( ! $is_admin && ! $user ) {
+			return new WP_Error( 'auth_required', 'ログインが必要です。', array( 'status' => 401 ) );
+		}
+
+		$qid         = absint( $request['id'] );
+		$p           = $wpdb->prefix;
+		$t_questions = $p . 'ym_questions';
+		$t_reports   = $p . 'ym_spot_reports';
+
+		$q = $wpdb->get_row(
+			$wpdb->prepare( "SELECT id, user_id, nickname FROM {$t_questions} WHERE id = %d AND is_hidden = 0", $qid ),
+			ARRAY_A
+		);
+		if ( ! $q ) {
+			return new WP_Error( 'not_found', '対象のお助け募集が見つかりませんでした。', array( 'status' => 404 ) );
+		}
+
+		$uid      = $user ? (int) $user['id'] : 0;
+		$uname    = $user ? (string) $user['username'] : '';
+		$is_owner = $is_admin
+			|| ( $uid > 0 && (int) $q['user_id'] === $uid )
+			|| ( (int) $q['user_id'] === 0 && '' !== $uname && (string) $q['nickname'] === $uname );
+		if ( ! $is_owner ) {
+			return new WP_Error( 'forbidden', 'この募集を削除する権限がありません。', array( 'status' => 403 ) );
+		}
+
+		$wpdb->query( 'START TRANSACTION' );
+
+		// 紐づく回答レポは削除せず question_id = 0 へ切り離し、店舗本体とレポ本文を保護
+		$detached = $wpdb->update(
+			$t_reports,
+			array( 'question_id' => 0 ),
+			array( 'question_id' => $qid ),
+			array( '%d' ),
+			array( '%d' )
+		);
+		$del_abuse = $wpdb->delete( $p . 'ym_abuse_reports', array( 'target_type' => 'question', 'target_id' => $qid ), array( '%s', '%d' ) );
+		$del_q     = $wpdb->delete( $t_questions, array( 'id' => $qid ), array( '%d' ) );
+
+		if ( false === $detached || false === $del_abuse || false === $del_q ) {
+			$wpdb->query( 'ROLLBACK' );
+			error_log( '[yorimichi-map] delete_question DB transaction failed: ' . (string) $wpdb->last_error );
+			return new WP_Error( 'delete_failed', '募集の削除に失敗しました。', array( 'status' => 500 ) );
+		}
+
+		$wpdb->query( 'COMMIT' );
+		$payload = self::rebuild_snapshot_json();
+		return rest_ensure_response(
+			array(
+				'deleted'                => true,
+				'detached_answers_count' => (int) $detached,
+				'payload'                => $payload,
+				'mypage'                 => $user ? self::build_user_mypage_data( $user ) : null,
 			)
 		);
 	}

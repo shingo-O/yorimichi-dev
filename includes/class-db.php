@@ -5,7 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class YM_DB {
 
-	public const DB_VERSION     = '2.0.6';
+	public const DB_VERSION     = '2.0.7';
 	public const CRON_PENDING   = 'ym_process_pending_spots';
 	public const CRON_CLEANUP   = 'ym_daily_cleanup';
 
@@ -40,8 +40,71 @@ class YM_DB {
 				self::migrate_plan_items_v203();
 				self::backfill_user_ids_v204();
 			}
+			if ( version_compare( $installed, '2.0.7', '<' ) ) {
+				self::cleanup_google_cached_photos();
+			}
 			update_option( 'ym_db_version', self::DB_VERSION );
 		}
+	}
+
+	/**
+	 * v2.0.7 安全クリーンアップ:
+	 * Google Places API 由来のキャッシュ画像と extra_json.photo_url のみを削除（ユーザー投稿画像は完全保護）
+	 */
+	public static function cleanup_google_cached_photos(): array {
+		global $wpdb;
+		$deleted_files = 0;
+		$cleaned_rows  = 0;
+
+		// 1. yorimichi-cache/photos/ 配下の Google キャッシュ画像のみ削除（YM_Image_Storage 保存先は対象外）
+		$upload     = wp_upload_dir();
+		$photos_dir = trailingslashit( $upload['basedir'] ) . 'yorimichi-cache/photos';
+		if ( is_dir( $photos_dir ) ) {
+			$files = glob( $photos_dir . '/*' );
+			if ( is_array( $files ) ) {
+				foreach ( $files as $file ) {
+					if ( is_file( $file ) && @unlink( $file ) ) {
+						$deleted_files++;
+					}
+				}
+			}
+		}
+
+		// 2. ym_spots.extra_json 内の Google 由来 photo_url 参照のみクリア
+		$t_spots = $wpdb->prefix . 'ym_spots';
+		$rows    = (array) $wpdb->get_results(
+			"SELECT id, extra_json FROM {$t_spots}
+			 WHERE extra_json LIKE '%yorimichi-cache/photos/%'
+			    OR extra_json LIKE '%places.googleapis.com%'",
+			ARRAY_A
+		);
+		foreach ( $rows as $row ) {
+			$extra = json_decode( (string) ( $row['extra_json'] ?? '' ), true );
+			if ( ! is_array( $extra ) || empty( $extra['photo_url'] ) ) {
+				continue;
+			}
+			$purl = (string) $extra['photo_url'];
+			if ( str_contains( $purl, 'yorimichi-cache/photos/' ) || str_contains( $purl, 'places.googleapis.com' ) ) {
+				unset( $extra['photo_url'] );
+				$wpdb->update(
+					$t_spots,
+					array( 'extra_json' => ! empty( $extra ) ? wp_json_encode( $extra, JSON_UNESCAPED_UNICODE ) : '' ),
+					array( 'id' => (int) $row['id'] ),
+					array( '%s' ),
+					array( '%d' )
+				);
+				$cleaned_rows++;
+			}
+		}
+
+		if ( class_exists( 'YM_Snapshot_Cache' ) ) {
+			YM_Snapshot_Cache::rebuild();
+		}
+
+		return array(
+			'deleted_files' => $deleted_files,
+			'cleaned_rows'  => $cleaned_rows,
+		);
 	}
 
 	/**
