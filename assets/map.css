@@ -2174,6 +2174,12 @@ body.ym-fullscreen-body #wpadminbar {
 	cursor: default;
 }
 
+.ym-cal-slot-bg .ym-cal-inline-detail {
+	margin-top: 0;
+	padding-top: 4px;
+	border-top: none;
+}
+
 .ym-cal-inline-detail .ym-sort-select,
 .ym-cal-inline-detail .ym-textarea,
 .ym-cal-inline-detail .ym-input {
