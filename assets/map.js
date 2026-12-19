@@ -4422,7 +4422,7 @@
 							<label style="font-size:11px;">終了: <select class="ym-sort-select" data-quick-add-end="1">${endOptsQuick}</select></label>
 						</div>
 						<textarea class="ym-textarea" rows="2" maxlength="200" style="width:100%; margin-bottom:6px; font-size:12px;" data-quick-add-memo="1" placeholder="メモ（任意：集合場所・持ち物など）">${escapeHtml(slotDraft ? (slotDraft.memo || '') : '')}</textarea>
-						<button type="button" class="ym-btn-primary" style="width:100%; padding:6px 10px; font-size:12px;" data-quick-add-unified-submit="1" data-current-mode="${defaultQuickMode}">この時間に追加</button>
+						<button type="button" class="ym-btn-primary" style="width:100%; padding:6px 10px; font-size:12px;" data-quick-add-unified-submit="1" data-current-mode="${defaultQuickMode}">予定を追加</button>
 					</div>
 				`
 				: '';
@@ -8076,6 +8076,7 @@
 
 			const quickUnifiedBtn = e.target.closest('[data-quick-add-unified-submit]');
 			if (quickUnifiedBtn && state.activeShiori) {
+				e.preventDefault();
 				e.stopPropagation();
 				const box = quickUnifiedBtn.closest('.ym-slot-quick-add');
 				const mode = quickUnifiedBtn.dataset.currentMode === 'free' ? 'free' : 'candidate';
@@ -8175,8 +8176,11 @@
 					});
 				}
 				state.pendingSlotAddDraft = null;
-				state.selectedShioriSlot = floorToZoomStep(startVal, state.shioriZoom);
+				state.selectedShioriSlot = '';
+				state.selectedCandidateKey = null;
+				state.expandedCandidateKey = null;
 				schedulePersistActiveShiori();
+				refreshMainMapPins();
 				showToast('予定を追加しました');
 				return;
 			}
