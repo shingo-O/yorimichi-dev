@@ -396,20 +396,74 @@
 		}, isError ? 2000 : 1800);
 	}
 
+	const submitCooldownTimers = new WeakMap();
+
+	function clearSubmitCooldown(btnEl) {
+		if (!btnEl) return;
+		const timerId = submitCooldownTimers.get(btnEl);
+		if (timerId) {
+			clearInterval(timerId);
+			submitCooldownTimers.delete(btnEl);
+		}
+		if (btnEl.dataset.ymCooldownActive === '1') {
+			btnEl.dataset.ymCooldownActive = '0';
+			btnEl.disabled = false;
+			if (btnEl.dataset.ymOrigLabel && btnEl.isConnected) {
+				btnEl.textContent = btnEl.dataset.ymOrigLabel;
+			}
+		}
+	}
+
+	function startSubmitCooldown(btnEl, seconds) {
+		if (!btnEl) return;
+		clearSubmitCooldown(btnEl);
+		const origLabel = btnEl.dataset.ymOrigLabel || btnEl.textContent || '送信する';
+		btnEl.dataset.ymOrigLabel = origLabel;
+		let remaining = Math.max(1, Math.ceil(Number(seconds || 1)));
+		btnEl.dataset.ymCooldownActive = '1';
+		btnEl.disabled = true;
+		btnEl.textContent = `あと ${remaining} 秒待ってください...`;
+		const timerId = setInterval(() => {
+			remaining -= 1;
+			if (remaining <= 0 || !btnEl.isConnected) {
+				clearSubmitCooldown(btnEl);
+			} else {
+				btnEl.textContent = `あと ${remaining} 秒待ってください...`;
+			}
+		}, 1000);
+		submitCooldownTimers.set(btnEl, timerId);
+	}
+
+	function handlePostSubmitError(err, submitBtn) {
+		const isRateLimited = Boolean(err && (err.status === 429 || err.code === 'ym_rate_limited' || err.code === 'rate_limited' || Number(err.retryAfter || 0) > 0));
+		if (isRateLimited) {
+			const waitSec = Math.max(1, Number((err && err.retryAfter) || 10));
+			startSubmitCooldown(submitBtn, waitSec);
+			showToast(`投稿が連続しています。あと ${waitSec} 秒ほど待ってからもう一度お試しください（入力内容はそのまま残っています）`, true);
+			return;
+		}
+		const baseMsg = (err && err.message) ? String(err.message) : '送信に失敗しました。しばらくしてからもう一度お試しください';
+		const suffix = baseMsg.includes('入力内容') ? '' : '（入力内容はそのまま残っています）';
+		showToast(`${baseMsg}${suffix}`, true);
+	}
+
 	async function withSubmitLock(btnEl, asyncFn) {
 		if (!btnEl) return asyncFn();
-		if (btnEl.dataset.ymBusy === '1') return;
-		const origText = btnEl.textContent;
+		if (btnEl.dataset.ymBusy === '1' || btnEl.dataset.ymCooldownActive === '1') return;
+		const origText = btnEl.dataset.ymOrigLabel || btnEl.textContent;
+		btnEl.dataset.ymOrigLabel = origText;
 		btnEl.dataset.ymBusy = '1';
 		btnEl.disabled = true;
-		btnEl.textContent = '処理中...';
+		btnEl.textContent = '送信中...';
 		try {
 			await asyncFn();
 		} finally {
 			btnEl.dataset.ymBusy = '0';
-			btnEl.disabled = false;
-			if (btnEl.isConnected) {
-				btnEl.textContent = origText;
+			if (btnEl.dataset.ymCooldownActive !== '1') {
+				btnEl.disabled = false;
+				if (btnEl.isConnected) {
+					btnEl.textContent = origText;
+				}
 			}
 		}
 	}
@@ -1185,6 +1239,7 @@
 			const err = new Error(data.message || '通信エラーが発生しました');
 			err.status = res.status;
 			err.code = data.code || '';
+			err.retryAfter = Number((data && data.data && data.data.retry_after) || 0);
 			throw err;
 		}
 		return data;
@@ -8760,7 +8815,7 @@
 					showToast('お助け募集を投稿しました！');
 					maybeShowGuestSignupNudge();
 				} catch (err) {
-					showToast(err.message, true);
+					handlePostSubmitError(err, submitBtn);
 				}
 			});
 		});

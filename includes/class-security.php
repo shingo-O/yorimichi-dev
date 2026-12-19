@@ -36,12 +36,24 @@ class YM_Security {
 	}
 
 	/**
-	 * 検証前のレート制限確認のみ（カウント消費しない）。入力ミスでロックされるのを防止。
+	 * レート制限バケツのスコープキーを生成（ログイン時は user_id、ゲスト時は guest_token + IP、それ以外は IP）
 	 */
-	public static function is_rate_limit_ok( string $action, int $max_hits, int $window_seconds ): bool {
+	public static function build_rate_limit_bucket_key( string $action, string $scope_key = '' ): string {
+		$ip_part = substr( self::get_ip_hash(), 0, 16 );
+		if ( '' !== $scope_key ) {
+			return substr( $action . '_' . $scope_key . '_' . $ip_part, 0, 96 );
+		}
+		return substr( $action . '_' . substr( self::get_ip_hash(), 0, 24 ), 0, 96 );
+	}
+
+	/**
+	 * 検証前のレート制限確認のみ（カウント消費しない）。
+	 * 制限超過時は残り待機秒数（1以上の整数）、通過時は 0 を返す。
+	 */
+	public static function get_rate_limit_retry_after( string $action, int $max_hits, int $window_seconds, string $scope_key = '' ): int {
 		global $wpdb;
 		$table      = $wpdb->prefix . 'ym_rate_limits';
-		$bucket_key = $action . '_' . substr( self::get_ip_hash(), 0, 24 );
+		$bucket_key = self::build_rate_limit_bucket_key( $action, $scope_key );
 		$now        = time();
 
 		$row = $wpdb->get_row(
@@ -49,19 +61,29 @@ class YM_Security {
 			ARRAY_A
 		);
 
-		if ( ! $row || (int) $row['expires_at'] < $now ) {
-			return true;
+		if ( ! $row || (int) $row['expires_at'] <= $now ) {
+			return 0;
 		}
-		return (int) $row['hit_count'] < $max_hits;
+		if ( (int) $row['hit_count'] < $max_hits ) {
+			return 0;
+		}
+		return max( 1, (int) $row['expires_at'] - $now );
 	}
 
 	/**
-	 * 検証通過後にカウント消費する
+	 * 検証前のレート制限確認のみ（カウント消費しない）。入力ミスでロックされるのを防止。
 	 */
-	public static function consume_rate_limit( string $action, int $window_seconds ): void {
+	public static function is_rate_limit_ok( string $action, int $max_hits, int $window_seconds, string $scope_key = '' ): bool {
+		return 0 === self::get_rate_limit_retry_after( $action, $max_hits, $window_seconds, $scope_key );
+	}
+
+	/**
+	 * DB保存成功後にカウント消費する
+	 */
+	public static function consume_rate_limit( string $action, int $window_seconds, string $scope_key = '' ): void {
 		global $wpdb;
 		$table      = $wpdb->prefix . 'ym_rate_limits';
-		$bucket_key = $action . '_' . substr( self::get_ip_hash(), 0, 24 );
+		$bucket_key = self::build_rate_limit_bucket_key( $action, $scope_key );
 		$now        = time();
 		$expires    = $now + $window_seconds;
 

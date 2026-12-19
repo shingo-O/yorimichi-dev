@@ -762,6 +762,31 @@ class YM_API {
 	   お助け募集（Questions）
 	   ========================================================================== */
 
+	private static function resolve_rate_limit_scope( array $actor ): string {
+		if ( ! empty( $actor['user_id'] ) && (int) $actor['user_id'] > 0 ) {
+			return 'u' . (int) $actor['user_id'];
+		}
+		if ( ! empty( $actor['guest_token_hash'] ) ) {
+			return 'g' . substr( (string) $actor['guest_token_hash'], 0, 12 );
+		}
+		return '';
+	}
+
+	private static function rate_limit_error( int $retry_after, string $daily_message = '' ): WP_Error {
+		$wait = max( 1, $retry_after );
+		$msg  = '' !== $daily_message
+			? $daily_message
+			: "投稿が連続しています。あと {$wait} 秒ほど待ってからもう一度お試しください。";
+		return new WP_Error(
+			'ym_rate_limited',
+			$msg,
+			array(
+				'status'      => 429,
+				'retry_after' => $wait,
+			)
+		);
+	}
+
 	public static function create_question( WP_REST_Request $request ) {
 		global $wpdb;
 		$params = $request->get_json_params() ?: array();
@@ -771,11 +796,16 @@ class YM_API {
 			return $hp;
 		}
 
-		if ( ! YM_Security::is_rate_limit_ok( 'question_cd', 1, YM_Config::RL_QUESTION_COOLDOWN_SEC ) ) {
-			return new WP_Error( 'rate_limited', '連続投稿は少し時間を空けてからお試しください。', array( 'status' => 429 ) );
+		$actor    = self::resolve_actor( $request, $params );
+		$rl_scope = self::resolve_rate_limit_scope( $actor );
+
+		$cd_wait = YM_Security::get_rate_limit_retry_after( 'question_cd', 1, YM_Config::RL_QUESTION_COOLDOWN_SEC, $rl_scope );
+		if ( $cd_wait > 0 ) {
+			return self::rate_limit_error( $cd_wait );
 		}
-		if ( ! YM_Security::is_rate_limit_ok( 'question_day', YM_Config::RL_QUESTION_PER_DAY, DAY_IN_SECONDS ) ) {
-			return new WP_Error( 'rate_limited', '本日の募集投稿上限に達しました。', array( 'status' => 429 ) );
+		$day_wait = YM_Security::get_rate_limit_retry_after( 'question_day', YM_Config::RL_QUESTION_PER_DAY, DAY_IN_SECONDS, $rl_scope );
+		if ( $day_wait > 0 ) {
+			return self::rate_limit_error( $day_wait, '本日の募集投稿上限に達しました。時間をおいてからお試しください。' );
 		}
 
 		$venue_id   = absint( $params['venue_id'] ?? 0 );
@@ -795,7 +825,6 @@ class YM_API {
 			return new WP_Error( 'spam_detected', '連続した文字が多すぎるため送信できませんでした。', array( 'status' => 400 ) );
 		}
 
-		$actor    = self::resolve_actor( $request, $params );
 		$ng_check = self::check_ng_words( array( $title, $body, $actor['nickname'], $extra_data ) );
 		if ( is_wp_error( $ng_check ) ) {
 			return $ng_check;
@@ -809,34 +838,39 @@ class YM_API {
 			$extra_data['lodging_lng']   = $blurred['lng'];
 		}
 
-		$wpdb->insert(
+		$extra_json_str = ! empty( $extra_data ) ? wp_json_encode( $extra_data, JSON_UNESCAPED_UNICODE ) : '';
+		$inserted       = $wpdb->insert(
 			$wpdb->prefix . 'ym_questions',
 			array(
 				'venue_id'         => $venue_id,
-				'user_id'          => $actor['user_id'],
-				'guest_token_hash' => $actor['guest_token_hash'],
-				'post_anonymous'   => $actor['post_anonymous'],
+				'user_id'          => (int) $actor['user_id'],
+				'guest_token_hash' => (string) $actor['guest_token_hash'],
+				'post_anonymous'   => (int) $actor['post_anonymous'],
 				'category'         => $category,
 				'time_slot'        => $time_slot,
 				'party_size'       => $party_size,
 				'transport'        => $transport,
 				'is_urgent'        => $is_urgent,
-				'is_official'      => $actor['is_official'],
+				'is_official'      => (int) $actor['is_official'],
 				'title'            => $title,
 				'body'             => $body,
-				'extra_json'       => ! empty( $extra_data ) ? wp_json_encode( $extra_data, JSON_UNESCAPED_UNICODE ) : null,
-				'nickname'         => $actor['nickname'],
+				'extra_json'       => $extra_json_str,
+				'nickname'         => (string) $actor['nickname'],
 				'created_at'       => current_time( 'mysql' ),
-			)
+			),
+			array( '%d', '%d', '%s', '%d', '%s', '%s', '%s', '%s', '%d', '%d', '%s', '%s', '%s', '%s', '%s' )
 		);
 
-		YM_Security::consume_rate_limit( 'question_cd', YM_Config::RL_QUESTION_COOLDOWN_SEC );
-		YM_Security::consume_rate_limit( 'question_day', DAY_IN_SECONDS );
-
 		$qid = (int) $wpdb->insert_id;
-		if ( $qid <= 0 ) {
-			return new WP_Error( 'db_error', '保存に失敗しました。', array( 'status' => 500 ) );
+		if ( false === $inserted || $qid <= 0 ) {
+			error_log( '[yorimichi-map] create_question DB insert failed: ' . (string) $wpdb->last_error );
+			return new WP_Error( 'db_error', '保存に失敗しました。しばらくしてからもう一度お試しください。', array( 'status' => 500 ) );
 		}
+
+		// DB保存成功後にのみレート制限を消費
+		YM_Security::consume_rate_limit( 'question_cd', YM_Config::RL_QUESTION_COOLDOWN_SEC, $rl_scope );
+		YM_Security::consume_rate_limit( 'question_day', DAY_IN_SECONDS, $rl_scope );
+
 		$payload = self::rebuild_snapshot_json();
 
 		return rest_ensure_response(
@@ -900,11 +934,13 @@ class YM_API {
 			return $hp;
 		}
 
-		if ( ! YM_Security::is_rate_limit_ok( 'spot_cd', 1, YM_Config::RL_SPOT_COOLDOWN_SEC ) ) {
-			return new WP_Error( 'rate_limited', '連続投稿は少し時間を空けてからお試しください。', array( 'status' => 429 ) );
+		$cd_wait = YM_Security::get_rate_limit_retry_after( 'spot_cd', 1, YM_Config::RL_SPOT_COOLDOWN_SEC );
+		if ( $cd_wait > 0 ) {
+			return self::rate_limit_error( $cd_wait );
 		}
-		if ( ! YM_Security::is_rate_limit_ok( 'spot_day', YM_Config::RL_SPOT_PER_DAY, DAY_IN_SECONDS ) ) {
-			return new WP_Error( 'rate_limited', '本日のスポット投稿上限に達しました。', array( 'status' => 429 ) );
+		$day_wait = YM_Security::get_rate_limit_retry_after( 'spot_day', YM_Config::RL_SPOT_PER_DAY, DAY_IN_SECONDS );
+		if ( $day_wait > 0 ) {
+			return self::rate_limit_error( $day_wait, '本日のスポット投稿上限に達しました。' );
 		}
 
 		$existing_spot_id = absint( $params['existing_spot_id'] ?? 0 );
@@ -1141,11 +1177,13 @@ class YM_API {
 			return $hp;
 		}
 
-		if ( ! YM_Security::is_rate_limit_ok( 'report_cd', 1, YM_Config::RL_REPORT_COOLDOWN_SEC ) ) {
-			return new WP_Error( 'rate_limited', '連続投稿は少し時間を空けてからお試しください。', array( 'status' => 429 ) );
+		$cd_wait = YM_Security::get_rate_limit_retry_after( 'report_cd', 1, YM_Config::RL_REPORT_COOLDOWN_SEC );
+		if ( $cd_wait > 0 ) {
+			return self::rate_limit_error( $cd_wait );
 		}
-		if ( ! YM_Security::is_rate_limit_ok( 'report_day', YM_Config::RL_REPORT_PER_DAY, DAY_IN_SECONDS ) ) {
-			return new WP_Error( 'rate_limited', '本日の追記レポ上限に達しました。', array( 'status' => 429 ) );
+		$day_wait = YM_Security::get_rate_limit_retry_after( 'report_day', YM_Config::RL_REPORT_PER_DAY, DAY_IN_SECONDS );
+		if ( $day_wait > 0 ) {
+			return self::rate_limit_error( $day_wait, '本日の追記レポ上限に達しました。' );
 		}
 
 		$question_id = absint( $params['question_id'] ?? 0 );
@@ -1225,22 +1263,27 @@ class YM_API {
 			);
 		}
 
-		$wpdb->insert(
+		$inserted = $wpdb->insert(
 			$t_reports,
 			array(
 				'spot_id'          => $sid,
 				'question_id'      => $question_id,
-				'user_id'          => $actor['user_id'],
-				'guest_token_hash' => $actor['guest_token_hash'],
-				'post_anonymous'   => $actor['post_anonymous'],
+				'user_id'          => (int) $actor['user_id'],
+				'guest_token_hash' => (string) $actor['guest_token_hash'],
+				'post_anonymous'   => (int) $actor['post_anonymous'],
 				'image_url'        => $image_url,
 				'image_status'     => $image_status,
 				'comment'          => $comment,
-				'extra_json'       => ! empty( $extra_data ) ? wp_json_encode( $extra_data, JSON_UNESCAPED_UNICODE ) : null,
-				'nickname'         => $actor['nickname'],
+				'extra_json'       => ! empty( $extra_data ) ? wp_json_encode( $extra_data, JSON_UNESCAPED_UNICODE ) : '',
+				'nickname'         => (string) $actor['nickname'],
 				'created_at'       => current_time( 'mysql' ),
-			)
+			),
+			array( '%d', '%d', '%d', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s' )
 		);
+		if ( false === $inserted || (int) $wpdb->insert_id <= 0 ) {
+			error_log( '[yorimichi-map] add_spot_report DB insert failed: ' . (string) $wpdb->last_error );
+			return new WP_Error( 'db_error', 'コメントの保存に失敗しました。しばらくしてからもう一度お試しください。', array( 'status' => 500 ) );
+		}
 
 		YM_Security::consume_rate_limit( 'report_cd', YM_Config::RL_REPORT_COOLDOWN_SEC );
 		YM_Security::consume_rate_limit( 'report_day', DAY_IN_SECONDS );
