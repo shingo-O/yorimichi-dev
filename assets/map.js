@@ -4401,8 +4401,8 @@
 			return `
 				<div class="ym-cal-inline-detail">
 					${eventsList.length === 0 ? `
-						<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-							<strong style="font-size:12px;">${escapeHtml(slotKey)} に予定を追加</strong>
+						<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+							<strong style="font-size:12px;">${escapeHtml(slotKey)}</strong>
 							<button type="button" class="ym-btn-secondary" style="padding:2px 8px; font-size:11px;" data-close-slot-detail="1">閉じる</button>
 						</div>
 					` : ''}
