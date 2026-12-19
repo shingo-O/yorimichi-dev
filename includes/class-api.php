@@ -1185,8 +1185,36 @@ class YM_API {
 			return new WP_Error( 'not_found', '対象のスポットが見つかりませんでした。', array( 'status' => 404 ) );
 		}
 
+		// 1スポットにつき1ユーザー（または1ゲストトークン）あたり1回のみ投稿可能
+		$t_reports      = $wpdb->prefix . 'ym_spot_reports';
+		$already_exists = 0;
+		if ( (int) $actor['user_id'] > 0 ) {
+			$already_exists = (int) $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT id FROM {$t_reports} WHERE spot_id = %d AND user_id = %d AND is_hidden = 0 LIMIT 1",
+					$sid,
+					(int) $actor['user_id']
+				)
+			);
+		} elseif ( '' !== (string) $actor['guest_token_hash'] ) {
+			$already_exists = (int) $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT id FROM {$t_reports} WHERE spot_id = %d AND user_id = 0 AND guest_token_hash = %s AND is_hidden = 0 LIMIT 1",
+					$sid,
+					(string) $actor['guest_token_hash']
+				)
+			);
+		}
+		if ( $already_exists > 0 ) {
+			return new WP_Error(
+				'already_reported',
+				'このスポットへの感想はすでに投稿済みです。マイページまたは詳細から編集してください。',
+				array( 'status' => 409 )
+			);
+		}
+
 		$wpdb->insert(
-			$wpdb->prefix . 'ym_spot_reports',
+			$t_reports,
 			array(
 				'spot_id'          => $sid,
 				'question_id'      => $question_id,
@@ -1205,7 +1233,12 @@ class YM_API {
 		YM_Security::consume_rate_limit( 'report_cd', YM_Config::RL_REPORT_COOLDOWN_SEC );
 		YM_Security::consume_rate_limit( 'report_day', DAY_IN_SECONDS );
 
-		return rest_ensure_response( array( 'payload' => self::rebuild_snapshot_json() ) );
+		return rest_ensure_response(
+			array(
+				'payload' => self::rebuild_snapshot_json(),
+				'mypage'  => $actor['user'] ? self::build_user_mypage_data( $actor['user'] ) : null,
+			)
+		);
 	}
 
 	public static function like_spot( WP_REST_Request $request ) {

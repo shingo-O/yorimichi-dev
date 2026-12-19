@@ -294,6 +294,7 @@
 		},
 		auth: loadSavedJson(STORAGE_KEYS.auth, null),
 		likedSpotIds: new Set(),
+		reportedSpotIds: new Set(loadSavedJson('ym_reported_spot_ids', []).map(Number).filter(n => n > 0)),
 		likedPlanIds: new Set(),
 		wishlistSpotIds: new Set(loadSavedJson(STORAGE_KEYS.guestWishlist, []).map(Number).filter(n => n > 0)),
 		visitedSpotIds: new Set(loadSavedJson(STORAGE_KEYS.guestVisited, []).map(Number).filter(n => n > 0)),
@@ -601,6 +602,21 @@
 			}
 		}
 		return null;
+	}
+
+	function hasReportedSpot(spotId) {
+		const sid = Number(spotId || 0);
+		if (sid <= 0) return false;
+		if (state.mypageData && Array.isArray(state.mypageData.reports)) {
+			if (state.mypageData.reports.some(r => Number(r.spot_id) === sid)) return true;
+		}
+		return state.reportedSpotIds.has(sid);
+	}
+
+	function saveReportedSpotIds() {
+		try {
+			localStorage.setItem('ym_reported_spot_ids', JSON.stringify(Array.from(state.reportedSpotIds)));
+		} catch (e) {}
 	}
 
 	function isProtectedLiveScheduleItem(item) {
@@ -7046,8 +7062,12 @@
 							const res = await apiFetch(`/reports/${rid}/delete`, { method: 'POST' });
 							if (res.payload) applyPayload(res.payload);
 							if (res.mypage) state.mypageData = res.mypage;
+							if (rep && Number(rep.spot_id) > 0) {
+								state.reportedSpotIds.delete(Number(rep.spot_id));
+								saveReportedSpotIds();
+							}
 							renderMypageView();
-							showToast('コメントを削除しました');
+							showToast('コメントを削除しました（再投稿も可能です）');
 						} catch (err) {
 							showToast(err.message, true);
 						}
@@ -7369,6 +7389,11 @@
 				e.stopPropagation();
 				const parentMenu = reportOpenBtn.closest('details.ym-more-menu');
 				if (parentMenu) parentMenu.removeAttribute('open');
+				const targetSpotId = Number(reportOpenBtn.dataset.openReportSpot || 0);
+				if (hasReportedSpot(targetSpotId)) {
+					showToast('このスポットへの感想は投稿済みです（マイページの投稿履歴から編集・削除できます）', true);
+					return;
+				}
 				document.getElementById('ym-report-spot-id').value = reportOpenBtn.dataset.openReportSpot;
 				document.getElementById('ym-report-question-id').value = reportOpenBtn.dataset.openReportQ || '0';
 				document.getElementById('ym-report-comment').value = '';
@@ -8481,6 +8506,9 @@
 						})
 					});
 					applyPayload(res.payload);
+					if (res.mypage) state.mypageData = res.mypage;
+					state.reportedSpotIds.add(Number(spotId));
+					saveReportedSpotIds();
 					document.getElementById('ym-report-modal').classList.remove('open');
 					renderActivePanel();
 					if (state.selectedPin && state.selectedPin.type === 'spot' && Number(state.selectedPin.id) === spotId) {
