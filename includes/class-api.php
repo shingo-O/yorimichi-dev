@@ -80,6 +80,46 @@ class YM_API {
 
 		register_rest_route(
 			$ns,
+			'/spots/(?P<id>\d+)/update',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'update_spot' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/spots/(?P<id>\d+)/delete',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'delete_spot' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/reports/(?P<id>\d+)/update',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'update_report' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/reports/(?P<id>\d+)/delete',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'delete_report' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			$ns,
 			'/spots/(?P<id>\d+)/like',
 			array(
 				'methods'             => 'POST',
@@ -1961,10 +2001,28 @@ class YM_API {
 
 		$spots = (array) $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT id, venue_id, place_name, category, likes_count, created_at
-				 FROM {$p}ym_spots
-				 WHERE (user_id = %d OR (user_id = 0 AND nickname = %s)) AND is_hidden = 0
-				 ORDER BY id DESC LIMIT 100",
+				"SELECT s.id, s.venue_id, s.place_name, s.category, s.comment, s.likes_count, s.created_at,
+				        (SELECT COUNT(*) FROM {$p}ym_spot_reports r
+				         WHERE r.spot_id = s.id AND r.is_hidden = 0
+				           AND NOT (r.user_id = %d OR (r.user_id = 0 AND r.nickname = %s))) AS other_reports_count
+				 FROM {$p}ym_spots s
+				 WHERE (s.user_id = %d OR (s.user_id = 0 AND s.nickname = %s)) AND s.is_hidden = 0
+				 ORDER BY s.id DESC LIMIT 100",
+				$uid,
+				$uname,
+				$uid,
+				$uname
+			),
+			ARRAY_A
+		);
+
+		$reports = (array) $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT r.id, r.spot_id, r.comment, r.created_at, COALESCE(s.place_name, '') AS place_name
+				 FROM {$p}ym_spot_reports r
+				 LEFT JOIN {$p}ym_spots s ON s.id = r.spot_id
+				 WHERE (r.user_id = %d OR (r.user_id = 0 AND r.nickname = %s)) AND r.is_hidden = 0
+				 ORDER BY r.id DESC LIMIT 100",
 				$uid,
 				$uname
 			),
@@ -2033,6 +2091,7 @@ class YM_API {
 			'user'              => self::format_user_public( $user ),
 			'plans'             => $plans,
 			'spots'             => $spots,
+			'reports'           => $reports,
 			'questions'         => $questions,
 			'liked_spots'       => $liked_spots,
 			'wishlist_spots'    => $wishlist_spots,
@@ -2747,6 +2806,290 @@ class YM_API {
 			self::rebuild_snapshot_json();
 		}
 		return $updated_count;
+	}
+
+	public static function update_spot( WP_REST_Request $request ) {
+		global $wpdb;
+		$is_admin = current_user_can( 'manage_options' );
+		$user     = YM_Security::get_current_user_row( $request );
+		if ( ! $is_admin && ! $user ) {
+			return new WP_Error( 'auth_required', 'ログインが必要です。', array( 'status' => 401 ) );
+		}
+
+		$spot_id = absint( $request['id'] );
+		$t_spots = $wpdb->prefix . 'ym_spots';
+		$spot    = $wpdb->get_row(
+			$wpdb->prepare( "SELECT id, user_id, nickname, place_name, category, comment FROM {$t_spots} WHERE id = %d AND is_hidden = 0", $spot_id ),
+			ARRAY_A
+		);
+		if ( ! $spot ) {
+			return new WP_Error( 'not_found', '対象スポットが見つかりませんでした。', array( 'status' => 404 ) );
+		}
+
+		$uid      = $user ? (int) $user['id'] : 0;
+		$uname    = $user ? (string) $user['username'] : '';
+		$is_owner = $is_admin
+			|| ( $uid > 0 && (int) $spot['user_id'] === $uid )
+			|| ( (int) $spot['user_id'] === 0 && '' !== $uname && (string) $spot['nickname'] === $uname );
+		if ( ! $is_owner ) {
+			return new WP_Error( 'forbidden', 'このスポットを編集する権限がありません。', array( 'status' => 403 ) );
+		}
+
+		$params     = (array) $request->get_json_params();
+		$place_name = mb_substr( sanitize_text_field( (string) ( $params['place_name'] ?? $spot['place_name'] ) ), 0, 120 );
+		$category   = sanitize_key( (string) ( $params['category'] ?? $spot['category'] ) );
+		$comment    = mb_substr( sanitize_textarea_field( (string) ( $params['comment'] ?? $spot['comment'] ) ), 0, 500 );
+		if ( '' === trim( $place_name ) ) {
+			return new WP_Error( 'invalid_params', '店名・スポット名を入力してください。', array( 'status' => 400 ) );
+		}
+
+		$updated = $wpdb->update(
+			$t_spots,
+			array(
+				'place_name' => $place_name,
+				'category'   => $category ?: (string) $spot['category'],
+				'comment'    => $comment,
+			),
+			array( 'id' => $spot_id ),
+			array( '%s', '%s', '%s' ),
+			array( '%d' )
+		);
+		if ( false === $updated ) {
+			return new WP_Error( 'save_failed', 'スポットの更新に失敗しました。', array( 'status' => 500 ) );
+		}
+
+		$payload = self::rebuild_snapshot_json();
+		return rest_ensure_response(
+			array(
+				'updated' => true,
+				'payload' => $payload,
+				'mypage'  => $user ? self::build_user_mypage_data( $user ) : null,
+			)
+		);
+	}
+
+	public static function delete_spot( WP_REST_Request $request ) {
+		global $wpdb;
+		$is_admin = current_user_can( 'manage_options' );
+		$user     = YM_Security::get_current_user_row( $request );
+		if ( ! $is_admin && ! $user ) {
+			return new WP_Error( 'auth_required', 'ログインが必要です。', array( 'status' => 401 ) );
+		}
+
+		$spot_id   = absint( $request['id'] );
+		$p         = $wpdb->prefix;
+		$t_spots   = $p . 'ym_spots';
+		$t_reports = $p . 'ym_spot_reports';
+		$t_users   = $p . 'ym_users';
+
+		$spot = $wpdb->get_row(
+			$wpdb->prepare( "SELECT id, user_id, nickname, place_name FROM {$t_spots} WHERE id = %d AND is_hidden = 0", $spot_id ),
+			ARRAY_A
+		);
+		if ( ! $spot ) {
+			return new WP_Error( 'not_found', '対象スポットが見つかりませんでした。', array( 'status' => 404 ) );
+		}
+
+		$uid      = $user ? (int) $user['id'] : 0;
+		$uname    = $user ? (string) $user['username'] : '';
+		$is_owner = $is_admin
+			|| ( $uid > 0 && (int) $spot['user_id'] === $uid )
+			|| ( (int) $spot['user_id'] === 0 && '' !== $uname && (string) $spot['nickname'] === $uname );
+		if ( ! $is_owner ) {
+			return new WP_Error( 'forbidden', 'このスポットを削除する権限がありません。', array( 'status' => 403 ) );
+		}
+
+		$exclude_uid   = $uid > 0 ? $uid : (int) $spot['user_id'];
+		$exclude_uname = '' !== $uname ? $uname : (string) $spot['nickname'];
+
+		$wpdb->query( 'START TRANSACTION' );
+
+		// 削除者以外の有効コメントのうち最も投稿が早いものを検索
+		$next_report = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT id, user_id, guest_token_hash, post_anonymous, nickname
+				 FROM {$t_reports}
+				 WHERE spot_id = %d AND is_hidden = 0
+				   AND NOT (user_id = %d OR (user_id = 0 AND nickname = %s))
+				 ORDER BY created_at ASC, id ASC
+				 LIMIT 1",
+				$spot_id,
+				$exclude_uid,
+				$exclude_uname
+			),
+			ARRAY_A
+		);
+
+		if ( $next_report ) {
+			$new_uid   = (int) ( $next_report['user_id'] ?? 0 );
+			$new_nick  = (string) ( $next_report['nickname'] ?? '名無しの遠征民' );
+			$new_anon  = (int) ( $next_report['post_anonymous'] ?? 0 );
+			$new_ghash = (string) ( $next_report['guest_token_hash'] ?? '' );
+
+			if ( $new_uid > 0 ) {
+				$new_user = $wpdb->get_row(
+					$wpdb->prepare( "SELECT username, display_name FROM {$t_users} WHERE id = %d", $new_uid ),
+					ARRAY_A
+				);
+				if ( $new_user && 0 === $new_anon ) {
+					$new_nick = (string) ( $new_user['display_name'] ?: $new_user['username'] );
+				}
+			}
+
+			$upd = $wpdb->update(
+				$t_spots,
+				array(
+					'user_id'          => $new_uid,
+					'nickname'         => $new_nick,
+					'post_anonymous'   => $new_anon,
+					'guest_token_hash' => $new_ghash,
+				),
+				array( 'id' => $spot_id ),
+				array( '%d', '%s', '%d', '%s' ),
+				array( '%d' )
+			);
+			if ( false === $upd ) {
+				$wpdb->query( 'ROLLBACK' );
+				return new WP_Error( 'transfer_failed', '所有権の引き継ぎ処理に失敗しました。', array( 'status' => 500 ) );
+			}
+
+			$wpdb->query( 'COMMIT' );
+			$payload = self::rebuild_snapshot_json();
+			return rest_ensure_response(
+				array(
+					'transferred'        => true,
+					'deleted'            => false,
+					'new_owner_user_id'  => $new_uid,
+					'new_owner_nickname' => $new_nick,
+					'payload'            => $payload,
+					'mypage'             => $user ? self::build_user_mypage_data( $user ) : null,
+				)
+			);
+		}
+
+		// 他人のコメントがない場合は関連データを含めて完全削除
+		$del_rep   = $wpdb->delete( $t_reports, array( 'spot_id' => $spot_id ), array( '%d' ) );
+		$del_items = $wpdb->delete( $p . 'ym_plan_items', array( 'spot_id' => $spot_id ), array( '%d' ) );
+		$del_likes = $wpdb->query(
+			$wpdb->prepare(
+				"DELETE FROM {$p}ym_likes WHERE target_type IN ('spot', 'wishlist', 'visited') AND target_id = %d",
+				$spot_id
+			)
+		);
+		$del_abuse = $wpdb->delete( $p . 'ym_abuse_reports', array( 'target_type' => 'spot', 'target_id' => $spot_id ), array( '%s', '%d' ) );
+		$del_spot  = $wpdb->delete( $t_spots, array( 'id' => $spot_id ), array( '%d' ) );
+
+		if ( false === $del_rep || false === $del_items || false === $del_likes || false === $del_abuse || false === $del_spot ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'delete_failed', 'スポットの削除処理に失敗しました。', array( 'status' => 500 ) );
+		}
+
+		$wpdb->query( 'COMMIT' );
+		$payload = self::rebuild_snapshot_json();
+		return rest_ensure_response(
+			array(
+				'deleted'     => true,
+				'transferred' => false,
+				'payload'     => $payload,
+				'mypage'      => $user ? self::build_user_mypage_data( $user ) : null,
+			)
+		);
+	}
+
+	public static function update_report( WP_REST_Request $request ) {
+		global $wpdb;
+		$is_admin = current_user_can( 'manage_options' );
+		$user     = YM_Security::get_current_user_row( $request );
+		if ( ! $is_admin && ! $user ) {
+			return new WP_Error( 'auth_required', 'ログインが必要です。', array( 'status' => 401 ) );
+		}
+
+		$report_id = absint( $request['id'] );
+		$t_reports = $wpdb->prefix . 'ym_spot_reports';
+		$rep       = $wpdb->get_row(
+			$wpdb->prepare( "SELECT id, user_id, nickname, comment FROM {$t_reports} WHERE id = %d AND is_hidden = 0", $report_id ),
+			ARRAY_A
+		);
+		if ( ! $rep ) {
+			return new WP_Error( 'not_found', '対象コメントが見つかりませんでした。', array( 'status' => 404 ) );
+		}
+
+		$uid      = $user ? (int) $user['id'] : 0;
+		$uname    = $user ? (string) $user['username'] : '';
+		$is_owner = $is_admin
+			|| ( $uid > 0 && (int) $rep['user_id'] === $uid )
+			|| ( (int) $rep['user_id'] === 0 && '' !== $uname && (string) $rep['nickname'] === $uname );
+		if ( ! $is_owner ) {
+			return new WP_Error( 'forbidden', 'このコメントを編集する権限がありません。', array( 'status' => 403 ) );
+		}
+
+		$params  = (array) $request->get_json_params();
+		$comment = mb_substr( sanitize_textarea_field( (string) ( $params['comment'] ?? '' ) ), 0, 500 );
+		if ( '' === trim( $comment ) ) {
+			return new WP_Error( 'invalid_params', 'コメント内容を入力してください。', array( 'status' => 400 ) );
+		}
+
+		$updated = $wpdb->update(
+			$t_reports,
+			array( 'comment' => $comment ),
+			array( 'id' => $report_id ),
+			array( '%s' ),
+			array( '%d' )
+		);
+		if ( false === $updated ) {
+			return new WP_Error( 'save_failed', 'コメントの更新に失敗しました。', array( 'status' => 500 ) );
+		}
+
+		$payload = self::rebuild_snapshot_json();
+		return rest_ensure_response(
+			array(
+				'updated' => true,
+				'payload' => $payload,
+				'mypage'  => $user ? self::build_user_mypage_data( $user ) : null,
+			)
+		);
+	}
+
+	public static function delete_report( WP_REST_Request $request ) {
+		global $wpdb;
+		$is_admin = current_user_can( 'manage_options' );
+		$user     = YM_Security::get_current_user_row( $request );
+		if ( ! $is_admin && ! $user ) {
+			return new WP_Error( 'auth_required', 'ログインが必要です。', array( 'status' => 401 ) );
+		}
+
+		$report_id = absint( $request['id'] );
+		$t_reports = $wpdb->prefix . 'ym_spot_reports';
+		$rep       = $wpdb->get_row(
+			$wpdb->prepare( "SELECT id, user_id, nickname FROM {$t_reports} WHERE id = %d AND is_hidden = 0", $report_id ),
+			ARRAY_A
+		);
+		if ( ! $rep ) {
+			return new WP_Error( 'not_found', '対象コメントが見つかりませんでした。', array( 'status' => 404 ) );
+		}
+
+		$uid      = $user ? (int) $user['id'] : 0;
+		$uname    = $user ? (string) $user['username'] : '';
+		$is_owner = $is_admin
+			|| ( $uid > 0 && (int) $rep['user_id'] === $uid )
+			|| ( (int) $rep['user_id'] === 0 && '' !== $uname && (string) $rep['nickname'] === $uname );
+		if ( ! $is_owner ) {
+			return new WP_Error( 'forbidden', 'このコメントを削除する権限がありません。', array( 'status' => 403 ) );
+		}
+
+		$deleted = $wpdb->delete( $t_reports, array( 'id' => $report_id ), array( '%d' ) );
+		if ( false === $deleted ) {
+			return new WP_Error( 'delete_failed', 'コメントの削除に失敗しました。', array( 'status' => 500 ) );
+		}
+
+		$payload = self::rebuild_snapshot_json();
+		return rest_ensure_response(
+			array(
+				'deleted' => true,
+				'payload' => $payload,
+				'mypage'  => $user ? self::build_user_mypage_data( $user ) : null,
+			)
+		);
 	}
 
 	public static function delete_spot_completely( int $spot_id ): bool {

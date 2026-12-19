@@ -5617,14 +5617,57 @@
 				</ul>
 			`;
 		} else {
+			const mySpots = mp.spots || [];
+			const myReports = mp.reports || [];
+			const myQuestions = mp.questions || [];
 			tabBodyHtml = `
-				<div>
-					<strong style="font-size:12.5px;">投稿スポット（${(mp.spots || []).length}件） / 募集（${(mp.questions || []).length}件）</strong>
-					<ul class="ym-mypage-list">
-						${(mp.spots || []).map(s => `<li><div class="ym-mypage-item-main"><span class="ym-mypage-item-title">[店] ${escapeHtml(s.place_name)}</span></div><span style="color:var(--ym-color-text-muted);">いいね ${s.likes_count || 0}</span></li>`).join('')}
-						${(mp.questions || []).map(q => `<li><div class="ym-mypage-item-main"><span class="ym-mypage-item-title">[募] ${escapeHtml(q.title)}</span></div><span>${q.is_closed ? '解決済' : '募集中'}</span></li>`).join('')}
-						${!(mp.spots || []).length && !(mp.questions || []).length ? '<li style="color:var(--ym-color-text-muted);">まだ投稿はありません</li>' : ''}
-					</ul>
+				<div style="display:flex; flex-direction:column; gap:14px;">
+					<div>
+						<strong style="font-size:12.5px;">登録したおすすめスポット（${mySpots.length}件）</strong>
+						<ul class="ym-mypage-list">
+							${mySpots.length
+								? mySpots.map(s => `
+									<li>
+										<div class="ym-mypage-item-main">
+											<span class="ym-mypage-item-title">${escapeHtml(s.place_name)}</span>
+											<span style="font-size:11px; color:var(--ym-color-text-muted);">いいね ${s.likes_count || 0}${Number(s.other_reports_count || 0) > 0 ? ` / 他コメント ${Number(s.other_reports_count)}件` : ''}</span>
+										</div>
+										<div style="display:flex; gap:6px; align-items:center; flex-shrink:0;">
+											<button type="button" class="ym-btn-secondary" style="padding:3px 8px; font-size:11px;" data-mypage-edit-spot="${s.id}">編集</button>
+											<button type="button" class="ym-btn-secondary" style="padding:3px 8px; font-size:11px;" data-mypage-delete-spot="${s.id}">削除</button>
+										</div>
+									</li>
+								`).join('')
+								: '<li style="color:var(--ym-color-text-muted);">登録したスポットはありません</li>'}
+						</ul>
+					</div>
+					<div>
+						<strong style="font-size:12.5px;">自分のコメント（${myReports.length}件）</strong>
+						<ul class="ym-mypage-list">
+							${myReports.length
+								? myReports.map(r => `
+									<li>
+										<div class="ym-mypage-item-main">
+											<span class="ym-mypage-item-title">${escapeHtml(r.place_name || 'スポット')}</span>
+											<span style="font-size:11.5px; color:var(--ym-color-text-muted); white-space:pre-wrap;">${escapeHtml(r.comment || '')}</span>
+										</div>
+										<div style="display:flex; gap:6px; align-items:center; flex-shrink:0;">
+											<button type="button" class="ym-btn-secondary" style="padding:3px 8px; font-size:11px;" data-mypage-edit-report="${r.id}">編集</button>
+											<button type="button" class="ym-btn-secondary" style="padding:3px 8px; font-size:11px;" data-mypage-delete-report="${r.id}">削除</button>
+										</div>
+									</li>
+								`).join('')
+								: '<li style="color:var(--ym-color-text-muted);">投稿したコメントはありません</li>'}
+						</ul>
+					</div>
+					<div>
+						<strong style="font-size:12.5px;">お助け募集（${myQuestions.length}件）</strong>
+						<ul class="ym-mypage-list">
+							${myQuestions.length
+								? myQuestions.map(q => `<li><div class="ym-mypage-item-main"><span class="ym-mypage-item-title">${escapeHtml(q.title)}</span></div><span>${q.is_closed ? '解決済' : '募集中'}</span></li>`).join('')
+								: '<li style="color:var(--ym-color-text-muted);">作成した募集はありません</li>'}
+						</ul>
+					</div>
 				</div>
 			`;
 		}
@@ -6820,6 +6863,198 @@
 				};
 			}
 		}
+
+		// マイページ：おすすめスポット・コメントの編集／削除ハンドラ
+		function openMypageEditModal({ title = '編集', bodyHtml = '', onSave = null } = {}) {
+			let modal = document.getElementById('ym-mypage-edit-modal');
+			if (!modal) {
+				modal = document.createElement('div');
+				modal.id = 'ym-mypage-edit-modal';
+				modal.className = 'ym-modal-backdrop';
+				modal.setAttribute('role', 'dialog');
+				modal.setAttribute('aria-modal', 'true');
+				document.body.appendChild(modal);
+			}
+			modal.innerHTML = `
+				<div class="ym-modal" style="max-width:420px;">
+					<div class="ym-modal-header">
+						<h3 style="margin:0; font-size:15px;">${escapeHtml(title)}</h3>
+						<button type="button" class="ym-close-btn" data-close-mp-edit="1" aria-label="閉じる">×</button>
+					</div>
+					<div class="ym-modal-body" style="display:flex; flex-direction:column; gap:10px;">
+						${bodyHtml}
+						<div style="display:flex; gap:8px; justify-content:flex-end; margin-top:4px;">
+							<button type="button" class="ym-btn-secondary" data-close-mp-edit="1">キャンセル</button>
+							<button type="button" class="ym-btn-primary" id="ym-mp-edit-save-btn">保存する</button>
+						</div>
+					</div>
+				</div>
+			`;
+			modal.classList.add('open');
+			const close = () => modal.classList.remove('open');
+			modal.onclick = ev => {
+				if (ev.target === modal || (ev.target.closest && ev.target.closest('[data-close-mp-edit]'))) close();
+			};
+			const saveBtn = modal.querySelector('#ym-mp-edit-save-btn');
+			if (saveBtn && typeof onSave === 'function') {
+				saveBtn.onclick = async () => {
+					await withSubmitLock(saveBtn, async () => {
+						const ok = await onSave(modal);
+						if (ok) close();
+					});
+				};
+			}
+		}
+
+		document.addEventListener('click', e => {
+			const editSpotBtn = e.target && e.target.closest ? e.target.closest('[data-mypage-edit-spot]') : null;
+			if (editSpotBtn && state.mypageData) {
+				e.preventDefault();
+				e.stopPropagation();
+				const sid = Number(editSpotBtn.dataset.mypageEditSpot || 0);
+				const spot = (state.mypageData.spots || []).find(s => Number(s.id) === sid);
+				if (!spot) return;
+				const catOpts = Object.entries(CATEGORIES)
+					.map(([k, v]) => `<option value="${k}" ${k === spot.category ? 'selected' : ''}>${escapeHtml(v.label || v.shortLabel || k)}</option>`)
+					.join('');
+				openMypageEditModal({
+					title: 'おすすめスポットを編集',
+					bodyHtml: `
+						<div>
+							<label class="ym-label">店名・スポット名</label>
+							<input type="text" id="ym-mp-edit-spot-name" class="ym-input" maxlength="120" value="${escapeHtml(spot.place_name || '')}">
+						</div>
+						<div>
+							<label class="ym-label">カテゴリー</label>
+							<select id="ym-mp-edit-spot-cat" class="ym-select">${catOpts}</select>
+						</div>
+						<div>
+							<label class="ym-label">一言メモ</label>
+							<textarea id="ym-mp-edit-spot-comment" class="ym-textarea" rows="3" maxlength="500">${escapeHtml(spot.comment || '')}</textarea>
+						</div>
+					`,
+					onSave: async (modal) => {
+						const placeName = (modal.querySelector('#ym-mp-edit-spot-name')?.value || '').trim();
+						const category = modal.querySelector('#ym-mp-edit-spot-cat')?.value || spot.category;
+						const comment = (modal.querySelector('#ym-mp-edit-spot-comment')?.value || '').trim();
+						if (!placeName) {
+							showToast('店名・スポット名を入力してください', true);
+							return false;
+						}
+						try {
+							const res = await apiFetch(`/spots/${sid}/update`, {
+								method: 'POST',
+								body: JSON.stringify({ place_name: placeName, category, comment })
+							});
+							if (res.payload) applyPayload(res.payload);
+							if (res.mypage) state.mypageData = res.mypage;
+							renderMypageView();
+							showToast('スポットを更新しました');
+							return true;
+						} catch (err) {
+							showToast(err.message, true);
+							return false;
+						}
+					}
+				});
+				return;
+			}
+
+			const delSpotBtn = e.target && e.target.closest ? e.target.closest('[data-mypage-delete-spot]') : null;
+			if (delSpotBtn && state.mypageData) {
+				e.preventDefault();
+				e.stopPropagation();
+				const sid = Number(delSpotBtn.dataset.mypageDeleteSpot || 0);
+				const spot = (state.mypageData.spots || []).find(s => Number(s.id) === sid);
+				if (!spot) return;
+				const hasOtherComments = Number(spot.other_reports_count || 0) > 0;
+				const msg = hasOtherComments
+					? `「${spot.place_name}」を削除しますか？\n他のユーザーのコメントがあるため、スポット自体は残され、最初のコメント投稿者へ引き継がれます。この操作は元に戻せません。`
+					: `「${spot.place_name}」を削除しますか？\nこの操作は元に戻せません。`;
+				openConfirmModal({
+					title: 'おすすめスポットの削除',
+					message: msg,
+					okLabel: hasOtherComments ? '引き継いで削除' : '削除する',
+					onConfirm: async () => {
+						try {
+							const res = await apiFetch(`/spots/${sid}/delete`, { method: 'POST' });
+							if (res.payload) applyPayload(res.payload);
+							if (res.mypage) state.mypageData = res.mypage;
+							renderMypageView();
+							showToast(res.transferred ? '他のコメントがあるため、最初のコメント投稿者へ引き継ぎました' : 'スポットを削除しました');
+						} catch (err) {
+							showToast(err.message, true);
+						}
+					}
+				});
+				return;
+			}
+
+			const editRepBtn = e.target && e.target.closest ? e.target.closest('[data-mypage-edit-report]') : null;
+			if (editRepBtn && state.mypageData) {
+				e.preventDefault();
+				e.stopPropagation();
+				const rid = Number(editRepBtn.dataset.mypageEditReport || 0);
+				const rep = (state.mypageData.reports || []).find(r => Number(r.id) === rid);
+				if (!rep) return;
+				openMypageEditModal({
+					title: `コメントを編集（${rep.place_name || 'スポット'}）`,
+					bodyHtml: `
+						<div>
+							<label class="ym-label">コメント内容</label>
+							<textarea id="ym-mp-edit-rep-comment" class="ym-textarea" rows="3" maxlength="500">${escapeHtml(rep.comment || '')}</textarea>
+						</div>
+					`,
+					onSave: async (modal) => {
+						const comment = (modal.querySelector('#ym-mp-edit-rep-comment')?.value || '').trim();
+						if (!comment) {
+							showToast('コメント内容を入力してください', true);
+							return false;
+						}
+						try {
+							const res = await apiFetch(`/reports/${rid}/update`, {
+								method: 'POST',
+								body: JSON.stringify({ comment })
+							});
+							if (res.payload) applyPayload(res.payload);
+							if (res.mypage) state.mypageData = res.mypage;
+							renderMypageView();
+							showToast('コメントを更新しました');
+							return true;
+						} catch (err) {
+							showToast(err.message, true);
+							return false;
+						}
+					}
+				});
+				return;
+			}
+
+			const delRepBtn = e.target && e.target.closest ? e.target.closest('[data-mypage-delete-report]') : null;
+			if (delRepBtn && state.mypageData) {
+				e.preventDefault();
+				e.stopPropagation();
+				const rid = Number(delRepBtn.dataset.mypageDeleteReport || 0);
+				const rep = (state.mypageData.reports || []).find(r => Number(r.id) === rid);
+				if (!rep) return;
+				openConfirmModal({
+					title: 'コメントの削除',
+					message: `「${rep.place_name || 'スポット'}」へのコメントを削除しますか？\nこの操作は元に戻せません。`,
+					okLabel: '削除する',
+					onConfirm: async () => {
+						try {
+							const res = await apiFetch(`/reports/${rid}/delete`, { method: 'POST' });
+							if (res.payload) applyPayload(res.payload);
+							if (res.mypage) state.mypageData = res.mypage;
+							renderMypageView();
+							showToast('コメントを削除しました');
+						} catch (err) {
+							showToast(err.message, true);
+						}
+					}
+				});
+			}
+		}, true);
 
 		// 候補リストの「配置 / 枠をタップ」ボタンを document レベル（capture）で最優先捕捉
 		document.addEventListener('click', e => {
