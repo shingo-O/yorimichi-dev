@@ -4664,9 +4664,12 @@
 			: (isEditMode
 				? `
 					<div class="ym-candidate-box">
-						<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-							<strong style="font-size:12px;">候補（「配置」→時間枠タップで登録）</strong>
-							<button type="button" id="ym-shiori-add-candidate-btn" class="ym-btn-secondary" style="padding:4px 9px; font-size:11px;">＋ 候補・拠点を追加</button>
+						<div class="ym-candidate-box-head">
+							<div class="ym-candidate-heading-group">
+								<span class="ym-candidate-heading-title">候補</span>
+								<span class="ym-candidate-heading-hint">（「配置」→時間枠タップで登録／候補タップで詳細設定も可）</span>
+							</div>
+							<button type="button" id="ym-shiori-add-candidate-btn" class="ym-btn-secondary" style="padding:4px 9px; font-size:11px; flex-shrink:0;">＋ 候補・拠点を追加</button>
 						</div>
 						${placingItem ? `<div style="font-size:11.5px; color:var(--ym-color-text); margin-top:6px; padding:5px 8px; background:var(--ym-color-bg-sub); border-radius:var(--ym-radius-sm);">「${escapeHtml(placingSpot ? placingSpot.place_name : (placingItem.custom_title || '候補地点'))}」を選択中：下の時間枠をタップして配置（もう一度「枠をタップ」で解除）</div>` : ''}
 						<div class="ym-candidate-list">${candidatesHtml}</div>

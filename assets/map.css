@@ -1890,6 +1890,37 @@ body.ym-fullscreen-body #wpadminbar {
 	border-top: 1px solid #dddddd;
 }
 
+.ym-candidate-box-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: flex-start;
+	gap: 8px;
+	flex-wrap: wrap;
+	margin-bottom: 6px;
+}
+
+.ym-candidate-heading-group {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+	flex: 1;
+}
+
+.ym-candidate-heading-title {
+	font-size: 16px;
+	font-weight: 700;
+	line-height: 1.3;
+	color: var(--ym-color-text);
+}
+
+.ym-candidate-heading-hint {
+	font-size: 11.5px;
+	font-weight: 400;
+	line-height: 1.4;
+	color: var(--ym-color-text-muted);
+}
+
 .ym-candidate-chip {
 	display: flex;
 	align-items: center;
