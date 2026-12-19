@@ -5058,6 +5058,61 @@
 		}, 650);
 	}
 
+	const SHIORI_PUBLISH_PROMPTED_STORAGE_KEY = 'ym_shiori_publish_prompted_codes';
+
+	function getShioriPublishPromptedSet() {
+		try {
+			const raw = localStorage.getItem(SHIORI_PUBLISH_PROMPTED_STORAGE_KEY);
+			const arr = raw ? JSON.parse(raw) : [];
+			return new Set(Array.isArray(arr) ? arr.map(c => String(c || '').trim()).filter(Boolean) : []);
+		} catch (e) {
+			return new Set();
+		}
+	}
+
+	function hasShioriPublishPrompted(code) {
+		const c = String(code || '').trim();
+		return Boolean(c && getShioriPublishPromptedSet().has(c));
+	}
+
+	function markShioriPublishPrompted(code) {
+		const c = String(code || '').trim();
+		if (!c) return;
+		try {
+			const set = getShioriPublishPromptedSet();
+			set.add(c);
+			localStorage.setItem(SHIORI_PUBLISH_PROMPTED_STORAGE_KEY, JSON.stringify(Array.from(set)));
+		} catch (e) {}
+	}
+
+	function buildAuthEditPermissionHtml() {
+		const isLoggedIn = Boolean(state.auth && state.auth.user);
+		const plan = state.activeShiori;
+		let statusText = '';
+		if (isLoggedIn) {
+			if (plan) {
+				statusText = isShioriOwner(plan)
+					? '編集可能（このしおりの作成者）'
+					: '権限なし（他のユーザーのしおり・閲覧のみ）';
+			} else {
+				statusText = '編集可能（ログイン済み）';
+			}
+		} else {
+			if (plan) {
+				statusText = isShioriOwner(plan)
+					? 'ゲストとして編集可能（公開・引き継ぎはログインが必要）'
+					: 'ログインが必要（閲覧のみ）';
+			} else {
+				statusText = 'ログインが必要（ゲスト作成分のみこの端末で編集可）';
+			}
+		}
+		return `
+			<div style="font-size:11.5px; color:#333333; background:#f0f0f0; border:1px solid #dddddd; border-radius:6px; padding:6px 10px; margin-bottom:10px; line-height:1.45;">
+				<strong>編集権限:</strong> ${escapeHtml(statusText)}
+			</div>
+		`;
+	}
+
 	function renderAuthModalContent() {
 		const titleEl = document.getElementById('ym-auth-modal-title');
 		const bodyEl = document.getElementById('ym-auth-modal-body');
@@ -5090,6 +5145,7 @@
 			const mp = state.mypageData || { plans: [], spots: [], questions: [], liked_spots: [] };
 
 			bodyEl.innerHTML = `
+				${buildAuthEditPermissionHtml()}
 				<div style="font-size:12px; color:var(--ym-color-text-muted); margin-bottom:10px;">
 					ユーザーID: <code>${escapeHtml(u.username)}</code>
 				</div>
@@ -5145,6 +5201,7 @@
 		const isSignup = state.authModalTab !== 'login';
 
 		bodyEl.innerHTML = `
+			${buildAuthEditPermissionHtml()}
 			<div class="ym-auth-tabs">
 				<button type="button" class="ym-auth-tab-btn ${isSignup ? 'active' : ''}" data-auth-tab="signup">新規登録</button>
 				<button type="button" class="ym-auth-tab-btn ${!isSignup ? 'active' : ''}" data-auth-tab="login">ログイン</button>
@@ -7523,8 +7580,8 @@
 					const ok = await flushActiveShioriEdits(rootEl);
 					if (!ok) return;
 
-					// 未ログインのゲストしおりは確認モーダルをスキップして終了
-					if (!(state.auth && state.auth.user)) {
+					// 未ログインのゲストしおり、または公開設定確認済みの2回目以降は確認モーダルをスキップして終了
+					if (!(state.auth && state.auth.user) || hasShioriPublishPrompted(editedCode)) {
 						await completeExitEdit(editedCode, '編集を終了しました（保存済み）');
 						return;
 					}
@@ -7558,6 +7615,7 @@
 					const runFinalize = async (nextPublic) => {
 						closeFinishModal();
 						if (!state.activeShiori) return;
+						markShioriPublishPrompted(editedCode);
 						if (Number(state.activeShiori.is_public ? 1 : 0) !== nextPublic) {
 							state.activeShiori.is_public = nextPublic;
 							markActiveShioriDirty();
