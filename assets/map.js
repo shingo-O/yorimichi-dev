@@ -4329,15 +4329,16 @@
 			for (let r = g.startIdx; r < g.endIdx; r++) occupiedSlotIndexes.add(r);
 		});
 
+		const isPlacingMode = owner && Number.isInteger(state.selectedCandidateIndex);
 		const gridBgHtml = timelineSlots.map((slot, rowIdx) => {
 			const gridRow = rowIdx + 1;
 			const isHourHead = slot.endsWith(':00');
-			const tapReadyClass = (owner && state.selectedCandidateIndex !== null) ? 'tap-target-ready' : '';
+			const tapReadyClass = isPlacingMode ? 'tap-target-ready' : '';
 			const quarterClass = isHourHead ? '' : 'ym-cal-row-quarter';
 			const outsideClass = (placingSpot && currentDayDate && isSpotOutsideHoursAt(placingSpot, currentDayDate, slot)) ? 'is-outside-hours' : '';
-			const isEmptySelected = !occupiedSlotIndexes.has(rowIdx) && state.selectedShioriSlot === slot;
+			const isEmptySelected = !isPlacingMode && !occupiedSlotIndexes.has(rowIdx) && state.selectedShioriSlot === slot;
 			const hintText = !occupiedSlotIndexes.has(rowIdx)
-				? (owner ? (state.selectedCandidateIndex !== null ? 'ここをタップして配置' : (isHourHead ? 'タップして詳細・追加' : '')) : '')
+				? (owner ? (isPlacingMode ? 'タップしてここに配置' : (isHourHead ? 'タップして詳細・追加' : '')) : '')
 				: '';
 
 			return `
@@ -4447,7 +4448,7 @@
 							<button type="button" class="ym-shiori-zoom-btn ${state.shioriZoom === 15 ? 'active' : ''}" data-shiori-zoom="15">15分</button>
 						</div>
 					</div>
-					<div class="ym-time-calendar ym-time-calendar-grid ${state.shioriZoom < 60 ? 'is-compact-zoom' : ''}" id="ym-time-calendar">
+					<div class="ym-time-calendar ym-time-calendar-grid ${state.shioriZoom < 60 ? 'is-compact-zoom' : ''} ${isPlacingMode ? 'is-placing-candidate' : ''}" id="ym-time-calendar">
 						${calendarRowsHtml}
 					</div>
 					<div class="ym-shiori-bottom-save-bar">
@@ -7290,8 +7291,37 @@
 				return;
 			}
 
+			// 配置モード（候補の「配置」ボタン選択中）時は、詳細開閉より最優先で1タップ即配置する
+			if (state.activeShiori && isShioriOwner(state.activeShiori) && Number.isInteger(state.selectedCandidateIndex)) {
+				const placingTarget = e.target.closest('[data-cal-hour], [data-open-slot-detail]');
+				if (placingTarget && !e.target.closest('button') && !e.target.closest('a') && !e.target.closest('select') && !e.target.closest('textarea') && !e.target.closest('input')) {
+					e.preventDefault();
+					e.stopPropagation();
+					const hour = placingTarget.dataset.calHour || placingTarget.dataset.openSlotDetail || '';
+					const item = state.activeShiori.items[state.selectedCandidateIndex];
+					if (item && hour) {
+						const dur = resolvePlacementDurationMinutes(item, false);
+						const spot = item.spot_id ? getSpotById(item.spot_id) : null;
+						const label = spot ? spot.place_name : (item.custom_title || '予定');
+						item.item_type = item.spot_id ? 'spot' : 'custom';
+						item.day_number = state.activeShioriDay;
+						item.custom_time = hour;
+						item.duration_minutes = dur;
+						item.end_time = computeEndTime(hour, dur);
+						state.selectedCandidateIndex = null;
+						state.selectedShioriSlot = '';
+						schedulePersistActiveShiori();
+						showToast(`「${label}」を ${hour} に配置しました`);
+					} else {
+						state.selectedCandidateIndex = null;
+						rerenderCurrentShioriHost();
+					}
+					return;
+				}
+			}
+
 			const openSlotDetailEl = e.target.closest('[data-open-slot-detail]');
-			if (openSlotDetailEl && state.activeShiori && !e.target.closest('button') && !e.target.closest('a') && !e.target.closest('select') && !e.target.closest('.ym-cal-inline-detail')) {
+			if (openSlotDetailEl && state.activeShiori && !e.target.closest('button') && !e.target.closest('a') && !e.target.closest('select') && !e.target.closest('textarea') && !e.target.closest('input') && !e.target.closest('.ym-cal-inline-detail')) {
 				e.stopPropagation();
 				const slot = openSlotDetailEl.dataset.openSlotDetail;
 				state.selectedShioriSlot = (state.selectedShioriSlot === slot) ? '' : slot;
@@ -7368,6 +7398,9 @@
 			if (tapCandBtn) {
 				const idx = Number(tapCandBtn.dataset.tapSelectCandidate);
 				state.selectedCandidateIndex = (state.selectedCandidateIndex === idx) ? null : idx;
+				if (Number.isInteger(state.selectedCandidateIndex)) {
+					state.selectedShioriSlot = '';
+				}
 				rerenderCurrentShioriHost();
 				return;
 			}
@@ -7410,26 +7443,7 @@
 			const calRow = e.target.closest('[data-cal-hour]');
 			if (calRow && state.activeShiori && isShioriOwner(state.activeShiori) && !e.target.closest('.ym-cal-inline-detail') && !e.target.closest('button') && !e.target.closest('a') && !e.target.closest('textarea') && !e.target.closest('select') && !e.target.closest('input')) {
 				const hour = calRow.dataset.calHour;
-				if (state.selectedCandidateIndex !== null) {
-					const item = state.activeShiori.items[state.selectedCandidateIndex];
-					if (item) {
-						const dur = resolvePlacementDurationMinutes(item, false);
-						const spot = item.spot_id ? getSpotById(item.spot_id) : null;
-						const label = spot ? spot.place_name : (item.custom_title || '予定');
-						item.item_type = item.spot_id ? 'spot' : 'custom';
-						item.day_number = state.activeShioriDay;
-						item.custom_time = hour;
-						item.duration_minutes = dur;
-						item.end_time = computeEndTime(hour, dur);
-						state.selectedCandidateIndex = null;
-						state.selectedShioriSlot = floorToZoomStep(hour, state.shioriZoom);
-						schedulePersistActiveShiori();
-						showToast(`「${label}」を ${hour} に配置しました`);
-					} else {
-						state.selectedCandidateIndex = null;
-						rerenderCurrentShioriHost();
-					}
-				} else if (!e.target.closest('.ym-cal-event-card')) {
+				if (!e.target.closest('.ym-cal-event-card')) {
 					state.selectedShioriSlot = (state.selectedShioriSlot === hour) ? '' : hour;
 					rerenderCurrentShioriHost();
 				}

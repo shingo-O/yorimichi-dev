@@ -1995,6 +1995,16 @@ body.ym-fullscreen-body #wpadminbar {
 	cursor: pointer;
 }
 
+.ym-time-calendar.is-placing-candidate .ym-cal-row.tap-target-ready:hover,
+.ym-time-calendar.is-placing-candidate .ym-cal-row.tap-target-ready:active {
+	background: #eaeaea;
+}
+
+.ym-time-calendar.is-placing-candidate .ym-cal-empty-hint {
+	color: #333333;
+	font-weight: 600;
+}
+
 .ym-cal-row.is-outside-hours,
 .ym-cal-row.tap-target-ready.is-outside-hours {
 	background-color: #ededed;
@@ -2450,6 +2460,8 @@ body.ym-fullscreen-body #wpadminbar {
 }
 
 .ym-cal-event-card {
+	position: relative;
+	z-index: 2;
 	background: #f4f4f4;
 	border: none;
 	border-top: 1px solid #dddddd;
