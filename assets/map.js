@@ -4223,17 +4223,33 @@
 		const candidatesHtml = candidates.length
 			? candidates.map(({ it, key }) => {
 				const spot = resolveShioriItemSpot(it);
-				const label = spot ? spot.place_name : (it.custom_title || '候補地点');
+				const label = String(it.custom_title || '').trim() || (spot ? spot.place_name : '候補地点');
 				const accent = getShioriItemAccentKey(it, spot);
 				const genreLabel = getShioriItemGenreLabel(it, spot);
 				const dur = resolvePlacementDurationMinutes(it, false);
 				const isTapSelected = Boolean(resolvedSelectedKey && String(resolvedSelectedKey) === String(key || ''));
 				const isDetailExpanded = Boolean(owner && state.expandedCandidateKey && String(state.expandedCandidateKey) === String(key || ''));
 				const candDurChoices = [15, 30, 45, 60, 90, 120];
+				const prefStart = String(it._prefStartTime || '');
+				const prefEnd = prefStart ? (String(it._prefEndTime || '') || computeEndTime(prefStart, dur)) : '';
+				const candStartOpts = [
+					`<option value="" ${!prefStart ? 'selected' : ''}>枠タップで決定</option>`,
+					...QUARTER_HOURS_OPTIONS.map(t => `<option value="${t}" ${t === prefStart ? 'selected' : ''}>${t}</option>`)
+				].join('');
+				const candEndOpts = prefStart
+					? QUARTER_HOURS_OPTIONS.map(t => `<option value="${t}" ${t === prefEnd ? 'selected' : ''}>${t}</option>`).join('')
+					: '<option value="" selected>--:--</option>';
 				const detailBoxHtml = isDetailExpanded ? `
 					<div class="ym-candidate-detail-box">
+						<div style="margin-bottom:6px;">
+							<input type="text" class="ym-cal-inline-title-input" maxlength="80" value="${escapeHtml(it.custom_title || '')}" placeholder="${spot ? escapeHtml(spot.place_name) + '（空欄で場所名）' : '予定内容を入力'}" data-cand-title-key="${escapeHtml(key)}">
+						</div>
 						${spot && spot.business_hours ? `<div class="ym-candidate-detail-meta">営業時間: ${escapeHtml(spot.business_hours)}</div>` : ''}
 						${spot && spot.address ? `<div class="ym-candidate-detail-meta">住所: ${escapeHtml(spot.address)}</div>` : ''}
+						<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:6px;">
+							<label style="font-size:11px;">開始: <select class="ym-sort-select" data-cand-start-key="${escapeHtml(key)}">${candStartOpts}</select></label>
+							<label style="font-size:11px;">終了: <select class="ym-sort-select" data-cand-end-key="${escapeHtml(key)}" ${!prefStart ? 'disabled' : ''}>${candEndOpts}</select></label>
+						</div>
 						<div class="ym-duration-pills" style="margin-top:4px;">
 							${candDurChoices.map(d => `<button type="button" class="ym-duration-pill ${dur === d ? 'active' : ''}" data-cand-dur-key="${escapeHtml(key)}" data-cand-dur-val="${d}">${d}分</button>`).join('')}
 						</div>
@@ -6776,14 +6792,58 @@
 				if (found && found.item) {
 					found.item.duration_minutes = dur;
 					found.item._manualDuration = true;
+					if (found.item._prefStartTime) {
+						found.item._prefEndTime = computeEndTime(found.item._prefStartTime, dur);
+					}
 					schedulePersistActiveShiori();
 				}
 				return;
 			}
 		}, true);
 
-		// 候補詳細パネル内のメモ入力・インライン自由予定の予定名入力を即時反映・自動保存
+		// 候補詳細パネル内の予定内容・メモ入力、インライン予定の予定名・地点変更を即時反映・自動保存
 		document.addEventListener('change', e => {
+			const candTitleEl = e.target && e.target.matches && e.target.matches('[data-cand-title-key]') ? e.target : null;
+			if (candTitleEl && state.activeShiori) {
+				const key = String(candTitleEl.dataset.candTitleKey || '').trim();
+				const found = findShioriItemByKey(state.activeShiori, key);
+				if (found && found.item) {
+					const nextTitle = candTitleEl.value.trim();
+					const sid = Number(found.item.spot_id || 0);
+					found.item.custom_title = nextTitle || (sid > 0 ? '' : (found.item.item_type === 'goods' ? 'グッズ受け取り' : '候補地点'));
+					schedulePersistActiveShiori();
+				}
+				return;
+			}
+			const candStartEl = e.target && e.target.matches && e.target.matches('[data-cand-start-key]') ? e.target : null;
+			if (candStartEl && state.activeShiori) {
+				const key = String(candStartEl.dataset.candStartKey || '').trim();
+				const found = findShioriItemByKey(state.activeShiori, key);
+				if (found && found.item) {
+					const val = String(candStartEl.value || '').trim();
+					const dur = resolvePlacementDurationMinutes(found.item, false);
+					found.item._prefStartTime = val;
+					found.item._prefEndTime = val ? computeEndTime(val, dur) : '';
+					rerenderCurrentShioriHost();
+				}
+				return;
+			}
+			const candEndEl = e.target && e.target.matches && e.target.matches('[data-cand-end-key]') ? e.target : null;
+			if (candEndEl && state.activeShiori) {
+				const key = String(candEndEl.dataset.candEndKey || '').trim();
+				const found = findShioriItemByKey(state.activeShiori, key);
+				if (found && found.item && found.item._prefStartTime) {
+					const sM = timeToMinutes(found.item._prefStartTime);
+					let eM = timeToMinutes(candEndEl.value);
+					if (eM <= sM) eM = Math.min(24 * 60, sM + 15);
+					const newDur = Math.max(15, Math.round((eM - sM) / 15) * 15);
+					found.item.duration_minutes = newDur;
+					found.item._manualDuration = true;
+					found.item._prefEndTime = computeEndTime(found.item._prefStartTime, newDur);
+					schedulePersistActiveShiori();
+				}
+				return;
+			}
 			const memoEl = e.target && e.target.matches && e.target.matches('[data-cand-memo-key]') ? e.target : null;
 			if (memoEl && state.activeShiori) {
 				const key = String(memoEl.dataset.candMemoKey || '').trim();
@@ -7710,19 +7770,23 @@
 					if (item && hour) {
 						const dur = resolvePlacementDurationMinutes(item, false);
 						const spot = resolveShioriItemSpot(item);
-						const label = spot ? spot.place_name : (item.custom_title || '予定');
+						const label = String(item.custom_title || '').trim() || (spot ? spot.place_name : '予定');
 						const isGoods = item.item_type === 'goods' || String(item.custom_title || '').trim() === 'グッズ受け取り';
+						const effectiveStart = String(item._prefStartTime || '').trim() || hour;
+						const effectiveEnd = String(item._prefEndTime || '').trim() || computeEndTime(effectiveStart, dur);
 						item.status = 'scheduled';
 						item.item_type = Number(item.spot_id) > 0 ? 'spot' : (isGoods ? 'goods' : 'custom');
 						item.day_number = state.activeShioriDay;
-						item.custom_time = hour;
+						item.custom_time = effectiveStart;
 						item.duration_minutes = dur;
-						item.end_time = computeEndTime(hour, dur);
+						item.end_time = effectiveEnd;
+						delete item._prefStartTime;
+						delete item._prefEndTime;
 						state.selectedCandidateKey = null;
-		state.expandedCandidateKey = null;
+						state.expandedCandidateKey = null;
 						state.selectedShioriSlot = '';
 						schedulePersistActiveShiori();
-						showToast(`「${label}」を ${hour} に配置しました`);
+						showToast(`「${label}」を ${effectiveStart} に配置しました`);
 					} else {
 						state.selectedCandidateKey = null;
 		state.expandedCandidateKey = null;
@@ -8268,7 +8332,7 @@
 								end_time: '',
 								duration_minutes: 15,
 								custom_title: 'グッズ受け取り',
-								memo: `${liveDayLabel ? liveDayLabel + ' ' : ''}受取枠に合わせて15分枠へ配置`
+								memo: ''
 							});
 							initialItems.push({
 								item_type: 'custom',
