@@ -4296,9 +4296,11 @@
 			const quickAddHtml = owner
 				? `
 					<div class="ym-slot-quick-add" style="margin-top:0; padding-top:0; border-top:none;">
-						<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+						<div class="ym-cal-event-head" style="margin-bottom:8px;">
 							<input type="text" class="ym-cal-inline-title-input" data-quick-add-free-title="1" maxlength="80" placeholder="予定内容（空欄で場所名）">
-							<button type="button" class="ym-btn-secondary" style="padding:2px 8px; font-size:11px; flex-shrink:0;" data-close-slot-detail="1">閉じる</button>
+							<div class="ym-cal-event-head-actions">
+								<button type="button" class="ym-btn-primary ym-cal-event-edit-btn" data-close-slot-detail="1">閉じる</button>
+							</div>
 						</div>
 						<div style="display:flex; gap:6px; margin-bottom:8px;">
 							<button type="button" class="${defaultQuickMode === 'candidate' ? 'ym-btn-primary' : 'ym-btn-secondary'}" style="flex:1; padding:5px 8px; font-size:11.5px;" data-quick-add-mode="candidate">地点を登録する</button>
