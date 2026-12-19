@@ -850,20 +850,16 @@ class YM_API {
 			return new WP_Error( 'not_found', '質問が見つかりません。', array( 'status' => 404 ) );
 		}
 
-		$allowed    = current_user_can( 'manage_options' );
-		$actor      = self::resolve_actor( $request, $params );
-		$guest_raw  = YM_Security::extract_guest_token( $request );
-
-		if ( ! $allowed && $actor['user'] ) {
-			if ( ! empty( $actor['user']['is_official'] ) ) {
-				$allowed = true;
-			} elseif ( (int) $q['user_id'] > 0 && (int) $q['user_id'] === (int) $actor['user']['id'] ) {
-				$allowed = true;
-			} elseif ( 0 === (int) $q['user_id'] && '名無しの遠征民' !== $q['nickname'] && $actor['user']['username'] === $q['nickname'] ) {
-				$allowed = true;
-			}
+		$actor     = self::resolve_actor( $request, $params );
+		$guest_raw = YM_Security::extract_guest_token( $request );
+		if ( ! $actor['user'] && '' === $guest_raw ) {
+			return new WP_Error( 'auth_required', 'ステータスの変更にはログインまたは作成時のブラウザ情報が必要です。', array( 'status' => 401 ) );
 		}
 
+		$allowed = false;
+		if ( $actor['user'] && (int) $q['user_id'] > 0 && (int) $q['user_id'] === (int) $actor['user']['id'] ) {
+			$allowed = true;
+		}
 		if ( ! $allowed && '' !== $guest_raw && ! empty( $q['guest_token_hash'] ) ) {
 			if ( YM_Security::verify_guest_token( $guest_raw, (string) $q['guest_token_hash'] ) ) {
 				$allowed = true;
@@ -871,7 +867,7 @@ class YM_API {
 		}
 
 		if ( ! $allowed ) {
-			return new WP_Error( 'forbidden', 'ステータスの変更は作成者本人または管理者のみ可能です。', array( 'status' => 403 ) );
+			return new WP_Error( 'forbidden', 'ステータスの変更は作成者本人のみ可能です。', array( 'status' => 403 ) );
 		}
 
 		$wpdb->update( $t_q, array( 'is_closed' => $reopen ), array( 'id' => $qid ), array( '%d' ), array( '%d' ) );

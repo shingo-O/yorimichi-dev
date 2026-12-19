@@ -1152,6 +1152,46 @@ body.ym-fullscreen-body #wpadminbar {
 	color: var(--ym-color-text-muted);
 }
 
+.ym-q-status-flat {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	font-size: 11.5px;
+	font-weight: 700;
+	color: #333333;
+	border: none;
+	background: transparent;
+	padding: 0;
+}
+
+.ym-q-status-flat.is-closed {
+	color: #979f9a;
+}
+
+.ym-q-status-dot {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: #333333;
+	display: inline-block;
+	flex-shrink: 0;
+}
+
+.ym-q-status-flat.is-closed .ym-q-status-dot {
+	background: #979f9a;
+}
+
+.ym-q-top-cat {
+	display: inline-block;
+	font-size: 11px;
+	font-weight: 600;
+	color: #666666;
+	background: #f0f0f0;
+	border-radius: 4px;
+	padding: 1px 6px;
+	line-height: 1.4;
+}
+
 .ym-activity-actions {
 	display: inline-flex;
 	align-items: center;
@@ -4021,6 +4061,46 @@ body.ym-fullscreen-body #wpadminbar {
 	color: var(--ym-color-text-muted);
 }
 
+.ym-q-status-flat {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	font-size: 11.5px;
+	font-weight: 700;
+	color: #333333;
+	border: none;
+	background: transparent;
+	padding: 0;
+}
+
+.ym-q-status-flat.is-closed {
+	color: #979f9a;
+}
+
+.ym-q-status-dot {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: #333333;
+	display: inline-block;
+	flex-shrink: 0;
+}
+
+.ym-q-status-flat.is-closed .ym-q-status-dot {
+	background: #979f9a;
+}
+
+.ym-q-top-cat {
+	display: inline-block;
+	font-size: 11px;
+	font-weight: 600;
+	color: #666666;
+	background: #f0f0f0;
+	border-radius: 4px;
+	padding: 1px 6px;
+	line-height: 1.4;
+}
+
 .ym-activity-actions {
 	display: inline-flex;
 	align-items: center;
@@ -4177,40 +4257,167 @@ body.ym-fullscreen-body #wpadminbar {
 .ym-cat-radio-grid {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 6px;
+	gap: 4px 10px;
 	margin-bottom: 6px;
 }
 
 .ym-cat-radio-card {
 	display: flex;
 	align-items: center;
-	gap: 6px;
-	padding: 6px 8px;
-	font-size: 12px;
+	gap: 7px;
+	padding: 6px 4px;
+	min-height: 36px;
+	font-size: 12.5px;
+	font-weight: 400;
 	color: #333333;
-	background: #f0f0f0;
-	border: 1px solid #cccccc;
-	border-radius: 6px;
+	background: transparent;
+	border: none;
+	border-radius: 0;
 	cursor: pointer;
 }
 
+.ym-cat-radio-card input[type="radio"] {
+	accent-color: #333333;
+	margin: 0;
+	flex-shrink: 0;
+}
+
 .ym-cat-radio-card:has(input:checked) {
-	background: #333333;
-	color: #f7f7f7;
-	border-color: #333333;
+	background: transparent;
+	color: #333333;
+	font-weight: 700;
+}
+
+.ym-cat-radio-card:has(input:disabled) {
+	opacity: 0.45;
+	color: #999999;
+	cursor: not-allowed;
 }
 
 .ym-local-food-bar {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	padding: 7px 10px;
-	font-size: 12px;
+	padding: 8px 4px 2px;
+	min-height: 36px;
+	font-size: 12.5px;
 	color: #333333;
-	background: #fafafa;
-	border: 1px solid #cccccc;
-	border-radius: 6px;
+	background: transparent;
+	border: none;
+	border-top: 1px solid #dddddd;
+	border-radius: 0;
 	cursor: pointer;
+}
+
+.ym-local-food-bar input[type="checkbox"] {
+	accent-color: #333333;
+	margin: 0;
+	flex-shrink: 0;
+}
+
+/* 全フォーム・募集一覧：強い枠線＆二重枠線の廃止、フラットラジオ／チェック統一 */
+.ym-container input[type="radio"],
+.ym-container input[type="checkbox"] {
+	accent-color: #333333;
+}
+
+.ym-question-card {
+	border: none;
+	border-bottom: 1px solid #dddddd;
+	border-radius: 0;
+	box-shadow: none;
+	background: transparent;
+	padding: 12px 4px;
+	margin-bottom: 0;
+}
+
+.ym-question-card.is-expanded {
+	border: none;
+	border-bottom: 1px solid #dddddd;
+	box-shadow: none;
+	background: #f7f7f7;
+}
+
+.ym-q-accordion-panel {
+	border: none;
+	border-top: 1px solid #e2e2e2;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+	padding: 10px 0 4px;
+	margin-top: 10px;
+}
+
+.ym-modal .ym-input,
+.ym-modal .ym-select,
+.ym-modal .ym-textarea,
+.ym-modal .ym-sort-select,
+.ym-cal-inline-detail .ym-input,
+.ym-cal-inline-detail .ym-select,
+.ym-cal-inline-detail .ym-textarea,
+.ym-cal-inline-detail .ym-sort-select {
+	border: 1px solid #d4d4d4;
+	box-shadow: none;
+}
+
+.ym-modal .ym-input:focus,
+.ym-modal .ym-select:focus,
+.ym-modal .ym-textarea:focus,
+.ym-modal .ym-sort-select:focus,
+.ym-cal-inline-detail .ym-input:focus,
+.ym-cal-inline-detail .ym-select:focus,
+.ym-cal-inline-detail .ym-textarea:focus,
+.ym-cal-inline-detail .ym-sort-select:focus {
+	outline: none;
+	box-shadow: none;
+	border-color: #666666;
+}
+
+.ym-modal .ym-push-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: 7px;
+	min-height: 36px;
+	padding: 6px 4px;
+	background: transparent;
+	border: none;
+	border-radius: 0;
+	box-shadow: none;
+	color: #333333;
+	font-weight: 400;
+	text-align: left;
+}
+
+.ym-modal .ym-push-btn::before {
+	content: '';
+	display: inline-block;
+	width: 14px;
+	height: 14px;
+	border-radius: 50%;
+	border: 1.5px solid #979f9a;
+	background: transparent;
+	flex-shrink: 0;
+	box-sizing: border-box;
+}
+
+.ym-modal .ym-push-btn.selected {
+	background: transparent;
+	color: #333333;
+	font-weight: 700;
+	border: none;
+}
+
+.ym-modal .ym-push-btn.selected::before {
+	border-color: #333333;
+	background: radial-gradient(circle, #333333 45%, transparent 50%);
+}
+
+.ym-modal .ym-push-btn:disabled:not(.selected) {
+	background: transparent;
+	border: none;
+	color: #999999;
+	opacity: 0.45;
 }
 
 .ym-required-mark {

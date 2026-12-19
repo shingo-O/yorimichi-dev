@@ -758,6 +758,21 @@
 		return guestQids.includes(Number(q.id));
 	}
 
+	function isStrictQuestionOwner(q) {
+		if (!q) return false;
+		if (state.auth && state.auth.user && Number(state.auth.user.id) > 0) {
+			if (Number(q.user_id) > 0 && Number(q.user_id) === Number(state.auth.user.id)) {
+				return true;
+			}
+			if (state.mypageData && Array.isArray(state.mypageData.questions)) {
+				if (state.mypageData.questions.some(mq => Number(mq.id) === Number(q.id))) return true;
+			}
+			return false;
+		}
+		const guestQids = loadSavedJson(STORAGE_KEYS.guestQuestionIds, []).map(Number);
+		return guestQids.includes(Number(q.id));
+	}
+
 	function isMyQuestion(q) {
 		if (!q) return false;
 		if (state.auth && state.auth.user) {
@@ -2003,8 +2018,8 @@
 						</div>
 						<div class="ym-form-group">
 							<label class="ym-label">時間帯</label>
-							<div id="ym-q-time-grid" class="ym-push-grid-2">
-								${Object.entries(TIME_SLOTS).map(([k, v]) => `<button type="button" class="ym-push-btn ${k === 'before_live' ? 'selected' : ''}" data-val="${k}">${v.shortLabel}</button>`).join('')}
+							<div id="ym-q-time-grid" class="ym-cat-radio-grid">
+								${Object.entries(TIME_SLOTS).map(([k, v]) => `<label class="ym-cat-radio-card"><input type="radio" name="ym-q-time" value="${k}" ${k === 'before_live' ? 'checked' : ''}><span>${v.shortLabel}</span></label>`).join('')}
 							</div>
 						</div>
 						<div class="ym-form-group">
@@ -2908,7 +2923,7 @@
 
 	function renderQuestionAccordionHtml(q) {
 		const answers = getAnswersForQuestion(q.id);
-		const canManage = canManageQuestion(q);
+		const canManage = isStrictQuestionOwner(q);
 
 		const statusBtnHtml = canManage
 			? (q.is_closed
@@ -2983,21 +2998,31 @@
 				const answers = getAnswersForQuestion(q.id);
 				const isExpanded = Number(state.expandedQuestionId) === Number(q.id);
 				const statusBadge = q.is_closed
-					? '<span class="ym-status-badge ym-status-closed">解決済み</span>'
+					? '<span class="ym-q-status-flat is-closed"><span class="ym-q-status-dot" aria-hidden="true"></span>解決済</span>'
 					: (q.is_urgent
-						? '<span class="ym-status-badge ym-status-urgent">当日急募</span>'
-						: '<span class="ym-status-badge ym-status-open">募集中</span>');
+						? '<span class="ym-q-status-flat is-urgent"><span class="ym-q-status-dot" aria-hidden="true"></span>当日急募</span>'
+						: '<span class="ym-q-status-flat is-open"><span class="ym-q-status-dot" aria-hidden="true"></span>募集中</span>');
 
-				const staticTags = buildQuestionConditionTags(q);
+				const normQCat = normalizeCatKey(q.category);
+				const qCatLabels = [];
+				if (normQCat && normQCat !== 'other' && normQCat !== 'all' && CATEGORIES[normQCat]) {
+					qCatLabels.push(CATEGORIES[normQCat].shortLabel || CATEGORIES[normQCat].label);
+				}
+				if (q.extra && q.extra.also_local_food && normQCat !== 'local_food') {
+					qCatLabels.push('名物・ご当地');
+				}
+				const topCatHtml = qCatLabels.map(lbl => `<span class="ym-q-top-cat">${escapeHtml(lbl)}</span>`).join('');
+				const staticTags = buildQuestionConditionTags(q).filter(t => !qCatLabels.includes(t));
 
 				return `
 					<article class="ym-card ym-question-card ${isExpanded ? 'is-expanded' : ''}" data-open-question="${q.id}">
 						<div class="ym-card-top">
 							<div class="ym-badge-row">
 								${statusBadge}
+								${topCatHtml}
 								${(v && Number(state.selectedVenueId) === 0) ? `<span class="ym-venue-badge">${escapeHtml(getVenueTitle(v))}</span>` : ''}
 							</div>
-							<span style="font-size:11.5px; font-weight:700; color:var(--ym-color-text);">回答 ${answers.length}件 ${isExpanded ? '▲' : '▼'}</span>
+							<span style="font-size:11.5px; font-weight:700; color:var(--ym-color-text); flex-shrink:0;">回答 ${answers.length}件 ${isExpanded ? '▲' : '▼'}</span>
 						</div>
 						<h3 class="ym-card-title ym-cat-accent-title" data-cat-accent="${getCategoryAccentKey(q.category)}">${escapeHtml(q.title)}</h3>
 						<p class="ym-card-body">${escapeHtml(q.body)}</p>
@@ -3009,7 +3034,7 @@
 							<span>${isExpanded ? 'タップで閉じる' : 'タップで回答＆地図'}</span>
 						</div>
 						<div class="ym-card-actions">
-							<button type="button" class="${isExpanded ? 'ym-btn-primary' : 'ym-btn-secondary'}" style="padding:7px 12px; font-size:12px;" data-answer-question="${q.id}">お店を教える</button>
+							<button type="button" class="ym-btn-secondary" style="padding:7px 12px; font-size:12px;" data-answer-question="${q.id}">お店を教える</button>
 							<details class="ym-more-menu" data-stop-card-click="1">
 								<summary aria-label="その他の操作">⋯</summary>
 								<div class="ym-more-dropdown">
@@ -9277,7 +9302,7 @@
 			const isLocalOn = Boolean(document.getElementById('ym-q-local-food') && document.getElementById('ym-q-local-food').checked);
 			const finalCategory = (pickedMain === '' && isLocalOn) ? 'local_food' : (pickedMain || 'other');
 			const alsoLocalFood = Boolean(pickedMain !== '' && isLocalOn);
-			const timeBtn = document.querySelector('#ym-q-time-grid .ym-push-btn.selected');
+			const timeRadio = document.querySelector('#ym-q-time-grid input[name="ym-q-time"]:checked');
 			const submitBtn = e.target.querySelector('button[type="submit"]');
 			const qVenueId = Number(document.getElementById('ym-q-venue').value || 0);
 			const qTitle = document.getElementById('ym-q-title').value.trim();
@@ -9291,7 +9316,7 @@
 							venue_id: qVenueId,
 							category: finalCategory,
 							also_local_food: alsoLocalFood,
-							time_slot: timeBtn ? timeBtn.dataset.val : 'before_live',
+							time_slot: timeRadio ? timeRadio.value : 'before_live',
 							party_size: document.getElementById('ym-q-party').value,
 							transport: document.getElementById('ym-q-transport').value,
 							title: qTitle,
