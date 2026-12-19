@@ -86,7 +86,9 @@
 /* フルスクリーン専用ページのみにスコープ（引っ張って更新を殺しすぎない contain） */
 html:has(body.ym-fullscreen-body),
 body.ym-fullscreen-body {
+	--wp-admin--admin-bar--height: 0px;
 	margin: 0;
+	margin-top: 0 !important;
 	padding: 0;
 	overflow-x: clip;
 	overflow-y: visible;
@@ -95,6 +97,10 @@ body.ym-fullscreen-body {
 	color: var(--ym-color-text);
 	font-family: inherit;
 	-webkit-text-size-adjust: 100%;
+}
+
+body.ym-fullscreen-body #wpadminbar {
+	display: none !important;
 }
 
 .ym-container {
@@ -233,7 +239,7 @@ body.ym-fullscreen-body {
 .ym-sticky-dock {
 	position: -webkit-sticky;
 	position: sticky;
-	top: var(--wp-admin--admin-bar--height, 0px);
+	top: 0;
 	z-index: 40;
 	margin: 0;
 	padding: 0;
