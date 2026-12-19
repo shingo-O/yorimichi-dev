@@ -3217,22 +3217,52 @@ body.ym-fullscreen-body #wpadminbar {
 	min-height: 38px;
 }
 
-/* 3. 「使い方」ボタンの淡い青背景化 */
+/* 3. ヘッダー右上「ログイン／ユーザー名」＆「使い方」ボタンの完全サイズ統一＋淡い青背景化 */
+.ym-app-shell .ym-auth-header-btn,
+#ym-open-auth-btn,
+.ym-app-shell .ym-help-btn,
+#ym-open-help-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	height: 36px;
+	min-height: 36px;
+	box-sizing: border-box;
+	padding: 0 12px;
+	font-size: 13px;
+	font-weight: 700;
+	line-height: 1;
+	border-radius: 8px;
+	white-space: nowrap;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.ym-app-shell .ym-auth-header-btn.logged-in,
+#ym-open-auth-btn.logged-in {
+	max-width: 140px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
 .ym-app-shell .ym-help-btn,
 #ym-open-help-btn {
 	background: #eff6ff !important;
 	color: #1d4ed8 !important;
 	border: 1px solid #93c5fd !important;
-	min-height: 36px;
-	padding: 6px 12px;
-	font-size: 12.5px;
-	-webkit-tap-highlight-color: transparent;
 }
 
 .ym-app-shell .ym-help-btn:hover,
 #ym-open-help-btn:hover {
 	background: #dbeafe !important;
 	color: #1d4ed8 !important;
+}
+
+.ym-help-icon-svg {
+	width: 15px;
+	height: 15px;
+	flex-shrink: 0;
+	display: block;
 }
 
 /* 4. 右下フローティングボタン（丸い「＋」1本化＆3種メニュー展開） */
@@ -3488,6 +3518,36 @@ body.ym-fullscreen-body #wpadminbar {
 
 .ym-plan-flat-title[data-days-accent="3plus"] {
 	--ym-accent-bar-color: #b45309;
+}
+
+.ym-hours-live-day {
+	display: inline-block;
+	color: #0f766e;
+	font-weight: 700;
+	background: #ecfdf5;
+	border: 1px solid #a7f3d0;
+	padding: 1px 6px;
+	border-radius: 4px;
+	margin-right: 2px;
+}
+
+.ym-hours-live-day.is-closed {
+	color: #b91c1c;
+	background: #fef2f2;
+	border-color: #fecaca;
+}
+
+.ym-hours-same-note {
+	color: var(--ym-color-text-muted);
+	font-size: 0.95em;
+}
+
+.ym-comment-label {
+	font-size: 11.5px;
+	font-weight: 700;
+	color: #666666;
+	margin: 6px 0 2px;
+	line-height: 1.3;
 }
 
 @media print {

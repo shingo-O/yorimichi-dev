@@ -279,6 +279,7 @@
 		expandedSpotId: 0,
 		expandedPublicShioriCode: '',
 		onlyOpenNow: false,
+		onlyLiveDayOpen: false,
 		onlyMyQuestions: false,
 		userCoords: null,
 		picksSpotIds: [],
@@ -722,7 +723,259 @@
 		return checkMins >= openMins && checkMins <= closeMins;
 	}
 
+	function getHelpIconSvg(size = 15) {
+		const s = Number(size) > 0 ? Number(size) : 15;
+		return `<svg class="ym-help-icon-svg" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`;
+	}
+
+	const WEEKDAY_SHORT_SUN = ['日', '月', '火', '水', '木', '金', '土'];
+	const WEEKDAY_ORDER_MON = [1, 2, 3, 4, 5, 6, 0];
+
+	function isClosedHoursText(text) {
+		const s = String(text || '').trim();
+		return !s || /定休日|休業|closed/i.test(s) || s === '定休';
+	}
+
+	function normalizeHoursValue(raw) {
+		let s = String(raw || '').trim();
+		if (!s) return '';
+		if (/定休日|休業|closed/i.test(s) || s === '定休') {
+			return '定休日';
+		}
+		if (s.includes('24 時間営業') || s.includes('24時間営業')) {
+			return '24時間営業';
+		}
+		return s.replace(/時/g, ':').replace(/分/g, '').replace(/\s*[～~\-–—]\s*/g, '〜').replace(/\s*,\s*/g, ', ');
+	}
+
+	function parseWeekdayHoursMap(item) {
+		const map = {};
+		const fullDayNames = ['日曜日', '月曜日', '火曜日', '水曜日', '木曜日', '金曜日', '土曜日'];
+		const weekdays = getWeekdayDescriptions(item);
+		if (weekdays.length) {
+			weekdays.forEach(line => {
+				const str = String(line || '').trim();
+				for (let idx = 0; idx < 7; idx++) {
+					if (str.startsWith(fullDayNames[idx])) {
+						const val = str.slice(fullDayNames[idx].length).replace(/^[:：\s]+/, '').trim();
+						map[idx] = normalizeHoursValue(val);
+						break;
+					}
+				}
+			});
+			if (Object.keys(map).length >= 5) return map;
+		}
+
+		const fullText = getFullBusinessHoursText(item);
+		if (!fullText) return null;
+		const segments = fullText.split(/\r?\n|\s*\/\s*/).map(s => s.trim()).filter(Boolean);
+		let parsedAny = false;
+		const dayNameToIdx = { '日': 0, '月': 1, '火': 2, '水': 3, '木': 4, '金': 5, '土': 6 };
+
+		for (const seg of segments) {
+			if (seg.startsWith('全日')) {
+				const val = normalizeHoursValue(seg.replace(/^全日[:：\s]*/, ''));
+				if (val) {
+					for (let i = 0; i < 7; i++) map[i] = val;
+					parsedAny = true;
+				}
+				continue;
+			}
+			if (seg.startsWith('定休:') || seg.startsWith('定休日:') || seg.startsWith('定休：') || seg.startsWith('定休日：')) {
+				const closedPart = seg.replace(/^定休日?[:：]\s*/, '');
+				closedPart.split(/[・,、\s]+/).forEach(tok => {
+					const k = tok.replace(/曜日?$/, '');
+					if (Object.prototype.hasOwnProperty.call(dayNameToIdx, k)) {
+						map[dayNameToIdx[k]] = '定休日';
+						parsedAny = true;
+					}
+				});
+				continue;
+			}
+			const colonIdx = seg.search(/[:：]/);
+			if (colonIdx > 0) {
+				const daysPart = seg.slice(0, colonIdx).trim();
+				const timePart = normalizeHoursValue(seg.slice(colonIdx + 1).trim());
+				if (!timePart) continue;
+				if (daysPart === '平日') {
+					[1, 2, 3, 4, 5].forEach(i => { map[i] = timePart; });
+					parsedAny = true;
+				} else if (daysPart === '土日') {
+					[6, 0].forEach(i => { map[i] = timePart; });
+					parsedAny = true;
+				} else {
+					const tokens = daysPart.split(/[・,、\s]+/).map(t => t.replace(/曜日?$/, '')).filter(Boolean);
+					const matched = tokens.filter(t => Object.prototype.hasOwnProperty.call(dayNameToIdx, t));
+					if (matched.length > 0 && matched.length === tokens.length) {
+						matched.forEach(t => { map[dayNameToIdx[t]] = timePart; });
+						parsedAny = true;
+					}
+				}
+			}
+		}
+		return (parsedAny && Object.keys(map).length >= 3) ? map : null;
+	}
+
+	function getLiveDayIndicesForSpot(item) {
+		const targetVid = Number(state.selectedVenueId) > 0
+			? Number(state.selectedVenueId)
+			: Number((item && item.venue_id) || 0);
+		if (!targetVid) return [];
+		const v = getVenueById(targetVid);
+		if (!v || !Array.isArray(v.event_dates) || !v.event_dates.length) return [];
+		const out = [];
+		v.event_dates.forEach(iso => {
+			const d = new Date(String(iso) + 'T00:00:00');
+			if (!isNaN(d.getTime())) {
+				const idx = d.getDay();
+				if (!out.includes(idx)) out.push(idx);
+			}
+		});
+		return out;
+	}
+
+	function getSpotLiveDayStatuses(spot) {
+		const liveIndices = getLiveDayIndicesForSpot(spot);
+		if (!liveIndices.length) return [];
+		const hoursMap = parseWeekdayHoursMap(spot);
+		return liveIndices.map(dayIdx => {
+			if (!hoursMap || !Object.prototype.hasOwnProperty.call(hoursMap, dayIdx)) {
+				return { dayIdx, status: 'unknown', text: '' };
+			}
+			const text = String(hoursMap[dayIdx] || '').trim();
+			if (!text) {
+				return { dayIdx, status: 'unknown', text: '' };
+			}
+			if (isClosedHoursText(text)) {
+				return { dayIdx, status: 'closed', text };
+			}
+			return { dayIdx, status: 'open', text };
+		});
+	}
+
+	function isSpotOpenOnLiveDay(spot) {
+		const statuses = getSpotLiveDayStatuses(spot);
+		if (!statuses.length) return true;
+		// すべてのライブ曜日が明確に定休・休業である店舗のみ除外（1日でもopen/unknownがあれば残す）
+		return !statuses.every(st => st.status === 'closed');
+	}
+
+	function formatDayIndicesGroup(indices) {
+		const ordered = WEEKDAY_ORDER_MON.filter(i => indices.includes(i));
+		if (!ordered.length) return '';
+		if (ordered.length === 7) return '全日';
+		if (ordered.length === 5 && [1, 2, 3, 4, 5].every(i => ordered.includes(i))) return '平日';
+		if (ordered.length === 2 && ordered.includes(6) && ordered.includes(0)) return '土日';
+
+		const posList = ordered.map(i => WEEKDAY_ORDER_MON.indexOf(i));
+		const runs = [];
+		let start = 0;
+		for (let i = 1; i <= posList.length; i++) {
+			if (i === posList.length || posList[i] !== posList[i - 1] + 1) {
+				runs.push(ordered.slice(start, i));
+				start = i;
+			}
+		}
+		return runs.map(run => {
+			if (run.length >= 3) {
+				return `${WEEKDAY_SHORT_SUN[run[0]]}〜${WEEKDAY_SHORT_SUN[run[run.length - 1]]}`;
+			}
+			return run.map(idx => WEEKDAY_SHORT_SUN[idx]).join('・');
+		}).join('・');
+	}
+
 	function renderBusinessHoursHtml(item, compact = false) {
+		const fontSize = compact ? '11px' : '11.5px';
+		const margin = compact ? '2px 0 4px' : '3px 0 6px';
+		const hoursMap = parseWeekdayHoursMap(item);
+
+		if (hoursMap) {
+			const allKeys = WEEKDAY_ORDER_MON.filter(i => Object.prototype.hasOwnProperty.call(hoursMap, i));
+			const liveIndices = getLiveDayIndicesForSpot(item).filter(i => Object.prototype.hasOwnProperty.call(hoursMap, i));
+			const uniqueAllVals = Array.from(new Set(allKeys.map(i => hoursMap[i])));
+
+			const parts = [];
+			if (liveIndices.length > 0) {
+				// ライブ日の営業時間を先頭に配置（同一時間ならまとめる）
+				const liveGroups = [];
+				liveIndices.forEach(idx => {
+					const val = hoursMap[idx];
+					const found = liveGroups.find(g => g.val === val);
+					if (found) {
+						found.days.push(idx);
+					} else {
+						liveGroups.push({ val, days: [idx] });
+					}
+				});
+				liveGroups.forEach(g => {
+					const dayLabel = g.days.map(i => WEEKDAY_SHORT_SUN[i]).join('・');
+					const closedCls = isClosedHoursText(g.val) ? ' is-closed' : '';
+					parts.push(`<span class="ym-hours-live-day${closedCls}">ライブ日(${escapeHtml(dayLabel)}) ${escapeHtml(g.val)}</span>`);
+				});
+
+				if (allKeys.length === 7 && uniqueAllVals.length === 1) {
+					parts.push('<span class="ym-hours-same-note">（他 全日同時間）</span>');
+				} else {
+					const restKeys = allKeys.filter(i => !liveIndices.includes(i));
+					const restGroups = [];
+					const closedRestDays = [];
+					restKeys.forEach(idx => {
+						const val = hoursMap[idx];
+						if (isClosedHoursText(val)) {
+							closedRestDays.push(idx);
+							return;
+						}
+						const found = restGroups.find(g => g.val === val);
+						if (found) {
+							found.days.push(idx);
+						} else {
+							restGroups.push({ val, days: [idx] });
+						}
+					});
+					restGroups.forEach(g => {
+						const label = formatDayIndicesGroup(g.days);
+						parts.push(`${escapeHtml(label)} ${escapeHtml(g.val)}`);
+					});
+					if (closedRestDays.length) {
+						const closedLabel = formatDayIndicesGroup(closedRestDays);
+						parts.push(`<span class="ym-hours-closed">定休: ${escapeHtml(closedLabel)}</span>`);
+					}
+				}
+			} else {
+				const groups = [];
+				const closedDays = [];
+				allKeys.forEach(idx => {
+					const val = hoursMap[idx];
+					if (isClosedHoursText(val)) {
+						closedDays.push(idx);
+						return;
+					}
+					const found = groups.find(g => g.val === val);
+					if (found) {
+						found.days.push(idx);
+					} else {
+						groups.push({ val, days: [idx] });
+					}
+				});
+				groups.forEach(g => {
+					const label = formatDayIndicesGroup(g.days);
+					parts.push(`${escapeHtml(label)} ${escapeHtml(g.val)}`);
+				});
+				if (closedDays.length) {
+					const closedLabel = formatDayIndicesGroup(closedDays);
+					parts.push(`<span class="ym-hours-closed">定休: ${escapeHtml(closedLabel)}</span>`);
+				}
+			}
+
+			if (parts.length) {
+				const firstIsLive = liveIndices.length > 0;
+				const joined = firstIsLive && parts.length > 1 && parts[1].includes('ym-hours-same-note')
+					? `${parts[0]} ${parts[1]}`
+					: parts.join(' / ');
+				return `<div class="ym-hours-line" style="font-size:${fontSize}; color:var(--ym-color-text-muted); margin:${margin}; line-height:1.55;">${firstIsLive ? '' : '営業: '}${joined}</div>`;
+			}
+		}
+
 		const fullText = getFullBusinessHoursText(item);
 		if (!fullText) return '';
 
@@ -737,8 +990,6 @@
 
 		if (!parts.length) return '';
 
-		const fontSize = compact ? '11px' : '11.5px';
-		const margin = compact ? '2px 0 4px' : '3px 0 6px';
 		return `<div class="ym-hours-line" style="font-size:${fontSize}; color:var(--ym-color-text-muted); margin:${margin}; line-height:1.5;">営業: ${parts.join(' / ')}</div>`;
 	}
 
@@ -1272,7 +1523,7 @@
 						</div>
 						<div class="ym-header-actions">
 							<button type="button" id="ym-open-auth-btn" class="ym-auth-header-btn">ログイン</button>
-							<button type="button" id="ym-open-help-btn" class="ym-help-btn">使い方</button>
+							<button type="button" id="ym-open-help-btn" class="ym-help-btn">${getHelpIconSvg(15)}<span>使い方</span></button>
 						</div>
 					</header>
 
@@ -1947,7 +2198,7 @@
 							${renderRatingHtml(spot)}
 						</div>
 						${renderBusinessHoursHtml(spot, false)}
-						<p class="ym-card-body">${escapeHtml(spot.comment)}</p>
+						${spot.comment ? `<div class="ym-comment-label">おすすめコメント${spot.nickname ? `・${escapeHtml(spot.nickname)}` : ''}</div><p class="ym-card-body">${escapeHtml(spot.comment)}</p>` : ''}
 						${staticTags.length ? `<div class="ym-static-tags-wrap">${staticTags.map(t => `<span class="ym-static-tag">${escapeHtml(t)}</span>`).join('')}</div>` : ''}
 					</div>
 					<div class="ym-spot-card-side${photoUrl ? '' : ' is-no-thumb'}">
@@ -2247,6 +2498,7 @@
 			}
 			if (state.selectedTimeSlot !== 'all' && s.time_slot !== state.selectedTimeSlot && s.time_slot !== 'anytime') return false;
 			if (state.onlyOpenNow && !isSpotOpenNow(s)) return false;
+			if (state.onlyLiveDayOpen && !isSpotOpenOnLiveDay(s)) return false;
 			if (qText) {
 				const v = getVenueById(s.venue_id);
 				const reportsText = (s.reports || []).map(r => `${r.comment || ''} ${r.nickname || ''}`).join(' ');
@@ -3052,7 +3304,7 @@
 									${renderRatingHtml(s)}
 								</div>
 								${renderBusinessHoursHtml(s, false)}
-								<p class="ym-card-body">${escapeHtml(s.comment)}</p>
+								${s.comment ? `<div class="ym-comment-label">おすすめコメント${s.nickname ? `・${escapeHtml(s.nickname)}` : ''}</div><p class="ym-card-body">${escapeHtml(s.comment)}</p>` : ''}
 								${staticTags.length ? `<div class="ym-static-tags-wrap">${staticTags.map(t => `<span class="ym-static-tag">${escapeHtml(t)}</span>`).join('')}</div>` : ''}
 							</div>
 							${photoUrl ? `<div class="ym-spot-card-side"><div class="ym-spot-thumb-wrap"><img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(s.place_name)}" class="ym-spot-thumb-img" loading="lazy"></div></div>` : ''}
@@ -3084,6 +3336,7 @@
 				<span class="ym-count-label">スポット ${list.length}件</span>
 				<div class="ym-spots-toolbar-actions">
 					<button type="button" id="ym-toggle-open-now-btn" class="ym-filter-chip ${state.onlyOpenNow ? 'active' : ''}">営業中のみ</button>
+					<button type="button" id="ym-live-day-open-toggle" class="ym-filter-chip ${state.onlyLiveDayOpen ? 'active' : ''}">ライブ日営業のみ</button>
 					<button type="button" id="ym-copy-picks-url-btn" class="ym-btn-secondary">リスト共有</button>
 					<select id="ym-sort-spots" class="ym-sort-select" aria-label="並び替え">
 						<option value="newest" ${state.sortBy.spots === 'newest' ? 'selected' : ''}>新着順</option>
@@ -6207,6 +6460,13 @@
 				return;
 			}
 
+			if (e.target.id === 'ym-live-day-open-toggle') {
+				state.onlyLiveDayOpen = !state.onlyLiveDayOpen;
+				await refreshMainMapPins();
+				renderActivePanel();
+				return;
+			}
+
 			if (e.target.id === 'ym-toggle-my-questions-btn') {
 				e.stopPropagation();
 				state.onlyMyQuestions = !state.onlyMyQuestions;
@@ -6267,8 +6527,8 @@
 				e.stopPropagation();
 				const s = getSpotById(Number(focusBtn.dataset.focusSpot));
 				if (s) {
+					closeMainSpotDrawer();
 					await ensureMapVisible();
-					showMainSpotDrawer(s);
 					if (state.mainMap && s.lat && s.lng) {
 						state.mainMap.panTo({ lat: Number(s.lat), lng: Number(s.lng) });
 						state.mainMap.setZoom(16);
@@ -6302,16 +6562,14 @@
 			if (spotCard && !e.target.closest('button') && !e.target.closest('a') && !e.target.closest('details') && !e.target.closest('.ym-spot-accordion-panel')) {
 				const sid = Number(spotCard.dataset.openSpotCard);
 				state.expandedSpotId = (Number(state.expandedSpotId) === sid) ? 0 : sid;
+				closeMainSpotDrawer();
 				const s = getSpotById(sid);
 				if (s && state.expandedSpotId === sid) {
 					await ensureMapVisible();
-					showMainSpotDrawer(s);
 					if (state.mainMap && s.lat && s.lng) {
 						state.mainMap.panTo({ lat: Number(s.lat), lng: Number(s.lng) });
 						state.mainMap.setZoom(16);
 					}
-				} else {
-					closeMainSpotDrawer();
 				}
 				renderActivePanel();
 				return;
@@ -6322,8 +6580,8 @@
 				e.stopPropagation();
 				const s = getSpotById(Number(focusCard.dataset.focusSpotCard));
 				if (s) {
+					closeMainSpotDrawer();
 					await ensureMapVisible();
-					showMainSpotDrawer(s);
 					if (state.mainMap && s.lat && s.lng) {
 						state.mainMap.panTo({ lat: Number(s.lat), lng: Number(s.lng) });
 						state.mainMap.setZoom(16);
