@@ -1892,6 +1892,11 @@
 							<select id="ym-spot-venue" class="ym-select" style="display:none;"></select>
 						</div>
 
+						<div class="ym-form-group" id="ym-spot-plan-title-wrap" style="display:none;">
+							<label class="ym-label">予定内容（任意・空欄なら場所名）</label>
+							<input type="text" id="ym-spot-plan-title" class="ym-input" maxlength="80" placeholder="例：ランチ・集合・荷物預け">
+						</div>
+
 						<div class="ym-form-group" id="ym-spot-private-type-wrap" style="display:none;">
 							<label class="ym-label">予定の種類</label>
 							<div id="ym-spot-private-grid" class="ym-push-grid-2">
@@ -4704,6 +4709,8 @@
 		document.getElementById('ym-spot-target-hour').value = targetHour || '';
 		document.getElementById('ym-spot-modal-title').textContent = modalTitle;
 		document.getElementById('ym-spot-name').value = '';
+		const planTitleEl = document.getElementById('ym-spot-plan-title');
+		if (planTitleEl) planTitleEl.value = '';
 		document.getElementById('ym-spot-comment').value = '';
 		const fileEl = document.getElementById('ym-spot-image-file');
 		if (fileEl) fileEl.value = '';
@@ -4718,6 +4725,10 @@
 		document.getElementById('ym-spot-venue-wrap').style.display = isShiori ? 'none' : 'block';
 		document.getElementById('ym-spot-cat-wrap').style.display = isShiori ? 'none' : 'block';
 		document.getElementById('ym-spot-image-wrap').style.display = isShiori ? 'none' : 'block';
+		const planTitleWrap = document.getElementById('ym-spot-plan-title-wrap');
+		if (planTitleWrap) planTitleWrap.style.display = isShiori ? 'block' : 'none';
+		const spotNameEl = document.getElementById('ym-spot-name');
+		if (spotNameEl) spotNameEl.required = !isShiori;
 		document.getElementById('ym-spot-private-type-wrap').style.display = isShiori ? 'block' : 'none';
 		document.getElementById('ym-spot-time-wrap').style.display = isShiori ? 'block' : 'none';
 		document.getElementById('ym-hotel-blur-note').style.display = 'none';
@@ -8349,29 +8360,40 @@
 
 			// しおりモード（二重登録バグ解消：時間指定が無くホテル・駅・ロッカー種別の場合は拠点メモのみへ保存、時間指定があればスケジュール枠へ保存）
 			if (mode !== 'public_spot' && state.activeShiori) {
+				const planTitleEl = document.getElementById('ym-spot-plan-title');
+				const planTitle = planTitleEl ? planTitleEl.value.trim() : '';
+				const resolvedTitle = planTitle || name;
+				if (!resolvedTitle) {
+					showToast('予定内容または場所名を入力してください', true);
+					return;
+				}
 				const isBasePrivateType = ['hotel', 'station', 'locker'].includes(state.spotPrivateType);
 				if (isBasePrivateType && !targetHour) {
 					state.activeShiori.extra = state.activeShiori.extra || {};
 					const pList = Array.isArray(state.activeShiori.extra.private_spots) ? state.activeShiori.extra.private_spots : [];
 					pList.push({
 						type: state.spotPrivateType,
-						name: name || PRIVATE_TYPE_LABELS[state.spotPrivateType],
+						name: resolvedTitle || PRIVATE_TYPE_LABELS[state.spotPrivateType],
 						lat: state.spotSelectedPlace ? Number(state.spotSelectedPlace.lat || 0) : 0,
 						lng: state.spotSelectedPlace ? Number(state.spotSelectedPlace.lng || 0) : 0
 					});
 					state.activeShiori.extra.private_spots = pList;
 				} else {
 					state.activeShiori.items = state.activeShiori.items || [];
-					const labelPrefix = (isBasePrivateType && name) ? `[${PRIVATE_TYPE_LABELS[state.spotPrivateType].split('（')[0]}] ` : '';
+					const labelPrefix = (isBasePrivateType && resolvedTitle) ? `[${PRIVATE_TYPE_LABELS[state.spotPrivateType].split('（')[0]}] ` : '';
+					const combinedMemo = (planTitle && name && planTitle !== name)
+						? (comment ? `${name} / ${comment}` : name)
+						: comment;
 					state.activeShiori.items.push({
-						item_type: targetHour ? 'custom' : 'candidate',
+						item_type: 'custom',
+						status: targetHour ? 'scheduled' : 'candidate',
 						spot_id: 0,
 						day_number: state.activeShioriDay,
 						custom_time: targetHour || '',
 						end_time: targetHour ? computeEndTime(targetHour, 15) : '',
 						duration_minutes: 15,
-						custom_title: labelPrefix + name,
-						memo: comment
+						custom_title: labelPrefix + resolvedTitle,
+						memo: combinedMemo
 					});
 				}
 				document.getElementById('ym-spot-modal').classList.remove('open');
