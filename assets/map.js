@@ -580,9 +580,15 @@
 	}
 
 	function resolveShioriItemSpot(item) {
-		const sid = Number(item && item.spot_id ? item.spot_id : 0);
-		if (sid <= 0) return null;
-		return getSpotById(sid) || (item && item.spot ? item.spot : null);
+		if (!item) return null;
+		const sid = Number(item.spot_id || 0);
+		if (sid > 0) {
+			return getSpotById(sid) || (item.spot ? item.spot : null);
+		}
+		if (item.place && (item.place.place_name || Number(item.place.lat) || Number(item.place.lng))) {
+			return item.place;
+		}
+		return null;
 	}
 
 	function findShioriItemByKey(plan, key) {
@@ -2339,6 +2345,7 @@
 			${renderBusinessHoursHtml(detail, false)}
 			<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
 				<a href="${mapUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップ ↗</a>
+				${(state.activeShiori && isShioriOwner(state.activeShiori)) ? '<button type="button" class="ym-btn-secondary" style="padding:6px 10px; font-size:11.5px;" id="ym-drawer-add-poi-shiori">しおり候補に追加</button>' : ''}
 				<button type="button" class="ym-btn-primary" style="padding:6px 10px; font-size:11.5px;" id="ym-drawer-register-poi">＋ スポット登録</button>
 			</div>
 		`;
@@ -2485,6 +2492,37 @@
 			});
 			sigParts.push(`${key}:${pinSig}`);
 		});
+
+		const activePlanForPrivatePins = (state.activeTab === 'plans')
+			? (state.activeShiori || (state.expandedPublicShioriCode
+				? (state.publicPlans.find(p => p.share_code === state.expandedPublicShioriCode)
+					|| ((state.mypageData && Array.isArray(state.mypageData.plans)) ? state.mypageData.plans.find(p => p.share_code === state.expandedPublicShioriCode) : null))
+				: null))
+			: null;
+
+		if (activePlanForPrivatePins && Array.isArray(activePlanForPrivatePins.items)) {
+			activePlanForPrivatePins.items.forEach((it, idx) => {
+				if (!it || Number(it.spot_id || 0) > 0 || !it.place) return;
+				const plat = Number(it.place.lat || 0);
+				const plng = Number(it.place.lng || 0);
+				if (!plat || !plng) return;
+				const pTitle = String(it.custom_title || '').trim() || String(it.place.place_name || 'プライベート地点');
+				const key = `pp:${idx}:${plat.toFixed(5)},${plng.toFixed(5)}`;
+				const pinSig = `${plat}:${plng}:${pTitle}:is-poi`;
+				desiredEntries.set(key, {
+					type: 'poi',
+					id: 0,
+					lat: plat,
+					lng: plng,
+					title: pTitle,
+					variant: 'is-poi',
+					baseZ: 180,
+					pinSig,
+					data: Object.assign({}, it.place, { place_name: it.place.place_name || pTitle, place_id: it.place.google_place_id || '' })
+				});
+				sigParts.push(`${key}:${pinSig}`);
+			});
+		}
 
 		spotsToPin.forEach(s => {
 			if (!s || !s.lat || !s.lng) return;
@@ -4388,7 +4426,8 @@
 					const title = String(it.custom_title || '').trim() || (spot ? spot.place_name : '予定');
 					const isProtected = isProtectedLiveScheduleItem(it);
 					const isGoods = it.item_type === 'goods' || String(it.custom_title || '').trim() === 'グッズ受け取り';
-					const isFreeCustom = sid === 0 && !isProtected && !isGoods;
+					const hasPrivatePlace = sid === 0 && Boolean(it.place && (it.place.place_name || Number(it.place.lat) || Number(it.place.lng)));
+					const isFreeCustom = sid === 0 && !hasPrivatePlace && !isProtected && !isGoods;
 					const routeUrl = isFreeCustom ? '' : resolveItemRouteLink(it, spot, v);
 					const dur = Number(it.duration_minutes || 15);
 					const endVal = it.end_time || computeEndTime(it.custom_time, dur);
@@ -6060,6 +6099,36 @@
 				const parentMenu = drawerAbuseBtn.closest('details.ym-more-menu');
 				if (parentMenu) parentMenu.removeAttribute('open');
 				openAbuseModal(drawerAbuseBtn.dataset.abuseType, drawerAbuseBtn.dataset.abuseId);
+				return;
+			}
+			if (e.target.id === 'ym-drawer-add-poi-shiori') {
+				const drawer = document.getElementById('ym-selected-spot-drawer');
+				const poi = drawer ? drawer._poiDetail : null;
+				if (!poi || !state.activeShiori || !isShioriOwner(state.activeShiori)) return;
+				state.activeShiori.items = state.activeShiori.items || [];
+				state.activeShiori.items.push({
+					item_type: 'custom',
+					status: 'candidate',
+					spot_id: 0,
+					day_number: state.activeShioriDay,
+					custom_time: '',
+					end_time: '',
+					duration_minutes: 60,
+					custom_title: '',
+					memo: '',
+					place: {
+						place_name: poi.place_name || '指定地点',
+						address: poi.address || '',
+						business_hours: poi.business_hours || '',
+						google_place_id: poi.place_id || '',
+						lat: Number(poi.lat || 0),
+						lng: Number(poi.lng || 0)
+					}
+				});
+				closeMainSpotDrawer();
+				schedulePersistActiveShiori();
+				refreshMainMapPins();
+				showToast(`「${poi.place_name || '指定地点'}」をしおり候補に追加しました`);
 				return;
 			}
 			if (e.target.id === 'ym-drawer-register-poi') {
@@ -8004,11 +8073,7 @@
 					if (draftPlace) {
 						const existingSid = Number(draftPlace.existing_spot_id || 0);
 						const placeName = String(draftPlace.place_name || '').trim() || '指定地点';
-						const finalTitle = rawTitle || (existingSid > 0 ? '' : placeName);
-						const combinedMemo = (rawTitle && existingSid === 0 && rawTitle !== placeName)
-							? (memoVal ? `${placeName} / ${memoVal}` : placeName)
-							: memoVal;
-						state.activeShiori.items.push({
+						const newItem = {
 							item_type: existingSid > 0 ? 'spot' : 'custom',
 							status: 'scheduled',
 							spot_id: existingSid,
@@ -8016,9 +8081,20 @@
 							custom_time: startVal,
 							end_time: endVal,
 							duration_minutes: dur,
-							custom_title: finalTitle,
-							memo: combinedMemo
-						});
+							custom_title: rawTitle,
+							memo: memoVal
+						};
+						if (existingSid === 0) {
+							newItem.place = {
+								place_name: placeName,
+								address: draftPlace.address || '',
+								business_hours: draftPlace.business_hours || '',
+								google_place_id: draftPlace.google_place_id || '',
+								lat: Number(draftPlace.lat || 0),
+								lng: Number(draftPlace.lng || 0)
+							};
+						}
+						state.activeShiori.items.push(newItem);
 					} else {
 						const candSel = box ? box.querySelector('[data-quick-add-candidate]') : null;
 						if (!candSel || !candSel.value) {

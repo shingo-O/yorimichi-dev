@@ -284,7 +284,7 @@ class YM_Snapshot_Cache {
 
 		$items_rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT i.id, i.plan_id, i.item_type, i.status, i.spot_id, i.day_number, i.target_date, i.time_slot, i.custom_time, i.end_time, i.duration_minutes, i.custom_title, i.memo, i.sort_order,
+				"SELECT i.id, i.plan_id, i.item_type, i.status, i.spot_id, i.day_number, i.target_date, i.time_slot, i.custom_time, i.end_time, i.duration_minutes, i.custom_title, i.memo, i.place_json, i.sort_order,
 				        s.id AS joined_spot_id, s.venue_id AS spot_venue_id, s.place_name AS spot_place_name, s.category AS spot_category, s.business_hours AS spot_business_hours, s.lat AS spot_lat, s.lng AS spot_lng, s.google_place_id AS spot_google_place_id
 				 FROM {$wpdb->prefix}ym_plan_items i
 				 LEFT JOIN {$wpdb->prefix}ym_spots s ON i.spot_id = s.id AND i.spot_id > 0
@@ -347,6 +347,18 @@ class YM_Snapshot_Cache {
 					'lng'             => (float) ( $it['spot_lng'] ?? 0 ),
 					'google_place_id' => (string) ( $it['spot_google_place_id'] ?? '' ),
 				);
+			} elseif ( $spot_id === 0 && ! empty( $it['place_json'] ) ) {
+				$decoded_place = json_decode( (string) $it['place_json'], true );
+				if ( is_array( $decoded_place ) && ( ! empty( $decoded_place['place_name'] ) || ! empty( $decoded_place['lat'] ) ) ) {
+					$dto['place'] = array(
+						'place_name'      => (string) ( $decoded_place['place_name'] ?? '' ),
+						'address'         => (string) ( $decoded_place['address'] ?? '' ),
+						'business_hours'  => (string) ( $decoded_place['business_hours'] ?? '' ),
+						'google_place_id' => (string) ( $decoded_place['google_place_id'] ?? '' ),
+						'lat'             => (float) ( $decoded_place['lat'] ?? 0 ),
+						'lng'             => (float) ( $decoded_place['lng'] ?? 0 ),
+					);
+				}
 			}
 
 			$by_plan[ $pid ][] = $dto;

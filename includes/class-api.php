@@ -1677,6 +1677,7 @@ class YM_API {
 					'duration_minutes' => $norm['duration_minutes'],
 					'custom_title'     => $norm['custom_title'],
 					'memo'             => $norm['memo'],
+					'place_json'       => $norm['place_json'],
 					'sort_order'       => (int) $idx,
 				)
 			);
@@ -1796,6 +1797,7 @@ class YM_API {
 					'duration_minutes' => $norm['duration_minutes'],
 					'custom_title'     => $norm['custom_title'],
 					'memo'             => $norm['memo'],
+					'place_json'       => $norm['place_json'],
 					'sort_order'       => (int) $idx,
 				)
 			);
@@ -1880,6 +1882,22 @@ class YM_API {
 			$item_type = 'custom';
 		}
 
+		$place_json = null;
+		$raw_place  = ( isset( $it['place'] ) && is_array( $it['place'] ) ) ? $it['place'] : null;
+		if ( 0 === $spot_id && $raw_place ) {
+			$clean_place = array(
+				'place_name'      => mb_substr( sanitize_text_field( (string) ( $raw_place['place_name'] ?? '' ) ), 0, 150 ),
+				'address'         => mb_substr( sanitize_text_field( (string) ( $raw_place['address'] ?? '' ) ), 0, 255 ),
+				'business_hours'  => mb_substr( sanitize_text_field( (string) ( $raw_place['business_hours'] ?? '' ) ), 0, 255 ),
+				'google_place_id' => mb_substr( sanitize_text_field( (string) ( $raw_place['google_place_id'] ?? '' ) ), 0, 120 ),
+				'lat'             => (float) ( $raw_place['lat'] ?? 0 ),
+				'lng'             => (float) ( $raw_place['lng'] ?? 0 ),
+			);
+			if ( '' !== $clean_place['place_name'] || 0.0 !== $clean_place['lat'] || 0.0 !== $clean_place['lng'] ) {
+				$place_json = wp_json_encode( $clean_place, JSON_UNESCAPED_UNICODE );
+			}
+		}
+
 		return array(
 			'item_type'        => $item_type,
 			'status'           => $status,
@@ -1892,6 +1910,7 @@ class YM_API {
 			'duration_minutes' => max( 15, min( 720, absint( $it['duration_minutes'] ?? 60 ) ) ),
 			'custom_title'     => $custom_title,
 			'memo'             => mb_substr( sanitize_text_field( (string) ( $it['memo'] ?? '' ) ), 0, 200 ),
+			'place_json'       => $place_json,
 		);
 	}
 
