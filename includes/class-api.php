@@ -771,6 +771,9 @@ class YM_API {
 		$title      = mb_substr( sanitize_text_field( (string) ( $params['title'] ?? '' ) ), 0, 60 );
 		$body       = mb_substr( sanitize_textarea_field( (string) ( $params['body'] ?? '' ) ), 0, 140 );
 		$extra_data = self::sanitize_extra_json( $params['extra'] ?? array() );
+		if ( ! empty( $params['also_local_food'] ) ) {
+			$extra_data['also_local_food'] = true;
+		}
 
 		if ( '' === $title || '' === $body ) {
 			return new WP_Error( 'invalid_input', 'タイトルと希望内容は必須です。', array( 'status' => 400 ) );
@@ -1486,6 +1489,9 @@ class YM_API {
 		$note       = mb_substr( sanitize_textarea_field( (string) ( $params['note'] ?? '' ) ), 0, 500 );
 		$items      = is_array( $params['items'] ?? null ) ? array_slice( $params['items'], 0, YM_Config::SHIORI_MAX_ITEMS ) : array();
 		$extra_data = self::sanitize_extra_json( $params['extra'] ?? array() );
+		if ( ! empty( $params['also_local_food'] ) ) {
+			$extra_data['also_local_food'] = true;
+		}
 
 		// 参加公演日（live_dates）のバリデーション・サニタイズ
 		$raw_live_dates = null;

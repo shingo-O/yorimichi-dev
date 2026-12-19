@@ -1981,15 +1981,25 @@
 					</div>
 					<form id="ym-question-form">
 						<input type="text" name="website" class="ym-honeypot-field" tabindex="-1" autocomplete="off">
+						<p class="ym-required-legend"><span class="ym-required-mark" aria-hidden="true">*</span> は必須項目です</p>
 						<div class="ym-form-group">
-							<label class="ym-label">対象会場</label>
+							<label class="ym-label">対象会場<span class="ym-required-mark" aria-hidden="true">*</span></label>
 							<select id="ym-q-venue" class="ym-select" required></select>
 						</div>
 						<div class="ym-form-group">
-							<label class="ym-label">ジャンル</label>
-							<div id="ym-q-cat-grid" class="ym-push-grid-3">
-								${Object.entries(CATEGORIES).map(([k, v]) => `<button type="button" class="ym-push-btn ${k === 'ramen' ? 'selected' : ''}" data-val="${k}">${v.shortLabel}</button>`).join('')}
+							<label class="ym-label">ジャンル（1つ選択）</label>
+							<div id="ym-q-cat-grid" class="ym-cat-radio-grid">
+								<label class="ym-cat-radio-card"><input type="radio" name="ym-q-cat" value="" checked><span>指定なし</span></label>
+								<label class="ym-cat-radio-card"><input type="radio" name="ym-q-cat" value="ramen"><span>ラーメン・麺類</span></label>
+								<label class="ym-cat-radio-card"><input type="radio" name="ym-q-cat" value="cafe"><span>喫茶店・カフェ</span></label>
+								<label class="ym-cat-radio-card"><input type="radio" name="ym-q-cat" value="dining"><span>ご飯・居酒屋</span></label>
+								<label class="ym-cat-radio-card"><input type="radio" name="ym-q-cat" value="sightseeing"><span>観光・暇つぶし</span></label>
+								<label class="ym-cat-radio-card"><input type="radio" name="ym-q-cat" value="other"><span>その他</span></label>
 							</div>
+							<label class="ym-local-food-bar">
+								<input type="checkbox" id="ym-q-local-food">
+								<span><strong>名物・ご当地グルメ</strong> <span style="font-size:11px; color:var(--ym-color-text-muted);">（上のジャンルと併用できます）</span></span>
+							</label>
 						</div>
 						<div class="ym-form-group">
 							<label class="ym-label">時間帯</label>
@@ -2009,11 +2019,11 @@
 							</div>
 						</div>
 						<div class="ym-form-group">
-							<label class="ym-label">タイトル（60字以内）</label>
+							<label class="ym-label">タイトル（60字以内）<span class="ym-required-mark" aria-hidden="true">*</span></label>
 							<input type="text" id="ym-q-title" class="ym-input" maxlength="60" placeholder="例：開演前に1人で入れるラーメン屋教えて！" required>
 						</div>
 						<div class="ym-form-group">
-							<label class="ym-label">希望内容（140字以内）</label>
+							<label class="ym-label">希望内容（140字以内）<span class="ym-required-mark" aria-hidden="true">*</span></label>
 							<textarea id="ym-q-body" class="ym-textarea" rows="3" maxlength="140" placeholder="例：16時頃に会場近くで食べられるお店を探しています。" required></textarea>
 						</div>
 						<div class="ym-form-group">
@@ -2119,10 +2129,18 @@
 						</div>
 
 						<div class="ym-form-group" id="ym-spot-cat-wrap">
-							<label class="ym-label">カテゴリー</label>
-							<div id="ym-spot-cat-grid" class="ym-push-grid-3">
-								${Object.entries(CATEGORIES).map(([k, v]) => `<button type="button" class="ym-push-btn ${k === 'ramen' ? 'selected' : ''}" data-val="${k}">${v.shortLabel}</button>`).join('')}
+							<label class="ym-label">カテゴリー（1つ選択）</label>
+							<div id="ym-spot-cat-grid" class="ym-cat-radio-grid">
+								<label class="ym-cat-radio-card"><input type="radio" name="ym-spot-cat" value="ramen" checked><span>ラーメン・麺類</span></label>
+								<label class="ym-cat-radio-card"><input type="radio" name="ym-spot-cat" value="cafe"><span>喫茶店・カフェ</span></label>
+								<label class="ym-cat-radio-card"><input type="radio" name="ym-spot-cat" value="dining"><span>ご飯・居酒屋</span></label>
+								<label class="ym-cat-radio-card"><input type="radio" name="ym-spot-cat" value="sightseeing"><span>観光・暇つぶし</span></label>
+								<label class="ym-cat-radio-card"><input type="radio" name="ym-spot-cat" value="other"><span>その他</span></label>
 							</div>
+							<label class="ym-local-food-bar">
+								<input type="checkbox" id="ym-spot-local-food">
+								<span><strong>名物・ご当地グルメ</strong> <span style="font-size:11px; color:var(--ym-color-text-muted);">（上のジャンルと併用できます）</span></span>
+							</label>
 						</div>
 
 						<div id="ym-spot-map-section">
@@ -9254,7 +9272,11 @@
 
 		document.getElementById('ym-question-form').addEventListener('submit', async e => {
 			e.preventDefault();
-			const catBtn = document.querySelector('#ym-q-cat-grid .ym-push-btn.selected');
+			const catRadio = document.querySelector('#ym-q-cat-grid input[name="ym-q-cat"]:checked');
+			const pickedMain = catRadio ? String(catRadio.value || '') : '';
+			const isLocalOn = Boolean(document.getElementById('ym-q-local-food') && document.getElementById('ym-q-local-food').checked);
+			const finalCategory = (pickedMain === '' && isLocalOn) ? 'local_food' : (pickedMain || 'other');
+			const alsoLocalFood = Boolean(pickedMain !== '' && isLocalOn);
 			const timeBtn = document.querySelector('#ym-q-time-grid .ym-push-btn.selected');
 			const submitBtn = e.target.querySelector('button[type="submit"]');
 			const qVenueId = Number(document.getElementById('ym-q-venue').value || 0);
@@ -9267,7 +9289,8 @@
 						body: JSON.stringify({
 							website: hpVal,
 							venue_id: qVenueId,
-							category: catBtn ? catBtn.dataset.val : 'ramen',
+							category: finalCategory,
+							also_local_food: alsoLocalFood,
 							time_slot: timeBtn ? timeBtn.dataset.val : 'before_live',
 							party_size: document.getElementById('ym-q-party').value,
 							transport: document.getElementById('ym-q-transport').value,
@@ -9528,7 +9551,9 @@
 			const mode = document.getElementById('ym-spot-mode').value;
 			const targetHour = document.getElementById('ym-spot-target-hour').value;
 			const venueId = Number(document.getElementById('ym-spot-venue').value || 0);
-			const catBtn = document.querySelector('#ym-spot-cat-grid .ym-push-btn.selected');
+			const catRadio = document.querySelector('#ym-spot-cat-grid input[name="ym-spot-cat"]:checked');
+			const spotLocalOn = Boolean(document.getElementById('ym-spot-local-food') && document.getElementById('ym-spot-local-food').checked);
+			const catVal = catRadio ? catRadio.value : 'ramen';
 			const name = document.getElementById('ym-spot-name').value.trim();
 			const comment = document.getElementById('ym-spot-comment').value.trim();
 
@@ -9685,7 +9710,7 @@
 						body: JSON.stringify({
 							website: hpVal,
 							venue_id: venueId,
-							category: catBtn ? catBtn.dataset.val : 'ramen',
+							category: catVal,
 							place_name: state.spotSelectedPlace.place_name || name,
 							address: state.spotSelectedPlace.address || '',
 							business_hours: state.spotSelectedPlace.business_hours || '',
@@ -9696,6 +9721,7 @@
 							image_url: imageUrl,
 							extra: Object.assign(
 								{},
+								spotLocalOn ? { also_local_food: true } : {},
 								selRating ? { rating: selRating, user_rating_count: selRatingCount } : {},
 								selWeekdays.length ? { weekday_descriptions: selWeekdays } : {}
 							)

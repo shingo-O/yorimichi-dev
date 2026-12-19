@@ -147,6 +147,7 @@ class YM_Config {
 	// 公開JSONに含める extra_json キー（ホワイトリスト）
 	public const PUBLIC_EXTRA_SPOT_KEYS = array(
 		'categories',
+		'also_local_food',
 		'budget',
 		'photo_url',
 		'rating',
@@ -163,6 +164,7 @@ class YM_Config {
 		'lodging_lat',
 		'lodging_lng',
 		'categories',
+		'also_local_food',
 		'tags',
 	);
 
