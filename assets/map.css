@@ -3550,6 +3550,150 @@ body.ym-fullscreen-body #wpadminbar {
 	line-height: 1.3;
 }
 
+/* 8. しおり編集：長押しドラッグ（ゴースト・キャンセル領域）＆予定キャンセルボタン */
+body.ym-shiori-dragging {
+	user-select: none;
+	-webkit-user-select: none;
+	touch-action: none;
+}
+
+.ym-drag-ghost {
+	position: fixed;
+	z-index: 120;
+	transform: translate(-50%, -120%);
+	pointer-events: none;
+	background: #333333;
+	color: #f7f7f7;
+	font-size: 12px;
+	font-weight: 700;
+	padding: 6px 12px;
+	border-radius: 999px;
+	box-shadow: 0 6px 18px rgba(51, 51, 51, 0.28);
+	max-width: 240px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.ym-drag-cancel-zone {
+	position: fixed;
+	left: 16px;
+	right: 16px;
+	bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+	z-index: 115;
+	background: #fafafa;
+	color: #666666;
+	border: 2px dashed #cccccc;
+	border-radius: 10px;
+	padding: 13px 16px;
+	text-align: center;
+	font-size: 13px;
+	font-weight: 700;
+	transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.ym-drag-cancel-zone.is-over {
+	background: #fef2f2;
+	color: #b91c1c;
+	border-color: #b91c1c;
+	border-style: solid;
+}
+
+.ym-shiori-cancel-item-btn {
+	border: 1px solid #cccccc;
+	background: #f0f0f0;
+	color: #333333;
+	border-radius: 6px;
+	padding: 3px 8px;
+	font-size: 11px;
+	font-weight: 700;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.ym-shiori-cancel-item-btn:hover {
+	background: #e9e9e9;
+}
+
+/* 9. しおり編集上部アクション・公式スケジュール詳細・専用予定追加FAB・マイページ公開トグル */
+.ym-official-schedule-note {
+	font-size: 11.5px;
+	font-weight: 700;
+	color: #0f766e;
+	background: #ecfdf5;
+	border: 1px solid #a7f3d0;
+	border-radius: 6px;
+	padding: 4px 8px;
+	margin-top: 6px;
+}
+
+.ym-shiori-top-actions {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	width: 100%;
+}
+
+.ym-shiori-top-actions-main {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+.ym-shiori-delete-icon-btn {
+	margin-left: auto;
+	flex-shrink: 0;
+}
+
+.ym-shiori-edit-add-fab {
+	position: fixed;
+	right: 24px;
+	bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+	z-index: 46;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	background: #333333;
+	color: #f7f7f7;
+	border: 1px solid #333333;
+	border-radius: 999px;
+	padding: 11px 16px;
+	font-size: 13px;
+	font-weight: 700;
+	line-height: 1;
+	box-shadow: var(--ym-shadow-fab);
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.ym-shiori-edit-add-fab:hover {
+	opacity: 0.92;
+}
+
+@media (min-width: 980px) {
+	.ym-shiori-edit-add-fab {
+		right: max(24px, calc((100vw - 960px) / 2 + 24px));
+	}
+}
+
+body.ym-shiori-dragging .ym-shiori-edit-add-fab {
+	display: none !important;
+}
+
+.ym-mypage-public-btn {
+	padding: 5px 9px;
+	font-size: 11px;
+	white-space: nowrap;
+}
+
+.ym-mypage-public-btn.is-public {
+	background: #ecfdf5;
+	border-color: #5cc8b2;
+	color: #115e59;
+}
+
 @media print {
 	body.ym-printing-shiori .ym-app-shell,
 	body.ym-printing-shiori .ym-modal-backdrop:not(#ym-shiori-share-modal),
