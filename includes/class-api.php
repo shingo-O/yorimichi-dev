@@ -1178,11 +1178,23 @@ class YM_API {
 			return $ng_check;
 		}
 
-		$spot_exists = (int) $wpdb->get_var(
-			$wpdb->prepare( "SELECT id FROM {$wpdb->prefix}ym_spots WHERE id = %d AND is_hidden = 0", $sid )
+		$spot_row = $wpdb->get_row(
+			$wpdb->prepare( "SELECT id, user_id, guest_token_hash FROM {$wpdb->prefix}ym_spots WHERE id = %d AND is_hidden = 0", $sid ),
+			ARRAY_A
 		);
-		if ( $spot_exists <= 0 ) {
+		if ( ! $spot_row ) {
 			return new WP_Error( 'not_found', '対象のスポットが見つかりませんでした。', array( 'status' => 404 ) );
+		}
+
+		// スポット登録者本人は追加コメント不可（スポットの編集から内容を変更する）
+		$is_spot_owner = ( (int) $actor['user_id'] > 0 && (int) $spot_row['user_id'] === (int) $actor['user_id'] )
+			|| ( '' !== (string) $actor['guest_token_hash'] && (string) $spot_row['guest_token_hash'] === (string) $actor['guest_token_hash'] );
+		if ( $is_spot_owner ) {
+			return new WP_Error(
+				'owner_cannot_report',
+				'登録者本人は追加コメントを投稿できません。スポットの編集から内容を変更してください。',
+				array( 'status' => 403 )
+			);
 		}
 
 		// 1スポットにつき1ユーザー（または1ゲストトークン）あたり1回のみ投稿可能
@@ -1311,11 +1323,23 @@ class YM_API {
 		$uid     = (int) $user['id'];
 		$t_likes = $wpdb->prefix . 'ym_likes';
 
-		$spot_exists = (int) $wpdb->get_var(
-			$wpdb->prepare( "SELECT id FROM {$wpdb->prefix}ym_spots WHERE id = %d AND is_hidden = 0", $sid )
+		$spot_row = $wpdb->get_row(
+			$wpdb->prepare( "SELECT id, user_id, guest_token_hash FROM {$wpdb->prefix}ym_spots WHERE id = %d AND is_hidden = 0", $sid ),
+			ARRAY_A
 		);
-		if ( $spot_exists <= 0 ) {
+		if ( ! $spot_row ) {
 			return new WP_Error( 'not_found', '対象のスポットが見つかりませんでした。', array( 'status' => 404 ) );
+		}
+
+		// スポット登録者本人は追加コメント不可（スポットの編集から内容を変更する）
+		$is_spot_owner = ( (int) $actor['user_id'] > 0 && (int) $spot_row['user_id'] === (int) $actor['user_id'] )
+			|| ( '' !== (string) $actor['guest_token_hash'] && (string) $spot_row['guest_token_hash'] === (string) $actor['guest_token_hash'] );
+		if ( $is_spot_owner ) {
+			return new WP_Error(
+				'owner_cannot_report',
+				'登録者本人は追加コメントを投稿できません。スポットの編集から内容を変更してください。',
+				array( 'status' => 403 )
+			);
 		}
 
 		$exists = (int) $wpdb->get_var(

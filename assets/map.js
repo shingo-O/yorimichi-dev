@@ -604,6 +604,15 @@
 		return null;
 	}
 
+	function isOwnRegisteredSpot(spotId) {
+		const sid = Number(spotId || 0);
+		if (sid <= 0) return false;
+		if (state.mypageData && Array.isArray(state.mypageData.spots)) {
+			if (state.mypageData.spots.some(s => Number(s.id) === sid)) return true;
+		}
+		return false;
+	}
+
 	function hasReportedSpot(spotId) {
 		const sid = Number(spotId || 0);
 		if (sid <= 0) return false;
@@ -2291,7 +2300,7 @@
 						<details class="ym-more-menu" data-stop-card-click="1">
 							<summary aria-label="その他の操作">⋯</summary>
 							<div class="ym-more-dropdown">
-								<button type="button" class="ym-more-item" data-open-report-spot="${spot.id}" data-open-report-q="0">＋ レポを追記</button>
+								${!isOwnRegisteredSpot(spot.id) ? `<button type="button" class="ym-more-item" data-open-report-spot="${spot.id}" data-open-report-q="0">＋ レポを追記</button>` : ''}
 								<button type="button" class="ym-more-item is-muted" data-abuse-type="spot" data-abuse-id="${spot.id}">通報する</button>
 							</div>
 						</details>
@@ -3413,7 +3422,7 @@
 							<details class="ym-more-menu" data-stop-card-click="1">
 								<summary aria-label="その他の操作">⋯</summary>
 								<div class="ym-more-dropdown">
-									<button type="button" class="ym-more-item" data-open-report-spot="${s.id}" data-open-report-q="0">＋ レポを追記</button>
+									${!isOwnRegisteredSpot(s.id) ? `<button type="button" class="ym-more-item" data-open-report-spot="${s.id}" data-open-report-q="0">＋ レポを追記</button>` : ''}
 									<button type="button" class="ym-more-item is-muted" data-abuse-type="spot" data-abuse-id="${s.id}">通報する</button>
 								</div>
 							</details>
@@ -4298,9 +4307,12 @@
 		const durChoices = [15, 30, 45, 60, 90, 120];
 
 		const renderInlineItemsHtml = (eventsList, slotKey) => {
-			const defaultEnd = computeEndTime(slotKey, getDefaultSlotDurationMinutes(null));
-			const startOptsQuick = QUARTER_HOURS_OPTIONS.map(t => `<option value="${t}" ${t === slotKey ? 'selected' : ''}>${t}</option>`).join('');
-			const endOptsQuick = QUARTER_HOURS_OPTIONS.map(t => `<option value="${t}" ${t === defaultEnd ? 'selected' : ''}>${t}</option>`).join('');
+			const slotDraft = (state.pendingSlotAddDraft && state.pendingSlotAddDraft.slot === slotKey) ? state.pendingSlotAddDraft : null;
+			const draftPlace = slotDraft && slotDraft.selectedPlace ? slotDraft.selectedPlace : null;
+			const defaultStartVal = (slotDraft && slotDraft.start) ? slotDraft.start : slotKey;
+			const defaultEndVal = (slotDraft && slotDraft.end) ? slotDraft.end : computeEndTime(defaultStartVal, getDefaultSlotDurationMinutes(null));
+			const startOptsQuick = QUARTER_HOURS_OPTIONS.map(t => `<option value="${t}" ${t === defaultStartVal ? 'selected' : ''}>${t}</option>`).join('');
+			const endOptsQuick = QUARTER_HOURS_OPTIONS.map(t => `<option value="${t}" ${t === defaultEndVal ? 'selected' : ''}>${t}</option>`).join('');
 
 			const quickOptions = [];
 			const seenQuickSpotIds = new Set();
@@ -4319,12 +4331,12 @@
 				.map(id => getSpotById(id))
 				.filter(sp => sp && (planVenueId <= 0 || Number(sp.venue_id) === planVenueId));
 
-			const defaultQuickMode = quickOptions.length ? 'candidate' : 'free';
+			const defaultQuickMode = (draftPlace || quickOptions.length) ? 'candidate' : 'free';
 			const quickAddHtml = owner
 				? `
 					<div class="ym-slot-quick-add" style="margin-top:0; padding-top:0; border-top:none;">
 						<div class="ym-cal-event-head" style="margin-bottom:8px;">
-							<input type="text" class="ym-cal-inline-title-input" data-quick-add-free-title="1" maxlength="80" placeholder="予定内容（空欄で場所名）">
+							<input type="text" class="ym-cal-inline-title-input" data-quick-add-free-title="1" maxlength="80" value="${escapeHtml(slotDraft ? (slotDraft.title || '') : '')}" placeholder="予定内容（空欄で場所名）">
 							<div class="ym-cal-event-head-actions">
 								<button type="button" class="ym-btn-primary ym-cal-event-edit-btn" data-close-slot-detail="1">閉じる</button>
 							</div>
@@ -4334,20 +4346,25 @@
 							<button type="button" class="${defaultQuickMode === 'free' ? 'ym-btn-primary' : 'ym-btn-secondary'}" style="flex:1; padding:5px 8px; font-size:11.5px;" data-quick-add-mode="free">地点を登録しない</button>
 						</div>
 						<div data-quick-add-panel="candidate" ${defaultQuickMode === 'candidate' ? '' : 'hidden'} style="margin-bottom:6px;">
-							${quickOptions.length ? `
+							${draftPlace ? `
+								<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; margin-bottom:6px; background:#f0f0f0; border:1px solid #dddddd; border-radius:4px; font-size:11.5px;">
+									<span style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">選択中の地点: <strong>${escapeHtml(draftPlace.place_name || '指定地点')}</strong></span>
+									<button type="button" class="ym-btn-secondary" style="padding:2px 8px; font-size:11px; flex-shrink:0;" data-clear-slot-draft-place="1">解除</button>
+								</div>
+							` : (quickOptions.length ? `
 								<select class="ym-sort-select" style="width:100%;" data-quick-add-candidate="1" aria-label="しおり候補から選択">
 									${quickOptions.join('')}
 								</select>
-							` : '<div style="font-size:11.5px; color:var(--ym-color-text-muted); padding:4px 0;">選択できる候補がありません。</div>'}
+							` : '<div style="font-size:11.5px; color:var(--ym-color-text-muted); padding:4px 0;">選択できる候補がありません。</div>')}
 							<div style="margin-top:6px;">
-								<button type="button" class="ym-btn-secondary" style="width:100%;" data-slot-add-item="${escapeHtml(slotKey)}">場所を予定に追加する</button>
+								<button type="button" class="ym-btn-secondary" style="width:100%;" data-slot-add-item="${escapeHtml(slotKey)}">${draftPlace ? '地点を変更する' : '場所を予定に追加する'}</button>
 							</div>
 						</div>
 						<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">
 							<label style="font-size:11px;">開始: <select class="ym-sort-select" data-quick-add-start="1">${startOptsQuick}</select></label>
 							<label style="font-size:11px;">終了: <select class="ym-sort-select" data-quick-add-end="1">${endOptsQuick}</select></label>
 						</div>
-						<textarea class="ym-textarea" rows="2" maxlength="200" style="width:100%; margin-bottom:6px; font-size:12px;" data-quick-add-memo="1" placeholder="メモ（任意：集合場所・持ち物など）"></textarea>
+						<textarea class="ym-textarea" rows="2" maxlength="200" style="width:100%; margin-bottom:6px; font-size:12px;" data-quick-add-memo="1" placeholder="メモ（任意：集合場所・持ち物など）">${escapeHtml(slotDraft ? (slotDraft.memo || '') : '')}</textarea>
 						<button type="button" class="ym-btn-primary" style="width:100%; padding:6px 10px; font-size:12px;" data-quick-add-unified-submit="1" data-current-mode="${defaultQuickMode}">この時間に追加</button>
 					</div>
 				`
@@ -7390,6 +7407,10 @@
 				const parentMenu = reportOpenBtn.closest('details.ym-more-menu');
 				if (parentMenu) parentMenu.removeAttribute('open');
 				const targetSpotId = Number(reportOpenBtn.dataset.openReportSpot || 0);
+				if (isOwnRegisteredSpot(targetSpotId)) {
+					showToast('登録者本人のためコメント追加は不要です（マイページの投稿履歴から編集できます）', true);
+					return;
+				}
 				if (hasReportedSpot(targetSpotId)) {
 					showToast('このスポットへの感想は投稿済みです（マイページの投稿履歴から編集・削除できます）', true);
 					return;
@@ -7917,7 +7938,17 @@
 
 			if (e.target.closest('[data-close-slot-detail]')) {
 				e.stopPropagation();
+				state.pendingSlotAddDraft = null;
 				state.selectedShioriSlot = '';
+				rerenderCurrentShioriHost();
+				return;
+			}
+
+			if (e.target.closest('[data-clear-slot-draft-place]')) {
+				e.stopPropagation();
+				if (state.pendingSlotAddDraft) {
+					state.pendingSlotAddDraft.selectedPlace = null;
+				}
 				rerenderCurrentShioriHost();
 				return;
 			}
@@ -7926,6 +7957,9 @@
 			if (quickModeBtn) {
 				e.stopPropagation();
 				const mode = quickModeBtn.dataset.quickAddMode === 'free' ? 'free' : 'candidate';
+				if (mode === 'free' && state.pendingSlotAddDraft) {
+					state.pendingSlotAddDraft.selectedPlace = null;
+				}
 				const box = quickModeBtn.closest('.ym-slot-quick-add');
 				if (box) {
 					box.querySelectorAll('[data-quick-add-mode]').forEach(btn => {
@@ -7961,41 +7995,65 @@
 
 				const titleInput = box ? box.querySelector('[data-quick-add-free-title]') : null;
 				const rawTitle = titleInput ? titleInput.value.trim() : '';
+				const activeDraft = (state.pendingSlotAddDraft && state.pendingSlotAddDraft.slot === (state.selectedShioriSlot || startVal))
+					? state.pendingSlotAddDraft
+					: state.pendingSlotAddDraft;
+				const draftPlace = (activeDraft && activeDraft.selectedPlace) ? activeDraft.selectedPlace : null;
 				state.activeShiori.items = state.activeShiori.items || [];
 				if (mode === 'candidate') {
-					const candSel = box ? box.querySelector('[data-quick-add-candidate]') : null;
-					if (!candSel || !candSel.value) {
-						showToast('追加できる候補がありません', true);
-						return;
-					}
-					if (candSel.value.startsWith('cand:')) {
-						const idx = Number(candSel.value.slice(5));
-						const item = state.activeShiori.items[idx];
-						if (item) {
-							const isGoods = item.item_type === 'goods' || String(item.custom_title || '').trim() === 'グッズ受け取り';
-							item.status = 'scheduled';
-							item.item_type = Number(item.spot_id) > 0 ? 'spot' : (isGoods ? 'goods' : 'custom');
-							item.day_number = state.activeShioriDay;
-							item.custom_time = startVal;
-							item.end_time = endVal;
-							item.duration_minutes = dur;
-							if (rawTitle) item.custom_title = rawTitle;
-							if (memoVal) item.memo = memoVal;
+					if (draftPlace) {
+						const existingSid = Number(draftPlace.existing_spot_id || 0);
+						const placeName = String(draftPlace.place_name || '').trim() || '指定地点';
+						const finalTitle = rawTitle || (existingSid > 0 ? '' : placeName);
+						const combinedMemo = (rawTitle && existingSid === 0 && rawTitle !== placeName)
+							? (memoVal ? `${placeName} / ${memoVal}` : placeName)
+							: memoVal;
+						state.activeShiori.items.push({
+							item_type: existingSid > 0 ? 'spot' : 'custom',
+							status: 'scheduled',
+							spot_id: existingSid,
+							day_number: state.activeShioriDay,
+							custom_time: startVal,
+							end_time: endVal,
+							duration_minutes: dur,
+							custom_title: finalTitle,
+							memo: combinedMemo
+						});
+					} else {
+						const candSel = box ? box.querySelector('[data-quick-add-candidate]') : null;
+						if (!candSel || !candSel.value) {
+							showToast('追加できる候補がありません', true);
+							return;
 						}
-					} else if (candSel.value.startsWith('spot:')) {
-						const sid = Number(candSel.value.slice(5));
-						if (sid > 0) {
-							state.activeShiori.items.push({
-								item_type: 'spot',
-								status: 'scheduled',
-								spot_id: sid,
-								day_number: state.activeShioriDay,
-								custom_time: startVal,
-								end_time: endVal,
-								duration_minutes: dur,
-								custom_title: rawTitle,
-								memo: memoVal
-							});
+						if (candSel.value.startsWith('cand:')) {
+							const idx = Number(candSel.value.slice(5));
+							const item = state.activeShiori.items[idx];
+							if (item) {
+								const isGoods = item.item_type === 'goods' || String(item.custom_title || '').trim() === 'グッズ受け取り';
+								item.status = 'scheduled';
+								item.item_type = Number(item.spot_id) > 0 ? 'spot' : (isGoods ? 'goods' : 'custom');
+								item.day_number = state.activeShioriDay;
+								item.custom_time = startVal;
+								item.end_time = endVal;
+								item.duration_minutes = dur;
+								if (rawTitle) item.custom_title = rawTitle;
+								if (memoVal) item.memo = memoVal;
+							}
+						} else if (candSel.value.startsWith('spot:')) {
+							const sid = Number(candSel.value.slice(5));
+							if (sid > 0) {
+								state.activeShiori.items.push({
+									item_type: 'spot',
+									status: 'scheduled',
+									spot_id: sid,
+									day_number: state.activeShioriDay,
+									custom_time: startVal,
+									end_time: endVal,
+									duration_minutes: dur,
+									custom_title: rawTitle,
+									memo: memoVal
+								});
+							}
 						}
 					}
 				} else {
@@ -8012,6 +8070,7 @@
 						memo: memoVal
 					});
 				}
+				state.pendingSlotAddDraft = null;
 				state.selectedShioriSlot = floorToZoomStep(startVal, state.shioriZoom);
 				schedulePersistActiveShiori();
 				showToast('予定を追加しました');
@@ -8808,6 +8867,38 @@
 			const catBtn = document.querySelector('#ym-spot-cat-grid .ym-push-btn.selected');
 			const name = document.getElementById('ym-spot-name').value.trim();
 			const comment = document.getElementById('ym-spot-comment').value.trim();
+
+			// しおりの空き枠からの地点指定モード：予定は即確定せずドラフトへ地点をセットして元の空き枠フォームへ戻す
+			if (mode === 'shiori_scheduled' && state.activeShiori) {
+				const selectedName = (state.spotSelectedPlace && state.spotSelectedPlace.place_name) || name;
+				if (!selectedName) {
+					showToast('場所名を入力するか地図から選択してください', true);
+					return;
+				}
+				const baseDraft = state.pendingSlotAddDraft || {
+					slot: targetHour || state.selectedShioriSlot || '12:00',
+					title: '',
+					start: targetHour || state.selectedShioriSlot || '12:00',
+					end: '',
+					memo: ''
+				};
+				baseDraft.selectedPlace = {
+					existing_spot_id: state.spotSelectedPlace ? Number(state.spotSelectedPlace.existing_spot_id || 0) : 0,
+					place_name: selectedName,
+					address: state.spotSelectedPlace ? (state.spotSelectedPlace.address || '') : '',
+					business_hours: state.spotSelectedPlace ? (state.spotSelectedPlace.business_hours || '') : '',
+					google_place_id: state.spotSelectedPlace ? (state.spotSelectedPlace.google_place_id || '') : '',
+					lat: state.spotSelectedPlace ? Number(state.spotSelectedPlace.lat || 0) : 0,
+					lng: state.spotSelectedPlace ? Number(state.spotSelectedPlace.lng || 0) : 0
+				};
+				state.pendingSlotAddDraft = baseDraft;
+				state.selectedShioriSlot = baseDraft.slot;
+				document.getElementById('ym-spot-modal').classList.remove('open');
+				e.target.reset();
+				rerenderCurrentShioriHost();
+				showToast(`「${selectedName}」を地点にセットしました`);
+				return;
+			}
 
 			// しおりモード（二重登録バグ解消：時間指定が無くホテル・駅・ロッカー種別の場合は拠点メモのみへ保存、時間指定があればスケジュール枠へ保存）
 			if (mode !== 'public_spot' && state.activeShiori) {
