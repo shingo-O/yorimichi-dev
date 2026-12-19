@@ -4295,9 +4295,10 @@
 			const defaultQuickMode = quickOptions.length ? 'candidate' : 'free';
 			const quickAddHtml = owner
 				? `
-					<div class="ym-slot-quick-add">
-						<div style="margin-bottom:6px;">
-							<input type="text" class="ym-input" style="width:100%; padding:5px 8px; font-size:12px;" data-quick-add-free-title="1" maxlength="80" placeholder="予定内容（空欄で場所名）">
+					<div class="ym-slot-quick-add" style="margin-top:0; padding-top:0; border-top:none;">
+						<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+							<input type="text" class="ym-cal-inline-title-input" data-quick-add-free-title="1" maxlength="80" placeholder="予定内容（空欄で場所名）">
+							<button type="button" class="ym-btn-secondary" style="padding:2px 8px; font-size:11px; flex-shrink:0;" data-close-slot-detail="1">閉じる</button>
 						</div>
 						<div style="display:flex; gap:6px; margin-bottom:8px;">
 							<button type="button" class="${defaultQuickMode === 'candidate' ? 'ym-btn-primary' : 'ym-btn-secondary'}" style="flex:1; padding:5px 8px; font-size:11.5px;" data-quick-add-mode="candidate">地点を登録する</button>
@@ -4400,12 +4401,6 @@
 
 			return `
 				<div class="ym-cal-inline-detail">
-					${eventsList.length === 0 ? `
-						<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-							<strong style="font-size:12px;">${escapeHtml(slotKey)}</strong>
-							<button type="button" class="ym-btn-secondary" style="padding:2px 8px; font-size:11px;" data-close-slot-detail="1">閉じる</button>
-						</div>
-					` : ''}
 					${itemsHtml}
 					${eventsList.length === 0 ? quickAddHtml : ''}
 				</div>
