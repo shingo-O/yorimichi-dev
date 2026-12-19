@@ -583,9 +583,21 @@
 
 	function findShioriItemByKey(plan, key) {
 		if (!plan || !Array.isArray(plan.items) || !key) return null;
-		const k = String(key);
+		const k = String(key).trim();
+		if (!k) return null;
 		const idx = plan.items.findIndex(it => getShioriItemKey(it) === k);
-		return idx >= 0 ? { item: plan.items[idx], idx } : null;
+		if (idx >= 0) return { item: plan.items[idx], idx };
+		// 保存レスポンスで未保存キー (spot:123) から DB主キー (id:456) へ昇格した場合のフォールバック
+		if (k.startsWith('spot:')) {
+			const sid = Number(k.slice(5));
+			if (sid > 0) {
+				const candIdx = plan.items.findIndex(it => Number(it.spot_id) === sid && isShioriItemCandidate(it));
+				if (candIdx >= 0) return { item: plan.items[candIdx], idx: candIdx };
+				const anyIdx = plan.items.findIndex(it => Number(it.spot_id) === sid);
+				if (anyIdx >= 0) return { item: plan.items[anyIdx], idx: anyIdx };
+			}
+		}
+		return null;
 	}
 
 	function isProtectedLiveScheduleItem(item) {
@@ -4191,6 +4203,14 @@
 			.map((it, origIdx) => ({ it, idx: origIdx, origIdx, key: getShioriItemKey(it) }))
 			.filter(({ it }) => !isShioriItemCandidate(it) && Number(it.day_number || 1) === state.activeShioriDay && it.custom_time);
 
+		const placingFound = (owner && state.selectedCandidateKey) ? findShioriItemByKey(plan, state.selectedCandidateKey) : null;
+		const placingItem = (placingFound && isShioriItemCandidate(placingFound.item)) ? placingFound.item : null;
+		const resolvedSelectedKey = placingItem ? getShioriItemKey(placingItem) : '';
+		if (resolvedSelectedKey && state.selectedCandidateKey !== resolvedSelectedKey) {
+			state.selectedCandidateKey = resolvedSelectedKey;
+		}
+		const placingSpot = placingItem ? resolveShioriItemSpot(placingItem) : null;
+
 		const candidatesHtml = candidates.length
 			? candidates.map(({ it, key }) => {
 				const spot = resolveShioriItemSpot(it);
@@ -4198,7 +4218,7 @@
 				const accent = getShioriItemAccentKey(it, spot);
 				const genreLabel = getShioriItemGenreLabel(it, spot);
 				const dur = resolvePlacementDurationMinutes(it, false);
-				const isTapSelected = Boolean(state.selectedCandidateKey && state.selectedCandidateKey === key);
+				const isTapSelected = Boolean(resolvedSelectedKey && String(resolvedSelectedKey) === String(key || ''));
 				return `
 					<div class="ym-candidate-chip ${isTapSelected ? 'selected-for-tap' : ''}">
 						<span class="ym-candidate-chip-label">
@@ -4208,7 +4228,7 @@
 						</span>
 						<div class="ym-candidate-chip-actions">
 							${owner ? `<button type="button" class="ym-btn-secondary" style="padding:2px 6px; font-size:10.5px;" data-cycle-candidate-duration="${escapeHtml(key)}" title="タップで所要時間を変更">${dur}分</button>` : `<span style="font-size:10.5px; color:var(--ym-color-text-muted);">${dur}分</span>`}
-							${owner ? `<button type="button" class="${isTapSelected ? 'ym-btn-primary' : 'ym-btn-secondary'}" style="padding:3px 8px; font-size:11px;" data-tap-select-candidate="${escapeHtml(key)}">${isTapSelected ? '枠をタップ' : '配置'}</button>` : ''}
+							${owner ? `<button type="button" class="${isTapSelected ? 'ym-btn-primary is-active' : 'ym-btn-secondary'}" style="padding:3px 8px; font-size:11px;" data-tap-select-candidate="${escapeHtml(key)}">${isTapSelected ? '枠をタップ' : '配置'}</button>` : ''}
 						</div>
 					</div>
 				`;
@@ -4217,9 +4237,6 @@
 
 		const timelineSlots = buildZoomSlots(state.shioriZoom);
 		const slotIndexMap = new Map(timelineSlots.map((s, i) => [s, i]));
-		const placingFound = (owner && state.selectedCandidateKey) ? findShioriItemByKey(plan, state.selectedCandidateKey) : null;
-		const placingItem = placingFound ? placingFound.item : null;
-		const placingSpot = placingItem ? resolveShioriItemSpot(placingItem) : null;
 		const durChoices = [15, 30, 45, 60, 90, 120];
 
 		const renderInlineItemsHtml = (eventsList, slotKey) => {
@@ -4872,7 +4889,26 @@
 						&& shioriMutationVersion === saveVersion
 						&& !deletedPlanCodes.has(targetCode)
 					) {
+						const prevSelectedFound = state.selectedCandidateKey
+							? findShioriItemByKey(state.activeShiori, state.selectedCandidateKey)
+							: null;
+						const prevSelectedItem = prevSelectedFound ? prevSelectedFound.item : null;
 						state.activeShiori = res.plan;
+						if (state.selectedCandidateKey && prevSelectedItem) {
+							let nextFound = findShioriItemByKey(state.activeShiori, state.selectedCandidateKey);
+							if (!nextFound && Number(prevSelectedItem.spot_id) > 0) {
+								nextFound = findShioriItemByKey(state.activeShiori, `spot:${Number(prevSelectedItem.spot_id)}`);
+							}
+							if (!nextFound && prevSelectedItem.custom_title) {
+								const tIdx = (state.activeShiori.items || []).findIndex(
+									it => isShioriItemCandidate(it) && String(it.custom_title || '').trim() === String(prevSelectedItem.custom_title || '').trim()
+								);
+								if (tIdx >= 0) nextFound = { item: state.activeShiori.items[tIdx], idx: tIdx };
+							}
+							if (nextFound && isShioriItemCandidate(nextFound.item)) {
+								state.selectedCandidateKey = getShioriItemKey(nextFound.item);
+							}
+						}
 						const activeEl = document.activeElement;
 						const isTypingMemo = Boolean(activeEl && activeEl.matches && activeEl.matches('[data-slot-memo-idx]'));
 						if (!isTypingMemo) {
@@ -6619,6 +6655,22 @@
 			}
 		}
 
+		// 候補リストの「配置 / 枠をタップ」ボタンを document レベル（capture）で最優先捕捉
+		document.addEventListener('click', e => {
+			const tapCandBtn = e.target && e.target.closest ? e.target.closest('[data-tap-select-candidate]') : null;
+			if (!tapCandBtn || !state.activeShiori || !Array.isArray(state.activeShiori.items)) return;
+			const key = String(tapCandBtn.dataset.tapSelectCandidate || '').trim();
+			if (!key) return;
+			e.preventDefault();
+			e.stopPropagation();
+			const isSame = String(state.selectedCandidateKey || '') === key;
+			state.selectedCandidateKey = isSame ? null : key;
+			if (state.selectedCandidateKey) {
+				state.selectedShioriSlot = '';
+			}
+			rerenderCurrentShioriHost();
+		}, true);
+
 		// 配置済み予定の「編集」ボタンを document レベル（capture）で最優先捕捉
 		document.addEventListener('click', e => {
 			const editItemBtn = e.target && e.target.closest ? e.target.closest('[data-edit-shiori-item-key]') : null;
@@ -7587,13 +7639,6 @@
 
 			const tapCandBtn = e.target.closest('[data-tap-select-candidate]');
 			if (tapCandBtn) {
-				e.stopPropagation();
-				const key = tapCandBtn.dataset.tapSelectCandidate || '';
-				state.selectedCandidateKey = (state.selectedCandidateKey === key) ? null : (key || null);
-				if (state.selectedCandidateKey) {
-					state.selectedShioriSlot = '';
-				}
-				rerenderCurrentShioriHost();
 				return;
 			}
 
