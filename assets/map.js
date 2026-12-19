@@ -4230,25 +4230,20 @@
 				const isTapSelected = Boolean(resolvedSelectedKey && String(resolvedSelectedKey) === String(key || ''));
 				const isDetailExpanded = Boolean(owner && state.expandedCandidateKey && String(state.expandedCandidateKey) === String(key || ''));
 				const candDurChoices = [15, 30, 45, 60, 90, 120];
-				const prefStart = String(it._prefStartTime || '');
-				const prefEnd = prefStart ? (String(it._prefEndTime || '') || computeEndTime(prefStart, dur)) : '';
-				const candStartOpts = [
-					`<option value="" ${!prefStart ? 'selected' : ''}>枠タップで決定</option>`,
-					...QUARTER_HOURS_OPTIONS.map(t => `<option value="${t}" ${t === prefStart ? 'selected' : ''}>${t}</option>`)
-				].join('');
-				const candEndOpts = prefStart
-					? QUARTER_HOURS_OPTIONS.map(t => `<option value="${t}" ${t === prefEnd ? 'selected' : ''}>${t}</option>`).join('')
-					: '<option value="" selected>--:--</option>';
+				const defaultCandStart = String(it._prefStartTime || it.custom_time || '12:00');
+				const defaultCandEnd = String(it._prefEndTime || '') || computeEndTime(defaultCandStart, dur);
+				const candStartOpts = QUARTER_HOURS_OPTIONS.map(t => `<option value="${t}" ${t === defaultCandStart ? 'selected' : ''}>${t}</option>`).join('');
+				const candEndOpts = QUARTER_HOURS_OPTIONS.map(t => `<option value="${t}" ${t === defaultCandEnd ? 'selected' : ''}>${t}</option>`).join('');
 				const detailBoxHtml = isDetailExpanded ? `
 					<div class="ym-candidate-detail-box">
 						<div style="margin-bottom:6px;">
-							<input type="text" class="ym-cal-inline-title-input" maxlength="80" value="${escapeHtml(it.custom_title || '')}" placeholder="${spot ? escapeHtml(spot.place_name) + '（空欄で場所名）' : '予定内容を入力'}" data-cand-title-key="${escapeHtml(key)}">
+							<input type="text" class="ym-cal-inline-title-input" maxlength="80" value="${escapeHtml(it.custom_title || '')}" placeholder="予定内容" data-cand-title-key="${escapeHtml(key)}">
 						</div>
 						${spot && spot.business_hours ? `<div class="ym-candidate-detail-meta">営業時間: ${escapeHtml(spot.business_hours)}</div>` : ''}
 						${spot && spot.address ? `<div class="ym-candidate-detail-meta">住所: ${escapeHtml(spot.address)}</div>` : ''}
 						<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:6px;">
 							<label style="font-size:11px;">開始: <select class="ym-sort-select" data-cand-start-key="${escapeHtml(key)}">${candStartOpts}</select></label>
-							<label style="font-size:11px;">終了: <select class="ym-sort-select" data-cand-end-key="${escapeHtml(key)}" ${!prefStart ? 'disabled' : ''}>${candEndOpts}</select></label>
+							<label style="font-size:11px;">終了: <select class="ym-sort-select" data-cand-end-key="${escapeHtml(key)}">${candEndOpts}</select></label>
 						</div>
 						<div class="ym-duration-pills" style="margin-top:4px;">
 							${candDurChoices.map(d => `<button type="button" class="ym-duration-pill ${dur === d ? 'active' : ''}" data-cand-dur-key="${escapeHtml(key)}" data-cand-dur-val="${d}">${d}分</button>`).join('')}
@@ -6832,14 +6827,16 @@
 			if (candEndEl && state.activeShiori) {
 				const key = String(candEndEl.dataset.candEndKey || '').trim();
 				const found = findShioriItemByKey(state.activeShiori, key);
-				if (found && found.item && found.item._prefStartTime) {
-					const sM = timeToMinutes(found.item._prefStartTime);
+				if (found && found.item) {
+					const baseStart = String(found.item._prefStartTime || found.item.custom_time || '12:00');
+					const sM = timeToMinutes(baseStart);
 					let eM = timeToMinutes(candEndEl.value);
 					if (eM <= sM) eM = Math.min(24 * 60, sM + 15);
 					const newDur = Math.max(15, Math.round((eM - sM) / 15) * 15);
 					found.item.duration_minutes = newDur;
 					found.item._manualDuration = true;
-					found.item._prefEndTime = computeEndTime(found.item._prefStartTime, newDur);
+					found.item._prefStartTime = baseStart;
+					found.item._prefEndTime = computeEndTime(baseStart, newDur);
 					schedulePersistActiveShiori();
 				}
 				return;
