@@ -1684,25 +1684,36 @@ body.ym-fullscreen-body {
 
 .ym-day-tabs {
 	display: flex;
-	gap: 6px;
+	gap: 5px;
 	overflow-x: auto;
 	-webkit-overflow-scrolling: touch;
 	overscroll-behavior-x: contain;
 	padding-bottom: 6px;
 	margin-bottom: 10px;
 	border-bottom: 1px solid var(--ym-color-border);
+	scrollbar-width: none;
+}
+
+.ym-day-tabs::-webkit-scrollbar {
+	display: none;
 }
 
 .ym-day-tab {
 	flex-shrink: 0;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
 	border: 1px solid var(--ym-color-border-strong);
 	background: var(--ym-color-btn-normal);
 	color: var(--ym-color-text);
 	border-radius: var(--ym-radius-md);
-	padding: 6px 12px;
-	font-size: 12px;
+	padding: 5px 10px;
+	font-size: 11.5px;
 	font-weight: 700;
+	line-height: 1.25;
+	white-space: nowrap;
 	cursor: pointer;
+	transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .ym-day-tab:hover {
@@ -1713,6 +1724,79 @@ body.ym-fullscreen-body {
 	background: var(--ym-active-bg);
 	color: var(--ym-active-text);
 	border-color: var(--ym-active-bg);
+}
+
+.ym-day-tab.is-live-day {
+	background: #ecfdf5;
+	border-color: #5cc8b2;
+	color: #115e59;
+}
+
+.ym-day-tab.is-live-day:hover {
+	background: #d1fae5;
+}
+
+.ym-day-tab.is-live-day.active {
+	background: #0f766e;
+	border-color: #0f766e;
+	color: #f7f7f7;
+}
+
+.ym-live-day-badge {
+	display: inline-block;
+	font-size: 9px;
+	font-weight: 700;
+	letter-spacing: 0.03em;
+	padding: 1px 4px;
+	border-radius: 3px;
+	background: #5cc8b2;
+	color: #f7f7f7;
+	line-height: 1.2;
+	vertical-align: middle;
+}
+
+.ym-day-tab.is-live-day.active .ym-live-day-badge {
+	background: #f7f7f7;
+	color: #0f766e;
+}
+
+.ym-live-date-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.ym-live-date-chip {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border: 1px solid var(--ym-color-border-strong);
+	background: var(--ym-color-btn-normal);
+	color: var(--ym-color-text);
+	border-radius: var(--ym-radius-md);
+	padding: 6px 11px;
+	font-size: 12px;
+	font-weight: 700;
+	cursor: pointer;
+	transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.ym-live-date-chip:hover {
+	background: var(--ym-color-btn-hover);
+}
+
+.ym-live-date-chip.selected {
+	background: #0f766e;
+	border-color: #0f766e;
+	color: #f7f7f7;
+}
+
+.ym-live-date-chip-all {
+	border-style: dashed;
+}
+
+.ym-live-date-chip-all.selected {
+	border-style: solid;
 }
 
 .ym-shiori-matrix-wrap {
@@ -1746,6 +1830,16 @@ body.ym-fullscreen-body {
 	font-weight: 700;
 	text-align: center;
 	white-space: nowrap;
+}
+
+.ym-shiori-matrix-table th.is-live-day {
+	background: #ecfdf5;
+	color: #115e59;
+	border-bottom: 2px solid #5cc8b2;
+}
+
+.ym-shiori-matrix-table th.is-live-day .ym-live-day-badge {
+	margin-left: 4px;
 }
 
 .ym-shiori-matrix-time {
@@ -2959,6 +3053,333 @@ body.ym-fullscreen-body {
 	line-height: 1.6;
 	color: var(--ym-color-text);
 	margin-bottom: 14px;
+}
+
+/* ==========================================================================
+   第1弾 UI/UX改善（文字サイズ+1px・タップ領域・使い方青化・単一FAB・左下フラットアクション・強調色分け）
+   ========================================================================== */
+
+/* 2. 文字サイズ微拡大（+1px）＆タップ領域拡大 */
+.ym-card-body,
+.ym-input,
+.ym-textarea,
+.ym-select,
+.ym-confirm-warn-box {
+	font-size: 14px;
+}
+
+.ym-header-title,
+.ym-modal-title,
+.ym-card-title,
+.ym-drawer-title,
+.ym-plan-flat-title {
+	font-size: 16px;
+}
+
+.ym-card-meta,
+.ym-venue-badge,
+.ym-status-badge,
+.ym-static-tag,
+.ym-footer-note,
+.ym-plan-flat-meta,
+.ym-unofficial-sub {
+	font-size: 12px;
+}
+
+.ym-btn-primary,
+.ym-btn-secondary,
+.ym-mini-btn,
+.ym-push-btn,
+.ym-tag-check {
+	font-size: 13px;
+	min-height: 38px;
+	padding: 8px 13px;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.ym-close-btn,
+.ym-drawer-close {
+	min-width: 36px;
+	min-height: 36px;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.ym-filter-chip,
+.ym-chip-toggle {
+	font-size: 12.5px;
+	min-height: 35px;
+	padding: 6px 11px;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.ym-select,
+.ym-sort-select {
+	font-size: 13px;
+	min-height: 38px;
+}
+
+/* 3. 「使い方」ボタンの淡い青背景化 */
+.ym-app-shell .ym-help-btn,
+#ym-open-help-btn {
+	background: #eff6ff !important;
+	color: #1d4ed8 !important;
+	border: 1px solid #93c5fd !important;
+	min-height: 36px;
+	padding: 6px 12px;
+	font-size: 12.5px;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.ym-app-shell .ym-help-btn:hover,
+#ym-open-help-btn:hover {
+	background: #dbeafe !important;
+	color: #1d4ed8 !important;
+}
+
+/* 4. 右下フローティングボタン（丸い「＋」1本化＆3種メニュー展開） */
+.ym-fab-stack {
+	align-items: flex-end;
+	gap: 10px;
+}
+
+.ym-fab-circle-btn {
+	width: 54px;
+	height: 54px;
+	border-radius: var(--ym-radius-pill);
+	background: var(--ym-active-bg);
+	color: var(--ym-active-text);
+	border: 1px solid var(--ym-active-bg);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	box-shadow: var(--ym-shadow-fab);
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+	transition: opacity 0.15s, transform 0.15s;
+}
+
+.ym-fab-circle-btn:hover {
+	opacity: 0.92;
+}
+
+.ym-fab-circle-btn svg {
+	width: 24px;
+	height: 24px;
+	display: block;
+	transition: transform 0.18s ease;
+}
+
+.ym-fab-circle-btn.is-open svg {
+	transform: rotate(45deg);
+}
+
+.ym-fab-menu {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 224px;
+	max-width: calc(100vw - 28px);
+}
+
+.ym-fab-menu-item {
+	width: 100%;
+	background: var(--ym-color-bg-card);
+	color: var(--ym-color-text);
+	border: 1px solid var(--ym-color-border-strong);
+	border-radius: var(--ym-radius-lg);
+	padding: 10px 14px;
+	text-align: left;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	box-shadow: var(--ym-shadow-dropdown);
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+	transition: background 0.15s;
+}
+
+.ym-fab-menu-item:hover {
+	background: var(--ym-color-btn-normal);
+}
+
+.ym-fab-menu-title {
+	font-size: 13.5px;
+	font-weight: 700;
+	color: var(--ym-color-text);
+	line-height: 1.3;
+}
+
+.ym-fab-menu-sub {
+	font-size: 11.5px;
+	color: var(--ym-color-text-muted);
+	line-height: 1.35;
+}
+
+/* 5. スポットカード左下アクションバー（X風・枠なしフラットアイコン） */
+.ym-spot-bottom-actions {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-top: 8px;
+	padding-top: 6px;
+	border-top: 1px solid var(--ym-color-border);
+}
+
+.ym-spot-flat-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.ym-flat-action-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	min-width: 38px;
+	min-height: 38px;
+	padding: 6px 8px;
+	border: none;
+	background: transparent;
+	color: var(--ym-color-text-muted);
+	border-radius: var(--ym-radius-md);
+	font-size: 13px;
+	font-weight: 700;
+	line-height: 1;
+	text-decoration: none;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+	transition: background 0.15s, color 0.15s;
+}
+
+.ym-flat-action-btn:hover {
+	background: var(--ym-color-bg-sub);
+	color: var(--ym-color-text);
+}
+
+.ym-flat-action-btn svg {
+	width: 18px;
+	height: 18px;
+	display: block;
+	flex-shrink: 0;
+}
+
+.ym-flat-action-btn[data-like-spot].is-active {
+	background: transparent;
+	color: var(--ym-color-text);
+}
+
+.ym-flat-action-btn[data-like-spot].is-active svg,
+.ym-flat-action-btn[data-like-spot].is-active svg path {
+	fill: #dc2626;
+	stroke: #b91c1c;
+}
+
+.ym-flat-action-btn[data-toggle-bookmark-spot].is-active {
+	background: transparent;
+	color: #1d4ed8;
+}
+
+.ym-flat-action-btn[data-toggle-bookmark-spot].is-active svg,
+.ym-flat-action-btn[data-toggle-bookmark-spot].is-active svg path {
+	fill: #1d4ed8;
+	stroke: #2563eb;
+}
+
+/* 6. 3タブ1行表示（375px幅対応） */
+.ym-tabs {
+	display: flex;
+	align-items: stretch;
+}
+
+.ym-tab-btn {
+	flex: 1 1 auto;
+	white-space: nowrap;
+	padding: 11px 6px;
+	font-size: 13px;
+	-webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 400px) {
+	.ym-tab-btn {
+		font-size: 12px;
+		padding: 10px 4px;
+	}
+	.ym-spot-flat-actions {
+		gap: 2px;
+	}
+	.ym-flat-action-btn {
+		min-width: 36px;
+		min-height: 36px;
+		padding: 6px;
+	}
+}
+
+/* 7. 左強調マーク（ジャンル別＆しおり日数別色分け） */
+.ym-cat-accent-title {
+	border-left: 4px solid #64748b;
+	padding-left: 8px;
+}
+
+.ym-shiori-view-card[data-cat-accent],
+.ym-cal-event-card[data-cat-accent],
+.ym-shiori-matrix-cell-item[data-cat-accent] {
+	border-left-width: 4px;
+	border-left-style: solid;
+	border-left-color: #64748b;
+}
+
+[data-cat-accent="local_food"] {
+	border-left-color: #b91c1c !important;
+}
+
+[data-cat-accent="ramen"] {
+	border-left-color: #c2410c !important;
+}
+
+[data-cat-accent="cafe"] {
+	border-left-color: #854d0e !important;
+}
+
+[data-cat-accent="dining"] {
+	border-left-color: #3730a3 !important;
+}
+
+[data-cat-accent="sightseeing"] {
+	border-left-color: #15803d !important;
+}
+
+[data-cat-accent="live_official"] {
+	border-left-color: #5cc8b2 !important;
+}
+
+[data-cat-accent="other"] {
+	border-left-color: #64748b !important;
+}
+
+.ym-question-card.q-zero,
+.ym-question-card.q-few,
+.ym-question-card.q-many {
+	border-left: 1px solid var(--ym-color-border);
+}
+
+.ym-plan-flat-title[data-days-accent] {
+	border-left: 4px solid #2563eb;
+	padding-left: 8px;
+}
+
+.ym-plan-flat-title[data-days-accent="1"] {
+	border-left-color: #2563eb;
+}
+
+.ym-plan-flat-title[data-days-accent="2"] {
+	border-left-color: #0f766e;
+}
+
+.ym-plan-flat-title[data-days-accent="3plus"] {
+	border-left-color: #b45309;
 }
 
 @media print {

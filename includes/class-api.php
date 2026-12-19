@@ -1393,6 +1393,31 @@ class YM_API {
 		$items      = is_array( $params['items'] ?? null ) ? array_slice( $params['items'], 0, YM_Config::SHIORI_MAX_ITEMS ) : array();
 		$extra_data = self::sanitize_extra_json( $params['extra'] ?? array() );
 
+		// 参加公演日（live_dates）のバリデーション・サニタイズ
+		$raw_live_dates = null;
+		if ( isset( $params['live_dates'] ) && is_array( $params['live_dates'] ) ) {
+			$raw_live_dates = $params['live_dates'];
+		} elseif ( isset( $extra_data['live_dates'] ) && is_array( $extra_data['live_dates'] ) ) {
+			$raw_live_dates = $extra_data['live_dates'];
+		}
+		if ( is_array( $raw_live_dates ) ) {
+			$clean_live_dates = array();
+			foreach ( $raw_live_dates as $ld ) {
+				$ld_str = trim( sanitize_text_field( (string) $ld ) );
+				if ( preg_match( '/^(\d{4})-(\d{2})-(\d{2})$/', $ld_str, $lm ) && checkdate( (int) $lm[2], (int) $lm[3], (int) $lm[1] ) ) {
+					$clean_live_dates[] = $ld_str;
+				}
+			}
+			$clean_live_dates = array_values( array_unique( $clean_live_dates ) );
+			sort( $clean_live_dates );
+			$clean_live_dates = array_slice( $clean_live_dates, 0, YM_Config::SHIORI_MAX_DAYS );
+			if ( ! empty( $clean_live_dates ) ) {
+				$extra_data['live_dates'] = $clean_live_dates;
+			} else {
+				unset( $extra_data['live_dates'] );
+			}
+		}
+
 		$actor    = self::resolve_actor( $request, $params );
 		$ng_check = self::check_ng_words( array( $title, $note, $actor['nickname'], $items, $extra_data ) );
 		if ( is_wp_error( $ng_check ) ) {

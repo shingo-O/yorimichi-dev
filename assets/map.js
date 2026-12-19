@@ -474,16 +474,24 @@
 			state.myPlansLoading = false;
 			state.likedSpotIds = new Set();
 			state.likedPlanIds = new Set();
+			pendingBookmarkOps.clear();
+			dismissedWishCandidatesByPlan.clear();
 			state.wishlistSpotIds = new Set(loadSavedJson(STORAGE_KEYS.guestWishlist, []).map(Number).filter(n => n > 0));
 			state.visitedSpotIds = new Set(loadSavedJson(STORAGE_KEYS.guestVisited, []).map(Number).filter(n => n > 0));
 			state.myPlansCollapsedCodes.clear();
 			state.myPlansExpandedCodes.clear();
 			state.onlyMyQuestions = false;
-			if (state.activeShiori && !Number(state.activeShiori.is_public)) {
-				state.activeShiori = null;
-				state.shioriMode = 'view';
-				state.selectedShioriSlot = '';
-				state.mypageShioriFullscreen = false;
+			if (state.activeShiori) {
+				const guestCodes = loadSavedJson(STORAGE_KEYS.guestShioriCodes, []).map(String);
+				const isLocalGuestPlan = Boolean(state.activeShiori.is_guest && guestCodes.includes(String(state.activeShiori.share_code || '')));
+				if (!isLocalGuestPlan) {
+					state.activeShiori = null;
+					state.shioriMode = 'view';
+					state.selectedShioriSlot = '';
+					state.selectedCandidateIndex = null;
+					state.mypageShioriFullscreen = false;
+					localStorage.removeItem(STORAGE_KEYS.activeShioriCode);
+				}
 			}
 		}
 		updateHeaderAuthButton();
@@ -518,6 +526,28 @@
 
 	function getCategoryObj(raw) {
 		return CATEGORIES[normalizeCatKey(raw)] || CATEGORIES.other;
+	}
+
+	function getCategoryAccentKey(raw) {
+		return normalizeCatKey(raw);
+	}
+
+	function getShioriItemAccentKey(it, spot) {
+		if (spot && spot.category) return getCategoryAccentKey(spot.category);
+		if (it && it.spot && it.spot.category) return getCategoryAccentKey(it.spot.category);
+		if (it && it.category) return getCategoryAccentKey(it.category);
+		const title = String((it && it.custom_title) || '').trim();
+		if (title === 'グッズ受け取り' || title.endsWith('開場') || title.endsWith('開演')) {
+			return 'live_official';
+		}
+		return 'other';
+	}
+
+	function getPlanDaysAccentKey(daysCount) {
+		const d = Math.max(1, Number(daysCount || 1));
+		if (d <= 1) return '1';
+		if (d === 2) return '2';
+		return '3plus';
 	}
 
 	function getTimeSlotLabel(raw) {
@@ -1191,8 +1221,9 @@
 				const res = await apiFetch(`/shiori/${encodeURIComponent(shioriCode)}`, { method: 'GET' });
 				if (res && res.plan) {
 					state.activeShiori = res.plan;
-					state.activeShioriDay = 1;
-					state.shioriViewMode = 'day';
+					const initView = resolveInitialShioriView(res.plan, 'matrix', false);
+					state.activeShioriDay = initView.dayNum;
+					state.shioriViewMode = initView.viewMode;
 					renderActivePanel();
 					renderActiveShioriDock();
 				}
@@ -1289,8 +1320,8 @@
 						</div>
 
 						<nav class="ym-tabs">
-							<button type="button" class="ym-tab-btn active" data-tab="questions">お助け募集</button>
-							<button type="button" class="ym-tab-btn" data-tab="spots">みんなの寄り道</button>
+							<button type="button" class="ym-tab-btn active" data-tab="questions">お助け募集・回答</button>
+							<button type="button" class="ym-tab-btn" data-tab="spots">おすすめスポット</button>
 							<button type="button" class="ym-tab-btn" data-tab="plans">旅のしおり</button>
 						</nav>
 					</div>
@@ -1309,8 +1340,26 @@
 			<div id="ym-toast-container" class="ym-toast-container" aria-live="polite"></div>
 
 			<div id="ym-fab-stack" class="ym-fab-stack">
-				<button type="button" id="ym-fab-question" class="ym-fab-primary">＋ お助け募集</button>
-				<button type="button" id="ym-fab-spot" class="ym-fab-secondary">＋ スポット登録</button>
+				<div id="ym-fab-menu" class="ym-fab-menu" role="menu" aria-label="新規作成メニュー" hidden>
+					<button type="button" id="ym-fab-question" class="ym-fab-menu-item" role="menuitem">
+						<span class="ym-fab-menu-title">お助け質問をする</span>
+						<span class="ym-fab-menu-sub">地元民や遠征民にお店を聞く</span>
+					</button>
+					<button type="button" id="ym-fab-spot" class="ym-fab-menu-item" role="menuitem">
+						<span class="ym-fab-menu-title">スポットを登録する</span>
+						<span class="ym-fab-menu-sub">おすすめのお店・場所を地図に追加する</span>
+					</button>
+					<button type="button" id="ym-fab-shiori" class="ym-fab-menu-item" role="menuitem">
+						<span class="ym-fab-menu-title">旅のしおりを作る</span>
+						<span class="ym-fab-menu-sub">1日〜複数日の遠征予定を組み立てる</span>
+					</button>
+				</div>
+				<button type="button" id="ym-fab-toggle" class="ym-fab-circle-btn" aria-label="作成メニューを開く" aria-expanded="false" aria-controls="ym-fab-menu">
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<line x1="12" y1="5" x2="12" y2="19"/>
+						<line x1="5" y1="12" x2="19" y2="12"/>
+					</svg>
+				</button>
 			</div>
 
 			<!-- 1. 「お店を教える」モーダル -->
@@ -1466,6 +1515,11 @@
 						<div class="ym-form-group">
 							<label class="ym-label">会場（必須）</label>
 							<select id="ym-shiori-venue" class="ym-select" required></select>
+						</div>
+						<div id="ym-shiori-live-dates-wrap" class="ym-form-group" style="display:none;">
+							<label class="ym-label">参加する公演日（複数選択可）</label>
+							<div id="ym-shiori-live-dates-chips" class="ym-live-date-chips"></div>
+							<div style="font-size:11px; color:var(--ym-color-text-muted); margin-top:4px;">※両日選択で自動的に複数日程へ連動します。前泊・後泊は下のチェックから広げられます。</div>
 						</div>
 						<div id="ym-shiori-single-date-wrap" class="ym-form-group">
 							<label class="ym-label">訪問日（開催日を自動セット）</label>
@@ -1662,26 +1716,28 @@
 						<button type="button" class="ym-close-btn" data-close-modal="ym-help-modal">×</button>
 					</div>
 					<div class="ym-legend-box">
-						<strong style="font-size:12.5px;">3つの機能</strong>
-						<ul style="padding-left:18px; font-size:12.5px; line-height:1.65; color:var(--ym-color-text); margin:6px 0 0;">
-							<li><strong>お助け募集：</strong>遠征中の疑問や「おすすめのお店教えて！」を質問・回答できます。</li>
-							<li><strong>みんなの寄り道：</strong>会場周辺のおすすめスポットを探したり、レポや登録ができます。</li>
+						<strong style="font-size:13.5px;">3つの機能</strong>
+						<ul style="padding-left:18px; font-size:13.5px; line-height:1.65; color:var(--ym-color-text); margin:6px 0 0;">
+							<li><strong>お助け募集・回答：</strong>遠征中の疑問や「おすすめのお店教えて！」を質問・回答できます。</li>
+							<li><strong>おすすめスポット：</strong>会場周辺のおすすめスポットを探したり、レポや登録ができます。</li>
 							<li><strong>旅のしおり：</strong>行きたいお店をタイムスケジュールに並べて自分用の遠征計画を作れます。</li>
 						</ul>
 					</div>
 					<div class="ym-legend-box" style="margin-top:10px;">
-						<strong style="font-size:12.5px;">ピン・アイコンの意味</strong>
+						<strong style="font-size:13.5px;">ピン・カードアイコンの意味</strong>
 						<ul class="ym-legend-list">
 							<li class="ym-legend-item"><span class="ym-legend-pin-badge is-venue">${BEE_LEGEND_SVG}</span><span><strong>ミント＋蜂ピン：</strong>ライブ会場（タップで日程・開場時間）</span></li>
-							<li class="ym-legend-item"><span class="ym-legend-dot is-spot"></span><span><strong>赤ピン：</strong>登録・回答された寄り道スポット</span></li>
+							<li class="ym-legend-item"><span class="ym-legend-dot is-spot"></span><span><strong>赤ピン：</strong>登録・回答されたおすすめスポット</span></li>
 							<li class="ym-legend-item"><span class="ym-legend-pin-badge is-bookmarked">${BOOKMARK_FILLED_SVG}</span><span><strong>青枠＋しおりピン：</strong>「行きたい」保存・しおり追加済みスポット</span></li>
 							<li class="ym-legend-item"><span class="ym-legend-dot is-temp"></span><span><strong>青ピン：</strong>地図タップで一時選択中の未登録施設</span></li>
-							<li class="ym-legend-item"><span class="ym-card-meta-badge">${BOOKMARK_FILLED_SVG}</span><span><strong>しおりマーク：</strong>「行きたい」保存・しおり候補へ追加</span></li>
+							<li class="ym-legend-item"><span class="ym-card-meta-badge">${MAP_LINK_SVG}</span><span><strong>Googleマップ：</strong>お店の詳細・ルートをGoogleマップで開く</span></li>
 							<li class="ym-legend-item"><span class="ym-card-meta-badge">${HEART_FILLED_SVG}</span><span><strong>♡ いいね：</strong>共感・応援（タップで解除も可能）</span></li>
+							<li class="ym-legend-item"><span class="ym-card-meta-badge">${BOOKMARK_FILLED_SVG}</span><span><strong>しおり候補に追加：</strong>「行きたい」保存・しおり候補へ追加</span></li>
+							<li class="ym-legend-item"><span class="ym-card-meta-badge">${SHARE_SVG}</span><span><strong>共有：</strong>お店のリンクをXやLINE等へシェア・コピー</span></li>
 						</ul>
 					</div>
-					<p style="font-size:12px; color:var(--ym-color-text-muted); line-height:1.6; margin:10px 0 0;">
-						会場横の「絞込」「地図」ボタンでフィルターや地図を開閉できます。右下の登録ボタンは長押しで好きな位置へ移動できます。
+					<p style="font-size:13px; color:var(--ym-color-text-muted); line-height:1.6; margin:10px 0 0;">
+						会場横の「絞込」「地図」ボタンでフィルターや地図を開閉できます。右下の「＋」ボタンは長押しで好きな位置へ移動できます。
 					</p>
 				</div>
 			</div>
@@ -1868,17 +1924,18 @@
 			: '<div style="font-size:11.5px; color:var(--ym-color-text-muted); margin-top:4px;">まだ追記レポはありません。</div>';
 
 		drawer.classList.add('is-spot-drawer');
+		const catAccent = getCategoryAccentKey(spot.category);
 		drawer.innerHTML = `
 			<div class="ym-drawer-fixed-head">
 				<div class="ym-badge-row">
 					<span class="ym-venue-badge">${cat.shortLabel}</span>
 					${(v && Number(state.selectedVenueId) === 0) ? `<span class="ym-venue-badge">${escapeHtml(getVenueTitle(v))}</span>` : ''}
 				</div>
-				<div class="ym-spot-top-actions">
-					<a href="${mapUrl}" target="_blank" rel="noopener" class="ym-icon-btn ym-icon-btn-sm" data-stop-card-click="1" title="Googleマップで開く" aria-label="Googleマップで開く">${MAP_LINK_SVG}</a>
-					<button type="button" class="ym-icon-btn ym-icon-btn-sm ${isLiked ? 'is-active' : ''}" data-like-spot="${spot.id}" aria-label="いいね">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${spot.likes_count || 0}</span></button>
-					<button type="button" class="ym-icon-btn ym-icon-btn-sm ${isBookmarked ? 'is-active' : ''}" data-toggle-bookmark-spot="${spot.id}" aria-label="しおりマーク（行きたい）">${isBookmarked ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG}</button>
-					<button type="button" class="ym-icon-btn ym-icon-btn-sm" data-share-spot="${spot.id}" aria-label="スポットを共有">${SHARE_SVG}</button>
+				<div class="ym-spot-top-actions ym-spot-flat-actions">
+					<a href="${mapUrl}" target="_blank" rel="noopener" class="ym-flat-action-btn" data-stop-card-click="1" title="Googleマップで開く" aria-label="Googleマップで開く">${MAP_LINK_SVG}</a>
+					<button type="button" class="ym-flat-action-btn ${isLiked ? 'is-active' : ''}" data-like-spot="${spot.id}" aria-label="いいね">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${spot.likes_count || 0}</span></button>
+					<button type="button" class="ym-flat-action-btn ${isBookmarked ? 'is-active' : ''}" data-toggle-bookmark-spot="${spot.id}" aria-label="しおりマーク（行きたい）">${isBookmarked ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG}</button>
+					<button type="button" class="ym-flat-action-btn" data-share-spot="${spot.id}" aria-label="スポットを共有">${SHARE_SVG}</button>
 					<button type="button" class="ym-drawer-close" id="ym-close-spot-drawer" aria-label="閉じる">×</button>
 				</div>
 			</div>
@@ -1886,7 +1943,7 @@
 				<div class="ym-spot-card-layout">
 					<div class="ym-spot-card-main">
 						<div class="ym-title-rating-row">
-							<h3 class="ym-drawer-title">${escapeHtml(spot.place_name)}</h3>
+							<h3 class="ym-drawer-title ym-cat-accent-title" data-cat-accent="${catAccent}">${escapeHtml(spot.place_name)}</h3>
 							${renderRatingHtml(spot)}
 						</div>
 						${renderBusinessHoursHtml(spot, false)}
@@ -2285,7 +2342,7 @@
 							<div class="ym-spot-card-main">
 								<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:3px; flex-wrap:wrap;">
 									<div class="ym-title-rating-row" style="margin-bottom:0;">
-										<strong class="ym-answer-spot-name" style="font-size:13.5px;">[${escapeHtml(sCat.shortLabel)}] ${escapeHtml(spot.place_name)}</strong>
+										<strong class="ym-answer-spot-name ym-cat-accent-title" data-cat-accent="${getCategoryAccentKey(spot.category)}" style="font-size:14.5px;">[${escapeHtml(sCat.shortLabel)}] ${escapeHtml(spot.place_name)}</strong>
 										${renderRatingHtml(spot)}
 									</div>
 									<span style="font-size:11px; color:var(--ym-color-text-muted);">助っ人: ${escapeHtml(report.nickname || '名無しの遠征民')}</span>
@@ -2356,7 +2413,7 @@
 							</div>
 							<span style="font-size:11.5px; font-weight:700; color:var(--ym-color-text);">回答 ${answers.length}件 ${isExpanded ? '▲' : '▼'}</span>
 						</div>
-						<h3 class="ym-card-title">${escapeHtml(q.title)}</h3>
+						<h3 class="ym-card-title ym-cat-accent-title" data-cat-accent="${getCategoryAccentKey(q.category)}">${escapeHtml(q.title)}</h3>
 						<p class="ym-card-body">${escapeHtml(q.body)}</p>
 						<div class="ym-static-tags-wrap">
 							${staticTags.map(t => `<span class="ym-static-tag">${escapeHtml(t)}</span>`).join('')}
@@ -2960,7 +3017,7 @@
 				const isBookmarked = isSpotBookmarkedOrInShiori(s.id);
 				const reports = s.reports || [];
 
-				const titleHtml = `<h3 class="ym-card-title">${escapeHtml(s.place_name)}</h3>`;
+				const titleHtml = `<h3 class="ym-card-title ym-cat-accent-title" data-cat-accent="${getCategoryAccentKey(s.category)}">${escapeHtml(s.place_name)}</h3>`;
 
 				const expandedReportsHtml = isExpanded
 					? `
@@ -2987,12 +3044,6 @@
 								<span class="ym-venue-badge">${cat.shortLabel}</span>
 								${(v && Number(state.selectedVenueId) === 0) ? `<span class="ym-venue-badge">${escapeHtml(getVenueTitle(v))}</span>` : ''}
 							</div>
-							<div class="ym-spot-top-actions">
-								<a href="${mapUrl}" target="_blank" rel="noopener" class="ym-icon-btn ym-icon-btn-sm" data-stop-card-click="1" title="Googleマップで開く" aria-label="Googleマップで開く">${MAP_LINK_SVG}</a>
-								<button type="button" class="ym-icon-btn ym-icon-btn-sm ${isLiked ? 'is-active' : ''}" data-like-spot="${s.id}" aria-label="いいね">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${s.likes_count || 0}</span></button>
-								<button type="button" class="ym-icon-btn ym-icon-btn-sm ${isBookmarked ? 'is-active' : ''}" data-toggle-bookmark-spot="${s.id}" aria-label="しおりマーク（行きたい）">${isBookmarked ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG}</button>
-								<button type="button" class="ym-icon-btn ym-icon-btn-sm" data-share-spot="${s.id}" aria-label="スポットを共有">${SHARE_SVG}</button>
-							</div>
 						</div>
 						<div class="ym-spot-card-layout">
 							<div class="ym-spot-card-main">
@@ -3004,16 +3055,22 @@
 								<p class="ym-card-body">${escapeHtml(s.comment)}</p>
 								${staticTags.length ? `<div class="ym-static-tags-wrap">${staticTags.map(t => `<span class="ym-static-tag">${escapeHtml(t)}</span>`).join('')}</div>` : ''}
 							</div>
-							<div class="ym-spot-card-side${photoUrl ? '' : ' is-no-thumb'}">
-								${photoUrl ? `<div class="ym-spot-thumb-wrap"><img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(s.place_name)}" class="ym-spot-thumb-img" loading="lazy"></div>` : ''}
-								<details class="ym-more-menu" data-stop-card-click="1">
-									<summary aria-label="その他の操作">⋯</summary>
-									<div class="ym-more-dropdown">
-										<button type="button" class="ym-more-item" data-open-report-spot="${s.id}" data-open-report-q="0">＋ レポを追記</button>
-										<button type="button" class="ym-more-item is-muted" data-abuse-type="spot" data-abuse-id="${s.id}">通報する</button>
-									</div>
-								</details>
+							${photoUrl ? `<div class="ym-spot-card-side"><div class="ym-spot-thumb-wrap"><img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(s.place_name)}" class="ym-spot-thumb-img" loading="lazy"></div></div>` : ''}
+						</div>
+						<div class="ym-spot-bottom-actions">
+							<div class="ym-spot-flat-actions">
+								<a href="${mapUrl}" target="_blank" rel="noopener" class="ym-flat-action-btn" data-stop-card-click="1" title="Googleマップで開く" aria-label="Googleマップで開く">${MAP_LINK_SVG}</a>
+								<button type="button" class="ym-flat-action-btn ${isLiked ? 'is-active' : ''}" data-like-spot="${s.id}" aria-label="いいね">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${s.likes_count || 0}</span></button>
+								<button type="button" class="ym-flat-action-btn ${isBookmarked ? 'is-active' : ''}" data-toggle-bookmark-spot="${s.id}" aria-label="しおりマーク（行きたい）">${isBookmarked ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG}</button>
+								<button type="button" class="ym-flat-action-btn" data-share-spot="${s.id}" aria-label="スポットを共有">${SHARE_SVG}</button>
 							</div>
+							<details class="ym-more-menu" data-stop-card-click="1">
+								<summary aria-label="その他の操作">⋯</summary>
+								<div class="ym-more-dropdown">
+									<button type="button" class="ym-more-item" data-open-report-spot="${s.id}" data-open-report-q="0">＋ レポを追記</button>
+									<button type="button" class="ym-more-item is-muted" data-abuse-type="spot" data-abuse-id="${s.id}">通報する</button>
+								</div>
+							</details>
 						</div>
 						${expandedReportsHtml}
 					</article>
@@ -3042,6 +3099,102 @@
 		`;
 	}
 
+	const WEEKDAY_JA = ['日', '月', '火', '水', '木', '金', '土'];
+
+	function getTodayJstIso() {
+		if (ymConfig && typeof ymConfig.serverToday === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ymConfig.serverToday)) {
+			return ymConfig.serverToday;
+		}
+		try {
+			return new Intl.DateTimeFormat('en-CA', {
+				timeZone: 'Asia/Tokyo',
+				year: 'numeric',
+				month: '2-digit',
+				day: '2-digit'
+			}).format(new Date());
+		} catch (e) {
+			const now = new Date(Date.now() + 9 * 3600000);
+			return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-${String(now.getUTCDate()).padStart(2, '0')}`;
+		}
+	}
+
+	function getPlanDayIso(plan, dayNum) {
+		if (!plan || !plan.start_date) return '';
+		const d = new Date(plan.start_date + 'T00:00:00');
+		if (isNaN(d.getTime())) return '';
+		d.setDate(d.getDate() + (Math.max(1, Number(dayNum || 1)) - 1));
+		return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+	}
+
+	function formatDateShortWithWeekday(isoDate) {
+		if (!isoDate) return '';
+		const d = new Date(isoDate + 'T00:00:00');
+		if (isNaN(d.getTime())) return '';
+		return `${d.getMonth() + 1}/${d.getDate()}(${WEEKDAY_JA[d.getDay()]})`;
+	}
+
+	function formatPlanDayLabel(plan, dayNum) {
+		const iso = getPlanDayIso(plan, dayNum);
+		const formatted = formatDateShortWithWeekday(iso);
+		return formatted || `Day ${Math.max(1, Number(dayNum || 1))}`;
+	}
+
+	function getPlanLiveDates(plan) {
+		if (!plan) return [];
+		const saved = (plan.extra && Array.isArray(plan.extra.live_dates))
+			? plan.extra.live_dates.filter(d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d))
+			: [];
+		if (saved.length > 0) {
+			return Array.from(new Set(saved)).sort();
+		}
+		// 後方互換フォールバック: live_dates未保存の既存しおりは会場開催日のうち期間内の日付をライブ日とみなす
+		const v = getVenueById(plan.venue_id);
+		if (!v || !Array.isArray(v.event_dates) || !v.event_dates.length || !plan.start_date) {
+			return [];
+		}
+		const daysCount = Math.max(1, Number(plan.days_count || 1));
+		const matched = [];
+		for (let i = 1; i <= daysCount; i++) {
+			const iso = getPlanDayIso(plan, i);
+			if (iso && v.event_dates.includes(iso)) {
+				matched.push(iso);
+			}
+		}
+		return matched;
+	}
+
+	function isPlanDayLive(plan, dayNum) {
+		const iso = getPlanDayIso(plan, dayNum);
+		if (!iso) return false;
+		return getPlanLiveDates(plan).includes(iso);
+	}
+
+	function resolveInitialShioriView(plan, fallbackMode = 'matrix', isEdit = false) {
+		const daysCount = Math.max(1, Number((plan && plan.days_count) || 1));
+		const todayIso = getTodayJstIso();
+		if (plan && plan.start_date && todayIso) {
+			for (let d = 1; d <= daysCount; d++) {
+				if (getPlanDayIso(plan, d) === todayIso) {
+					return { viewMode: 'day', dayNum: d, isToday: true };
+				}
+			}
+		}
+		if (isEdit) {
+			let firstLiveDay = 1;
+			for (let d = 1; d <= daysCount; d++) {
+				if (isPlanDayLive(plan, d)) {
+					firstLiveDay = d;
+					break;
+				}
+			}
+			return { viewMode: 'day', dayNum: firstLiveDay, isToday: false };
+		}
+		if (daysCount >= 2 && fallbackMode === 'matrix') {
+			return { viewMode: 'matrix', dayNum: 1, isToday: false };
+		}
+		return { viewMode: 'day', dayNum: 1, isToday: false };
+	}
+
 	function isShioriEditing() {
 		return Boolean(state.activeShiori && state.shioriMode === 'edit');
 	}
@@ -3056,41 +3209,12 @@
 			.map((it, idx) => ({ it, idx }))
 			.filter(({ it }) => it && it.item_type !== 'candidate' && Boolean(it.custom_time));
 
-		const formatDayLabel = dayNum => {
-			let dateText = '';
-			if (plan.start_date) {
-				const d = new Date(plan.start_date + 'T00:00:00');
-				if (!isNaN(d.getTime())) {
-					d.setDate(d.getDate() + (dayNum - 1));
-					dateText = ` (${d.getMonth() + 1}/${d.getDate()})`;
-				}
-			}
-			return `${dayNum}日目${dateText}`;
-		};
+		const formatDayLabel = dayNum => formatPlanDayLabel(plan, dayNum);
 
 		let viewTab = options.viewTab;
 		if (viewTab === undefined || viewTab === null || viewTab === '') {
-			if (daysCount >= 2) {
-				let todayMatchDay = 0;
-				const todayStr = ymConfig.serverToday || '';
-				if (todayStr && plan.start_date) {
-					const baseD = new Date(plan.start_date + 'T00:00:00');
-					if (!isNaN(baseD.getTime())) {
-						for (let i = 0; i < daysCount; i++) {
-							const d = new Date(baseD.getTime());
-							d.setDate(d.getDate() + i);
-							const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-							if (iso === todayStr) {
-								todayMatchDay = i + 1;
-								break;
-							}
-						}
-					}
-				}
-				viewTab = todayMatchDay > 0 ? todayMatchDay : 'matrix';
-			} else {
-				viewTab = 1;
-			}
+			const initView = resolveInitialShioriView(plan, 'matrix', false);
+			viewTab = initView.viewMode === 'matrix' ? 'matrix' : initView.dayNum;
 		}
 		if (daysCount <= 1 && (viewTab === 'matrix' || viewTab === 'all')) {
 			viewTab = 1;
@@ -3102,7 +3226,8 @@
 			const dayBtns = Array.from({ length: daysCount }, (_, i) => {
 				const dayNum = i + 1;
 				const isActive = viewTab !== 'matrix' && viewTab !== 'all' && Number(viewTab) === dayNum;
-				return `<button type="button" class="ym-day-tab ${isActive ? 'active' : ''}" data-preview-plan-tab="${dayNum}" data-plan-code="${codeEsc}">${formatDayLabel(dayNum)}</button>`;
+				const isLive = isPlanDayLive(plan, dayNum);
+				return `<button type="button" class="ym-day-tab ${isLive ? 'is-live-day' : ''} ${isActive ? 'active' : ''}" data-preview-plan-tab="${dayNum}" data-plan-code="${codeEsc}">${escapeHtml(formatDayLabel(dayNum))}${isLive ? '<span class="ym-live-day-badge">LIVE</span>' : ''}</button>`;
 			}).join('');
 			tabsHtml = `
 				<div class="ym-day-tabs" style="margin-bottom:8px;">
@@ -3135,8 +3260,9 @@
 				const memoText = String(it.memo || '').trim();
 				const routeUrl = resolveItemRouteLink(it, spot, v);
 				const hoursHtml = spot ? renderBusinessHoursHtml(spot, true) : '';
+				const itemAccent = getShioriItemAccentKey(it, spot);
 				return `
-					<div class="ym-shiori-view-card ${isOpen ? 'is-detail-open' : ''}" ${openAttr}="${escapeHtml(detailKey)}">
+					<div class="ym-shiori-view-card ${isOpen ? 'is-detail-open' : ''}" data-cat-accent="${itemAccent}" ${openAttr}="${escapeHtml(detailKey)}">
 						<div class="ym-shiori-view-row">
 							<div class="ym-shiori-view-time">${escapeHtml(it.custom_time)}${endStr ? '〜' + escapeHtml(endStr) : ''}</div>
 							<div class="ym-shiori-view-main">
@@ -3233,12 +3359,13 @@
 			previewHtml = `<div class="ym-plan-flat-preview">${scheduleHtml}</div>`;
 		}
 
+		const daysAccent = getPlanDaysAccentKey(pl.days_count);
 		if (isMine) {
 			const displayTitle = formatPlanDisplayTitle(pl, showVenueName ? venueTitle : '');
 			return `
 				<section class="ym-plan-flat-item">
 					<div class="ym-plan-mine-title-row">
-						<h3 class="ym-plan-flat-title ym-plan-flat-head" data-toggle-plan-preview="${escapeHtml(code)}" data-plan-is-mine="1" data-plan-default-open="${defaultExpanded ? '1' : '0'}">${escapeHtml(displayTitle)}</h3>
+						<h3 class="ym-plan-flat-title ym-plan-flat-head" data-days-accent="${daysAccent}" data-toggle-plan-preview="${escapeHtml(code)}" data-plan-is-mine="1" data-plan-default-open="${defaultExpanded ? '1' : '0'}">${escapeHtml(displayTitle)}</h3>
 						<div class="ym-plan-mine-icon-actions">
 							<button type="button" class="ym-icon-btn ym-icon-btn-sm" data-edit-shiori-code="${escapeHtml(code)}" aria-label="編集" title="編集">${EDIT_PEN_SVG}</button>
 							${Number(pl.id) > 0 ? `<button type="button" class="ym-icon-btn ym-icon-btn-sm ym-plan-trash-btn" data-request-delete-shiori="${pl.id}" data-delete-shiori-code="${escapeHtml(code)}" data-delete-shiori-title="${escapeHtml(pl.title)}" aria-label="削除" title="削除">${TRASH_SVG}</button>` : ''}
@@ -3270,7 +3397,7 @@
 			<section class="ym-plan-flat-item">
 				<div class="ym-plan-flat-head" data-toggle-plan-preview="${escapeHtml(code)}" data-plan-is-mine="0" data-plan-default-open="0">
 					<div class="ym-plan-flat-meta">${escapeHtml(metaParts.join(' / '))}</div>
-					<h3 class="ym-plan-flat-title">${escapeHtml(pl.title)}</h3>
+					<h3 class="ym-plan-flat-title" data-days-accent="${daysAccent}">${escapeHtml(pl.title)}</h3>
 				</div>
 				<div class="ym-plan-flat-actions">
 					${actionsHtml}
@@ -3553,15 +3680,9 @@
 		const isEditable = owner && !readonlyPreview;
 		const dayHeaders = Array.from({ length: daysCount }, (_, i) => {
 			const dayNum = i + 1;
-			let dateText = '';
-			if (plan.start_date) {
-				const d = new Date(plan.start_date + 'T00:00:00');
-				if (!isNaN(d.getTime())) {
-					d.setDate(d.getDate() + i);
-					dateText = `<br><span style="font-weight:400; font-size:10.5px;">${d.getMonth() + 1}/${d.getDate()}</span>`;
-				}
-			}
-			return `<th>${dayNum}日目${dateText}</th>`;
+			const label = formatPlanDayLabel(plan, dayNum);
+			const isLive = isPlanDayLive(plan, dayNum);
+			return `<th class="${isLive ? 'is-live-day' : ''}">${escapeHtml(label)}${isLive ? '<span class="ym-live-day-badge">LIVE</span>' : ''}</th>`;
 		}).join('');
 
 		const allItems = plan.items || [];
@@ -3579,8 +3700,9 @@
 					const title = spot ? spot.place_name : (it.custom_title || '予定');
 					const timeBadge = (it.custom_time && !it.custom_time.endsWith(':00')) ? `${it.custom_time} ` : '';
 					const routeUrl = readonlyPreview ? '' : resolveItemRouteLink(it, spot, getVenueById(plan.venue_id));
+					const itemAccent = getShioriItemAccentKey(it, spot);
 					return `
-						<div class="ym-shiori-matrix-cell-item">
+						<div class="ym-shiori-matrix-cell-item" data-cat-accent="${itemAccent}">
 							<div>${escapeHtml(timeBadge + title)}</div>
 							${it.memo ? `<div style="font-weight:400; font-size:10.5px; color:var(--ym-color-text-muted);">${escapeHtml(it.memo)}</div>` : ''}
 							${readonlyPreview ? '' : `
@@ -3636,28 +3758,15 @@
 			state.shioriViewMode = 'day';
 		}
 
-		let currentDayDate = '';
 		const dayTabsHtml = Array.from({ length: daysCount }, (_, i) => {
 			const dayNum = i + 1;
-			let dateText = '';
-			if (plan.start_date) {
-				const d = new Date(plan.start_date + 'T00:00:00');
-				if (!isNaN(d.getTime())) {
-					d.setDate(d.getDate() + i);
-					const yyyy = d.getFullYear();
-					const mm = String(d.getMonth() + 1).padStart(2, '0');
-					const dd = String(d.getDate()).padStart(2, '0');
-					if (dayNum === state.activeShioriDay) {
-						currentDayDate = `${yyyy}-${mm}-${dd}`;
-					}
-					dateText = ` (${d.getMonth() + 1}/${d.getDate()})`;
-				}
-			}
+			const label = formatPlanDayLabel(plan, dayNum);
+			const isLive = isPlanDayLive(plan, dayNum);
 			const isActive = state.shioriViewMode === 'day' && state.activeShioriDay === dayNum;
-			return `<button type="button" class="ym-day-tab ${isActive ? 'active' : ''}" data-shiori-day="${dayNum}">${dayNum}日目${dateText}</button>`;
+			return `<button type="button" class="ym-day-tab ${isLive ? 'is-live-day' : ''} ${isActive ? 'active' : ''}" data-shiori-day="${dayNum}">${escapeHtml(label)}${isLive ? '<span class="ym-live-day-badge">LIVE</span>' : ''}</button>`;
 		}).join('');
 
-		const isLiveDay = Boolean(v && v.event_dates && currentDayDate && v.event_dates.includes(currentDayDate));
+		const isLiveDay = isPlanDayLive(plan, state.activeShioriDay);
 		const openSlot = (v && v.open_time) ? floorToZoomStep(v.open_time, state.shioriZoom) : '';
 		const startSlot = (v && v.start_time) ? floorToZoomStep(v.start_time, state.shioriZoom) : '';
 
@@ -3685,7 +3794,7 @@
 					</div>
 				`;
 			}).join('')
-			: '<span style="font-size:11.5px; color:var(--ym-color-text-muted);">候補ストックは空です。「みんなの寄り道」のしおりマークまたは「＋ 予定追加」から追加できます。</span>';
+			: '<span style="font-size:12.5px; color:var(--ym-color-text-muted);">候補ストックは空です。「おすすめスポット」のしおりマークまたは「＋ 予定追加」から追加できます。</span>';
 
 		const timelineSlots = buildZoomSlots(state.shioriZoom);
 		const slotIndexMap = new Map(timelineSlots.map((s, i) => [s, i]));
@@ -3880,8 +3989,9 @@
 			const firstMemoItem = g.items.find(ev => ev.it && String(ev.it.memo || '').trim() !== '');
 			const memoPreview = firstMemoItem ? String(firstMemoItem.it.memo).trim() : '';
 
+			const firstAccent = getShioriItemAccentKey(first.it, firstSpot);
 			return `
-				<div class="ym-cal-event-card ym-cal-event-block ${isOpen ? 'is-detail-open' : ''}" style="grid-row:${g.startIdx + 1} / span ${span};" draggable="${isEditMode && g.items.length === 1 ? 'true' : 'false'}" ${g.items.length === 1 ? `data-drag-item-idx="${first.idx}"` : ''} data-open-slot-detail="${g.key}">
+				<div class="ym-cal-event-card ym-cal-event-block ${isOpen ? 'is-detail-open' : ''}" data-cat-accent="${firstAccent}" style="grid-row:${g.startIdx + 1} / span ${span};" draggable="${isEditMode && g.items.length === 1 ? 'true' : 'false'}" ${g.items.length === 1 ? `data-drag-item-idx="${first.idx}"` : ''} data-open-slot-detail="${g.key}">
 					<div class="ym-cal-event-head">
 						<span>${headerLabel}</span>
 						<span style="font-size:10.5px; color:var(--ym-color-text-muted); flex-shrink:0;">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span>
@@ -4161,25 +4271,94 @@
 		document.getElementById('ym-abuse-modal').classList.add('open');
 	}
 
+	function getSelectedCreateLiveDates() {
+		const chips = Array.from(document.querySelectorAll('#ym-shiori-live-dates-chips .ym-live-date-chip.selected'));
+		return chips.map(el => el.dataset.liveDate).filter(Boolean).sort();
+	}
+
+	function syncShioriDatesFromLiveChips(preserveExtendedRange = false) {
+		const selected = getSelectedCreateLiveDates();
+		if (!selected.length) return;
+		const firstDate = selected[0];
+		const lastDate = selected[selected.length - 1];
+		const multiToggle = document.getElementById('ym-shiori-multiday-toggle');
+		const multiWrap = document.getElementById('ym-shiori-multiday-wrap');
+		const singleWrap = document.getElementById('ym-shiori-single-date-wrap');
+		const visitInput = document.getElementById('ym-shiori-visit-date');
+		const startInput = document.getElementById('ym-shiori-start-date');
+		const endInput = document.getElementById('ym-shiori-end-date');
+
+		if (selected.length >= 2) {
+			multiToggle.checked = true;
+			multiWrap.style.display = 'block';
+			singleWrap.style.display = 'none';
+			if (preserveExtendedRange && startInput.value && startInput.value < firstDate) {
+				// 前泊設定を維持
+			} else {
+				startInput.value = firstDate;
+			}
+			if (preserveExtendedRange && endInput.value && endInput.value > lastDate) {
+				// 後泊設定を維持
+			} else {
+				endInput.value = lastDate;
+			}
+			visitInput.value = firstDate;
+		} else {
+			visitInput.value = firstDate;
+			if (multiToggle.checked) {
+				if (!startInput.value || startInput.value > firstDate) {
+					startInput.value = firstDate;
+				}
+				if (!endInput.value || endInput.value < firstDate) {
+					endInput.value = firstDate;
+				}
+			} else {
+				startInput.value = firstDate;
+				endInput.value = firstDate;
+			}
+		}
+		updateMultiDayPreview();
+	}
+
+	function renderCreateShioriLiveDateChips(venue) {
+		const wrap = document.getElementById('ym-shiori-live-dates-wrap');
+		const container = document.getElementById('ym-shiori-live-dates-chips');
+		if (!wrap || !container) return;
+		const dates = (venue && Array.isArray(venue.event_dates)) ? venue.event_dates.filter(Boolean) : [];
+		if (dates.length < 2) {
+			wrap.style.display = 'none';
+			container.innerHTML = '';
+			return;
+		}
+		wrap.style.display = 'block';
+		const chipsHtml = dates.map((iso, idx) => {
+			const label = formatDateShortWithWeekday(iso) || iso;
+			return `<button type="button" class="ym-live-date-chip ${idx === 0 ? 'selected' : ''}" data-live-date="${escapeHtml(iso)}" aria-pressed="${idx === 0 ? 'true' : 'false'}">${escapeHtml(label)}</button>`;
+		}).join('');
+		const allBtnHtml = `<button type="button" class="ym-live-date-chip ym-live-date-chip-all" data-live-date-all="1">両日</button>`;
+		container.innerHTML = chipsHtml + allBtnHtml;
+	}
+
 	function openCreateShioriModal() {
 		const vSelect = document.getElementById('ym-shiori-venue');
 		if (state.selectedVenueId > 0) {
 			vSelect.value = String(state.selectedVenueId);
 		}
-		syncShioriDefaultDateFromVenue();
 		document.getElementById('ym-shiori-multiday-toggle').checked = false;
 		document.getElementById('ym-shiori-multiday-wrap').style.display = 'none';
 		document.getElementById('ym-shiori-single-date-wrap').style.display = 'block';
+		syncShioriDefaultDateFromVenue();
 		document.getElementById('ym-create-shiori-modal').classList.add('open');
 	}
 
 	function syncShioriDefaultDateFromVenue() {
 		const vid = Number(document.getElementById('ym-shiori-venue').value || 0);
 		const v = getVenueById(vid);
-		const dates = (v && v.event_dates && v.event_dates.length) ? v.event_dates : [ymConfig.serverToday || new Date().toISOString().slice(0, 10)];
+		const dates = (v && v.event_dates && v.event_dates.length) ? v.event_dates : [getTodayJstIso()];
 		const defaultDate = dates[0];
 		const lastEventDate = dates[dates.length - 1];
 
+		renderCreateShioriLiveDateChips(v);
 		document.getElementById('ym-shiori-visit-date').value = defaultDate;
 		document.getElementById('ym-shiori-start-date').value = defaultDate;
 		document.getElementById('ym-shiori-end-date').value = lastEventDate;
@@ -4205,8 +4384,9 @@
 				recordGuestShioriCode(createRes.plan.share_code);
 				upsertMyPlanInState(createRes.plan);
 				state.activeShiori = createRes.plan;
-				state.activeShioriDay = 1;
-				state.shioriViewMode = 'day';
+				const initView = resolveInitialShioriView(createRes.plan, 'day', true);
+				state.activeShioriDay = initView.dayNum;
+				state.shioriViewMode = initView.viewMode;
 				state.shioriMode = 'edit';
 				state.plansSubTab = 'mine';
 				state.shioriSaveState = '変更は自動で保存されます';
@@ -4955,15 +5135,9 @@
 		const allItems = plan.items || [];
 		for (let i = 0; i < daysCount; i++) {
 			const dayNum = i + 1;
-			let dateLabel = '';
-			if (plan.start_date) {
-				const d = new Date(plan.start_date + 'T00:00:00');
-				if (!isNaN(d.getTime())) {
-					d.setDate(d.getDate() + i);
-					dateLabel = ` (${d.getMonth() + 1}/${d.getDate()})`;
-				}
-			}
-			lines.push(`■ ${dayNum}日目${dateLabel}`);
+			const dayLabel = formatPlanDayLabel(plan, dayNum);
+			const isLive = isPlanDayLive(plan, dayNum);
+			lines.push(`■ ${dayLabel}${isLive ? ' [LIVE]' : ''}`);
 			const dayItems = allItems
 				.filter(it => it.item_type !== 'candidate' && Number(it.day_number || 1) === dayNum && it.custom_time)
 				.slice()
@@ -5351,7 +5525,61 @@
 			openAuthModal('signup');
 		});
 
-		document.getElementById('ym-fab-question').addEventListener('click', () => {
+		const fabStackEl = document.getElementById('ym-fab-stack');
+		const fabToggleBtn = document.getElementById('ym-fab-toggle');
+		const fabMenuEl = document.getElementById('ym-fab-menu');
+		const closeFabMenu = () => {
+			if (fabMenuEl) fabMenuEl.hidden = true;
+			if (fabToggleBtn) {
+				fabToggleBtn.classList.remove('is-open');
+				fabToggleBtn.setAttribute('aria-expanded', 'false');
+				fabToggleBtn.setAttribute('aria-label', '作成メニューを開く');
+			}
+		};
+		const toggleFabMenu = () => {
+			if (!fabMenuEl || !fabToggleBtn) return;
+			const willOpen = fabMenuEl.hidden;
+			if (willOpen) {
+				const shioriItem = document.getElementById('ym-fab-shiori');
+				if (shioriItem) {
+					const titleEl = shioriItem.querySelector('.ym-fab-menu-title');
+					const subEl = shioriItem.querySelector('.ym-fab-menu-sub');
+					if (state.activeShiori && isShioriEditing()) {
+						if (titleEl) titleEl.textContent = '編集中のしおりを開く';
+						if (subEl) subEl.textContent = '現在の編集画面へ戻る';
+					} else {
+						if (titleEl) titleEl.textContent = '旅のしおりを作る';
+						if (subEl) subEl.textContent = '1日〜複数日の遠征予定を組み立てる';
+					}
+				}
+				fabMenuEl.hidden = false;
+				fabToggleBtn.classList.add('is-open');
+				fabToggleBtn.setAttribute('aria-expanded', 'true');
+				fabToggleBtn.setAttribute('aria-label', '作成メニューを閉じる');
+			} else {
+				closeFabMenu();
+			}
+		};
+		if (fabToggleBtn) {
+			fabToggleBtn.addEventListener('click', e => {
+				e.stopPropagation();
+				toggleFabMenu();
+			});
+		}
+		document.addEventListener('click', e => {
+			if (fabMenuEl && !fabMenuEl.hidden && fabStackEl && !fabStackEl.contains(e.target)) {
+				closeFabMenu();
+			}
+		});
+		document.addEventListener('keydown', e => {
+			if (e.key === 'Escape' && fabMenuEl && !fabMenuEl.hidden) {
+				closeFabMenu();
+			}
+		});
+
+		document.getElementById('ym-fab-question').addEventListener('click', e => {
+			e.stopPropagation();
+			closeFabMenu();
 			if (state.selectedVenueId > 0) {
 				document.getElementById('ym-q-venue').value = String(state.selectedVenueId);
 			}
@@ -5361,8 +5589,23 @@
 			}
 			document.getElementById('ym-question-modal').classList.add('open');
 		});
-		document.getElementById('ym-fab-spot').addEventListener('click', () => {
+		document.getElementById('ym-fab-spot').addEventListener('click', e => {
+			e.stopPropagation();
+			closeFabMenu();
 			openSpotModal({ mode: 'public_spot', modalTitle: 'スポット登録', venueId: state.selectedVenueId });
+		});
+		document.getElementById('ym-fab-shiori').addEventListener('click', e => {
+			e.stopPropagation();
+			closeFabMenu();
+			if (state.activeShiori && isShioriEditing()) {
+				state.activeTab = 'plans';
+				syncTabButtons();
+				renderActivePanel();
+				renderActiveShioriDock();
+			} else {
+				state.pendingCandidateSpotId = 0;
+				openCreateShioriModal();
+			}
 		});
 
 		document.body.addEventListener('click', e => {
@@ -5522,6 +5765,9 @@
 				} else {
 					renderActivePanel();
 				}
+				await refreshMainMapPins();
+				syncAllSpotActionButtonsUi();
+				renderActiveShioriDock();
 				showToast('ログアウトしました');
 				return;
 			}
@@ -5662,8 +5908,9 @@
 						const res = await apiFetch(`/shiori/${encodeURIComponent(code)}`, { method: 'GET' });
 						if (res && res.plan) {
 							state.activeShiori = res.plan;
-							state.activeShioriDay = 1;
-							state.shioriViewMode = 'day';
+							const initView = resolveInitialShioriView(res.plan, 'matrix', false);
+							state.activeShioriDay = initView.dayNum;
+							state.shioriViewMode = initView.viewMode;
 							state.shioriMode = 'view';
 							state.selectedShioriSlot = '';
 							state.selectedCandidateIndex = null;
@@ -5719,6 +5966,9 @@
 					} catch (err) {}
 					saveAuth(null);
 					await exitMypageView(true);
+					await refreshMainMapPins();
+					syncAllSpotActionButtonsUi();
+					renderActiveShioriDock();
 					showToast('ログアウトしました');
 				}
 			});
@@ -6560,7 +6810,7 @@
 				openSpotModal({
 					mode: 'shiori_scheduled',
 					targetHour: hour,
-					modalTitle: `${dayNum}日目 ${hour} の予定追加`,
+					modalTitle: `${formatPlanDayLabel(state.activeShiori, dayNum)} ${hour} の予定追加`,
 					venueId: state.activeShiori.venue_id
 				});
 				return;
@@ -6915,6 +7165,37 @@
 			e.target.dataset.autoTitle = '0';
 		});
 		document.getElementById('ym-shiori-venue').addEventListener('change', syncShioriDefaultDateFromVenue);
+		const liveChipsContainer = document.getElementById('ym-shiori-live-dates-chips');
+		if (liveChipsContainer) {
+			liveChipsContainer.addEventListener('click', e => {
+				const allBtn = e.target.closest('[data-live-date-all]');
+				if (allBtn) {
+					const dateChips = Array.from(liveChipsContainer.querySelectorAll('[data-live-date]'));
+					dateChips.forEach(c => {
+						c.classList.add('selected');
+						c.setAttribute('aria-pressed', 'true');
+					});
+					allBtn.classList.add('selected');
+					syncShioriDatesFromLiveChips(true);
+					return;
+				}
+				const chip = e.target.closest('[data-live-date]');
+				if (!chip) return;
+				const dateChips = Array.from(liveChipsContainer.querySelectorAll('[data-live-date]'));
+				const selectedCount = dateChips.filter(c => c.classList.contains('selected')).length;
+				if (chip.classList.contains('selected') && selectedCount <= 1) {
+					return; // 最低1日は選択状態を維持
+				}
+				chip.classList.toggle('selected');
+				chip.setAttribute('aria-pressed', chip.classList.contains('selected') ? 'true' : 'false');
+				const allBtnEl = liveChipsContainer.querySelector('[data-live-date-all]');
+				if (allBtnEl) {
+					const allSelected = dateChips.every(c => c.classList.contains('selected'));
+					allBtnEl.classList.toggle('selected', allSelected);
+				}
+				syncShioriDatesFromLiveChips(true);
+			});
+		}
 		document.getElementById('ym-shiori-multiday-toggle').addEventListener('change', e => {
 			const isMulti = e.target.checked;
 			document.getElementById('ym-shiori-multiday-wrap').style.display = isMulti ? 'block' : 'none';
@@ -6976,11 +7257,23 @@
 				addedSpotIds.add(Number(sid));
 			});
 
-			// ライブ当日のみ、ライブ本番時間（開場・開演）の自動配置と「グッズ受け取り」未配置プリセットを追加
+			// 選択された参加公演日（live_dates）を確定し、各ライブ日に公式予定（開場・開演・グッズ受け取り）を配置
 			const targetVenue = getVenueById(venueId);
-			if (targetVenue && Array.isArray(targetVenue.event_dates) && startDate) {
+			let selectedLiveDates = getSelectedCreateLiveDates();
+			if (!selectedLiveDates.length && targetVenue && Array.isArray(targetVenue.event_dates) && startDate) {
+				const baseD = new Date(startDate + 'T00:00:00');
+				if (!isNaN(baseD.getTime())) {
+					for (let dIdx = 0; dIdx < daysCount; dIdx++) {
+						const cur = new Date(baseD.getTime() + dIdx * 86400000);
+						const dateIso = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`;
+						if (targetVenue.event_dates.includes(dateIso)) {
+							selectedLiveDates.push(dateIso);
+						}
+					}
+				}
+			}
+			if (targetVenue && selectedLiveDates.length && startDate) {
 				const baseDate = new Date(startDate + 'T00:00:00');
-				let goodsPresetAdded = false;
 				if (!isNaN(baseDate.getTime())) {
 					for (let dIdx = 0; dIdx < daysCount; dIdx++) {
 						const cur = new Date(baseDate.getTime() + dIdx * 86400000);
@@ -6988,21 +7281,19 @@
 						const mm = String(cur.getMonth() + 1).padStart(2, '0');
 						const dd = String(cur.getDate()).padStart(2, '0');
 						const dateIso = `${yyyy}-${mm}-${dd}`;
-						if (targetVenue.event_dates.includes(dateIso)) {
+						if (selectedLiveDates.includes(dateIso)) {
 							const dayNum = dIdx + 1;
-							if (!goodsPresetAdded) {
-								initialItems.push({
-									item_type: 'candidate',
-									spot_id: 0,
-									day_number: dayNum,
-									custom_time: '',
-									end_time: '',
-									duration_minutes: 15,
-									custom_title: 'グッズ受け取り',
-									memo: '受取枠に合わせて15分枠へ配置'
-								});
-								goodsPresetAdded = true;
-							}
+							const liveDayLabel = formatDateShortWithWeekday(dateIso);
+							initialItems.push({
+								item_type: 'candidate',
+								spot_id: 0,
+								day_number: dayNum,
+								custom_time: '',
+								end_time: '',
+								duration_minutes: 15,
+								custom_title: 'グッズ受け取り',
+								memo: `${liveDayLabel ? liveDayLabel + ' ' : ''}受取枠に合わせて15分枠へ配置`
+							});
 							initialItems.push({
 								item_type: 'custom',
 								spot_id: 0,
@@ -7033,6 +7324,7 @@
 			shioriCreateInFlight = true;
 			await withSubmitLock(submitBtn, async () => {
 				try {
+					const createExtra = selectedLiveDates.length ? { live_dates: selectedLiveDates } : {};
 					const res = await apiFetch('/shiori', {
 						method: 'POST',
 						body: JSON.stringify({
@@ -7041,6 +7333,7 @@
 							start_date: startDate,
 							days_count: daysCount,
 							is_public: 0,
+							extra: createExtra,
 							items: initialItems
 						})
 					});
@@ -7049,8 +7342,9 @@
 						recordGuestShioriCode(res.plan.share_code);
 						upsertMyPlanInState(res.plan);
 						state.activeShiori = res.plan;
-						state.activeShioriDay = 1;
-						state.shioriViewMode = 'day';
+						const initView = resolveInitialShioriView(res.plan, 'day', true);
+						state.activeShioriDay = initView.dayNum;
+						state.shioriViewMode = initView.viewMode;
 						state.shioriMode = 'edit';
 						state.plansSubTab = 'mine';
 						state.shioriSaveState = '変更は自動で保存されます';
@@ -7237,6 +7531,17 @@
 		});
 	}
 
+	function syncAllSpotActionButtonsUi() {
+		const seen = new Set();
+		document.querySelectorAll('[data-like-spot], [data-toggle-bookmark-spot]').forEach(btn => {
+			const sid = Number(btn.dataset.likeSpot || btn.dataset.toggleBookmarkSpot || 0);
+			if (sid > 0 && !seen.has(sid)) {
+				seen.add(sid);
+				syncSpotActionButtonsUi(sid);
+			}
+		});
+	}
+
 	function syncShioriLikeButtonsUi(plan) {
 		if (!plan || !plan.share_code) return;
 		const pid = Number(plan.id || 0);
@@ -7297,9 +7602,11 @@
 			const res = await apiFetch(`/shiori/${encodeURIComponent(targetCode)}`, { method: 'GET' });
 			if (res && res.plan) {
 				state.activeShiori = res.plan;
-				state.activeShioriDay = 1;
-				state.shioriViewMode = defaultView;
-				state.shioriMode = initialMode === 'edit' ? 'edit' : 'view';
+				const isEditMode = initialMode === 'edit';
+				const initView = resolveInitialShioriView(res.plan, defaultView, isEditMode);
+				state.activeShioriDay = initView.dayNum;
+				state.shioriViewMode = initView.viewMode;
+				state.shioriMode = isEditMode ? 'edit' : 'view';
 				let syncedAdded = 0;
 				if (state.shioriMode === 'edit') {
 					state.plansSubTab = 'mine';

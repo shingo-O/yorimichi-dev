@@ -176,6 +176,7 @@ class YM_Config {
 		'candidates',
 		'private_spots',
 		'picks',
+		'live_dates',
 	);
 
 	public static function normalize_category( string $raw ): string {
