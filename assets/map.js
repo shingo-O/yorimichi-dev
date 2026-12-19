@@ -4481,9 +4481,10 @@
 			const step = Number(state.shioriZoom || 60);
 			const fStartM = timeToMinutes(first.it.custom_time);
 			const fEndM = timeToMinutes(first.endStr);
+			const firstIsGoods = first.it.item_type === 'goods' || String(first.it.custom_title || '').trim() === 'グッズ受け取り';
 			const alignsToScale = (fStartM >= 0 && fStartM % step === 0) && (fEndM >= 0 && fEndM % step === 0);
 			const headerLabel = g.items.length === 1
-				? (alignsToScale
+				? ((alignsToScale || firstIsGoods)
 					? escapeHtml(firstTitle)
 					: `${escapeHtml(first.it.custom_time)}${first.endStr ? '〜' + escapeHtml(first.endStr) : ''} ${escapeHtml(firstTitle)}`)
 				: `${escapeHtml(first.it.custom_time)} ${escapeHtml(firstTitle)} ほか${g.items.length - 1}件`;
