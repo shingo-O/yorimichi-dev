@@ -4181,6 +4181,7 @@
 			return `<button type="button" class="ym-day-tab ${isLive ? 'is-live-day' : ''} ${isActive ? 'active' : ''}" data-shiori-day="${dayNum}">${escapeHtml(label)}${isLive ? '<span class="ym-live-day-badge">LIVE</span>' : ''}</button>`;
 		}).join('');
 
+		const currentDayDate = getPlanDayIso(plan, state.activeShioriDay);
 		const isLiveDay = isPlanDayLive(plan, state.activeShioriDay);
 		const openSlot = (v && v.open_time) ? floorToZoomStep(v.open_time, state.shioriZoom) : '';
 		const startSlot = (v && v.start_time) ? floorToZoomStep(v.start_time, state.shioriZoom) : '';
