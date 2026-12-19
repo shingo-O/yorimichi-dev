@@ -1528,6 +1528,7 @@ class YM_API {
 				$t_plans,
 				array(
 					'share_code'       => $share_code,
+					'user_id'          => $owner_uid,
 					'owner_user_id'    => $owner_uid,
 					'guest_id'         => $guest_id,
 					'guest_token_hash' => $actor['guest_token_hash'],
@@ -1552,24 +1553,33 @@ class YM_API {
 			}
 		}
 
+		$seen_candidate_spot_ids = array();
 		foreach ( $items as $idx => $it ) {
 			if ( ! is_array( $it ) ) {
 				continue;
+			}
+			$norm = self::normalize_plan_item_for_db( $it, $days_count, $start_date );
+			if ( 'candidate' === $norm['status'] && $norm['spot_id'] > 0 ) {
+				if ( isset( $seen_candidate_spot_ids[ $norm['spot_id'] ] ) ) {
+					continue;
+				}
+				$seen_candidate_spot_ids[ $norm['spot_id'] ] = true;
 			}
 			$item_res = $wpdb->insert(
 				$t_items,
 				array(
 					'plan_id'          => $plan_id,
-					'item_type'        => sanitize_key( (string) ( $it['item_type'] ?? 'spot' ) ),
-					'spot_id'          => absint( $it['spot_id'] ?? 0 ),
-					'day_number'       => max( 1, min( $days_count, absint( $it['day_number'] ?? 1 ) ) ),
-					'target_date'      => sanitize_text_field( (string) ( $it['target_date'] ?? $start_date ) ),
-					'time_slot'        => sanitize_key( (string) ( $it['time_slot'] ?? 'anytime' ) ),
-					'custom_time'      => sanitize_text_field( (string) ( $it['custom_time'] ?? '' ) ),
-					'end_time'         => sanitize_text_field( (string) ( $it['end_time'] ?? '' ) ),
-					'duration_minutes' => max( 15, min( 720, absint( $it['duration_minutes'] ?? 60 ) ) ),
-					'custom_title'     => mb_substr( sanitize_text_field( (string) ( $it['custom_title'] ?? '' ) ), 0, 120 ),
-					'memo'             => mb_substr( sanitize_text_field( (string) ( $it['memo'] ?? '' ) ), 0, 200 ),
+					'item_type'        => $norm['item_type'],
+					'status'           => $norm['status'],
+					'spot_id'          => $norm['spot_id'],
+					'day_number'       => $norm['day_number'],
+					'target_date'      => $norm['target_date'],
+					'time_slot'        => $norm['time_slot'],
+					'custom_time'      => $norm['custom_time'],
+					'end_time'         => $norm['end_time'],
+					'duration_minutes' => $norm['duration_minutes'],
+					'custom_title'     => $norm['custom_title'],
+					'memo'             => $norm['memo'],
 					'sort_order'       => (int) $idx,
 				)
 			);
@@ -1636,6 +1646,7 @@ class YM_API {
 			$t_plans,
 			array(
 				'share_code'       => $new_share_code,
+				'user_id'          => $owner_uid,
 				'owner_user_id'    => $owner_uid,
 				'guest_id'         => $new_guest_id,
 				'guest_token_hash' => $actor['guest_token_hash'],
@@ -1659,21 +1670,35 @@ class YM_API {
 			return new WP_Error( 'save_failed', 'しおりのコピーに失敗しました。', array( 'status' => 500 ) );
 		}
 
+		$copy_days               = max( 1, (int) ( $source['days_count'] ?? 1 ) );
+		$copy_date               = (string) ( $source['start_date'] ?? '' );
+		$seen_candidate_spot_ids = array();
 		foreach ( ( $source['items'] ?? array() ) as $idx => $it ) {
+			if ( ! is_array( $it ) ) {
+				continue;
+			}
+			$norm = self::normalize_plan_item_for_db( $it, $copy_days, $copy_date );
+			if ( 'candidate' === $norm['status'] && $norm['spot_id'] > 0 ) {
+				if ( isset( $seen_candidate_spot_ids[ $norm['spot_id'] ] ) ) {
+					continue;
+				}
+				$seen_candidate_spot_ids[ $norm['spot_id'] ] = true;
+			}
 			$item_res = $wpdb->insert(
 				$t_items,
 				array(
 					'plan_id'          => $new_plan_id,
-					'item_type'        => sanitize_key( (string) ( $it['item_type'] ?? 'spot' ) ),
-					'spot_id'          => absint( $it['spot_id'] ?? 0 ),
-					'day_number'       => max( 1, absint( $it['day_number'] ?? 1 ) ),
-					'target_date'      => sanitize_text_field( (string) ( $it['target_date'] ?? '' ) ),
-					'time_slot'        => sanitize_key( (string) ( $it['time_slot'] ?? 'anytime' ) ),
-					'custom_time'      => sanitize_text_field( (string) ( $it['custom_time'] ?? '' ) ),
-					'end_time'         => sanitize_text_field( (string) ( $it['end_time'] ?? '' ) ),
-					'duration_minutes' => max( 15, min( 720, absint( $it['duration_minutes'] ?? 60 ) ) ),
-					'custom_title'     => mb_substr( sanitize_text_field( (string) ( $it['custom_title'] ?? '' ) ), 0, 120 ),
-					'memo'             => mb_substr( sanitize_text_field( (string) ( $it['memo'] ?? '' ) ), 0, 200 ),
+					'item_type'        => $norm['item_type'],
+					'status'           => $norm['status'],
+					'spot_id'          => $norm['spot_id'],
+					'day_number'       => $norm['day_number'],
+					'target_date'      => $norm['target_date'],
+					'time_slot'        => $norm['time_slot'],
+					'custom_time'      => $norm['custom_time'],
+					'end_time'         => $norm['end_time'],
+					'duration_minutes' => $norm['duration_minutes'],
+					'custom_title'     => $norm['custom_title'],
+					'memo'             => $norm['memo'],
 					'sort_order'       => (int) $idx,
 				)
 			);
@@ -1728,6 +1753,49 @@ class YM_API {
 		YM_Snapshot_Cache::delete_shiori_json( $code );
 		$plan['can_edit'] = $can_edit;
 		return rest_ensure_response( array( 'plan' => $plan ) );
+	}
+
+	private static function normalize_plan_item_for_db( array $it, int $days_count, string $default_date ): array {
+		$spot_id      = absint( $it['spot_id'] ?? 0 );
+		$raw_type     = sanitize_key( (string) ( $it['item_type'] ?? '' ) );
+		$raw_status   = sanitize_key( (string) ( $it['status'] ?? '' ) );
+		$custom_time  = sanitize_text_field( (string) ( $it['custom_time'] ?? '' ) );
+		$end_time     = sanitize_text_field( (string) ( $it['end_time'] ?? '' ) );
+		$custom_title = mb_substr( sanitize_text_field( (string) ( $it['custom_title'] ?? '' ) ), 0, 120 );
+		$trimmed_ttl  = trim( $custom_title );
+
+		$status = ( 'candidate' === $raw_status || 'candidate' === $raw_type || '' === trim( $custom_time ) )
+			? 'candidate'
+			: 'scheduled';
+
+		if ( 'candidate' === $status ) {
+			$custom_time = '';
+			$end_time    = '';
+		}
+
+		if ( $spot_id > 0 ) {
+			$item_type = 'spot';
+		} elseif ( 'グッズ受け取り' === $trimmed_ttl ) {
+			$item_type = 'goods';
+		} elseif ( in_array( $raw_type, array( 'live', 'official' ), true ) || str_ends_with( $trimmed_ttl, '開場' ) || str_ends_with( $trimmed_ttl, '開演' ) ) {
+			$item_type = 'live';
+		} else {
+			$item_type = 'custom';
+		}
+
+		return array(
+			'item_type'        => $item_type,
+			'status'           => $status,
+			'spot_id'          => $spot_id,
+			'day_number'       => max( 1, min( max( 1, $days_count ), absint( $it['day_number'] ?? 1 ) ) ),
+			'target_date'      => sanitize_text_field( (string) ( $it['target_date'] ?? $default_date ) ),
+			'time_slot'        => sanitize_key( (string) ( $it['time_slot'] ?? 'anytime' ) ),
+			'custom_time'      => $custom_time,
+			'end_time'         => $end_time,
+			'duration_minutes' => max( 15, min( 720, absint( $it['duration_minutes'] ?? 60 ) ) ),
+			'custom_title'     => $custom_title,
+			'memo'             => mb_substr( sanitize_text_field( (string) ( $it['memo'] ?? '' ) ), 0, 200 ),
+		);
 	}
 
 	public static function delete_shiori( WP_REST_Request $request ) {

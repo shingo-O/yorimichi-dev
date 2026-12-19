@@ -5,7 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class YM_DB {
 
-	public const DB_VERSION     = '2.0.2';
+	public const DB_VERSION     = '2.0.4';
 	public const CRON_PENDING   = 'ym_process_pending_spots';
 	public const CRON_CLEANUP   = 'ym_daily_cleanup';
 
@@ -36,7 +36,83 @@ class YM_DB {
 			if ( version_compare( $installed, '2.0.1', '<' ) ) {
 				self::seed_venues_from_json();
 			}
+			if ( version_compare( $installed, '2.0.4', '<' ) ) {
+				self::migrate_plan_items_v203();
+				self::backfill_user_ids_v204();
+			}
 			update_option( 'ym_db_version', self::DB_VERSION );
+		}
+	}
+
+	/**
+	 * v2.0.3 非破壊マイグレーション:
+	 * ym_plan_items の status (candidate / scheduled) と item_type (spot / goods / live / custom) を正規化
+	 */
+	public static function migrate_plan_items_v203() {
+		global $wpdb;
+		$t_items = $wpdb->prefix . 'ym_plan_items';
+
+		// 1. status の正規化（candidate / scheduled）
+		$wpdb->query(
+			"UPDATE {$t_items}
+			 SET status = CASE
+				WHEN item_type = 'candidate' OR TRIM(COALESCE(custom_time, '')) = '' THEN 'candidate'
+				ELSE 'scheduled'
+			 END
+			 WHERE status IS NULL OR status = '' OR status NOT IN ('candidate', 'scheduled') OR item_type = 'candidate'"
+		);
+
+		// 2. item_type を純粋な種別（spot / goods / live / custom）へ正規化
+		$wpdb->query(
+			"UPDATE {$t_items}
+			 SET item_type = CASE
+				WHEN spot_id > 0 THEN 'spot'
+				WHEN TRIM(COALESCE(custom_title, '')) = 'グッズ受け取り' THEN 'goods'
+				WHEN item_type IN ('live', 'official')
+					OR TRIM(COALESCE(custom_title, '')) LIKE '%開場'
+					OR TRIM(COALESCE(custom_title, '')) LIKE '%開演' THEN 'live'
+				ELSE 'custom'
+			 END"
+		);
+	}
+
+	/**
+	 * v2.0.4 非破壊バックフィル（Phase 2 下地）:
+	 * ym_plans.user_id および ym_users.username と完全一致する既存行の user_id を補完
+	 */
+	public static function backfill_user_ids_v204() {
+		global $wpdb;
+		$p         = $wpdb->prefix;
+		$t_users   = $p . 'ym_users';
+		$t_plans   = $p . 'ym_plans';
+		$t_spots   = $p . 'ym_spots';
+		$t_q       = $p . 'ym_questions';
+		$t_reports = $p . 'ym_spot_reports';
+
+		// ym_plans: owner_user_id が既に設定されている行を user_id へ同期
+		$wpdb->query(
+			"UPDATE {$t_plans}
+			 SET user_id = owner_user_id
+			 WHERE user_id = 0 AND owner_user_id > 0"
+		);
+
+		// ym_plans: username 完全一致で user_id / owner_user_id を非破壊バックフィル
+		$wpdb->query(
+			"UPDATE {$t_plans} pl
+			 INNER JOIN {$t_users} u ON pl.owner_username = u.username
+			 SET pl.user_id = u.id,
+			     pl.owner_user_id = CASE WHEN pl.owner_user_id = 0 THEN u.id ELSE pl.owner_user_id END
+			 WHERE pl.user_id = 0 AND pl.is_guest = 0"
+		);
+
+		// ym_spots / ym_questions / ym_spot_reports: 非匿名かつ user_id = 0 の行を username 完全一致で補完
+		foreach ( array( $t_spots, $t_q, $t_reports ) as $tbl ) {
+			$wpdb->query(
+				"UPDATE {$tbl} t
+				 INNER JOIN {$t_users} u ON t.nickname = u.username
+				 SET t.user_id = u.id
+				 WHERE t.user_id = 0 AND t.post_anonymous = 0"
+			);
 		}
 	}
 
@@ -150,6 +226,7 @@ class YM_DB {
 		$sql_plans = "CREATE TABLE {$p}ym_plans (
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 			share_code VARCHAR(32) NOT NULL,
+			user_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
 			owner_user_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
 			guest_id VARCHAR(32) NOT NULL DEFAULT '',
 			guest_token_hash CHAR(64) NOT NULL DEFAULT '',
@@ -169,6 +246,7 @@ class YM_DB {
 			updated_at DATETIME NOT NULL,
 			PRIMARY KEY  (id),
 			UNIQUE KEY uniq_share (share_code),
+			KEY idx_user (user_id),
 			KEY idx_owner_user (owner_user_id),
 			KEY idx_owner (owner_username),
 			KEY idx_venue (venue_id),
@@ -179,6 +257,7 @@ class YM_DB {
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 			plan_id BIGINT UNSIGNED NOT NULL,
 			item_type VARCHAR(20) NOT NULL DEFAULT 'spot',
+			status VARCHAR(20) NOT NULL DEFAULT 'scheduled',
 			spot_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
 			day_number TINYINT UNSIGNED NOT NULL DEFAULT 1,
 			target_date VARCHAR(10) NOT NULL DEFAULT '',
@@ -191,6 +270,8 @@ class YM_DB {
 			sort_order INT UNSIGNED NOT NULL DEFAULT 0,
 			PRIMARY KEY  (id),
 			KEY idx_plan (plan_id),
+			KEY idx_plan_status (plan_id, status),
+			KEY idx_spot (spot_id),
 			KEY idx_spot_date (spot_id, target_date)
 		) {$charset_collate};";
 

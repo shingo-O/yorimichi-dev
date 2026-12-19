@@ -284,10 +284,12 @@ class YM_Snapshot_Cache {
 
 		$items_rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT id, plan_id, item_type, spot_id, day_number, target_date, time_slot, custom_time, end_time, duration_minutes, custom_title, memo, sort_order
-				 FROM {$wpdb->prefix}ym_plan_items
-				 WHERE plan_id IN ({$in_sql})
-				 ORDER BY plan_id ASC, day_number ASC, sort_order ASC, id ASC",
+				"SELECT i.id, i.plan_id, i.item_type, i.status, i.spot_id, i.day_number, i.target_date, i.time_slot, i.custom_time, i.end_time, i.duration_minutes, i.custom_title, i.memo, i.sort_order,
+				        s.id AS joined_spot_id, s.venue_id AS spot_venue_id, s.place_name AS spot_place_name, s.category AS spot_category, s.business_hours AS spot_business_hours, s.lat AS spot_lat, s.lng AS spot_lng, s.google_place_id AS spot_google_place_id
+				 FROM {$wpdb->prefix}ym_plan_items i
+				 LEFT JOIN {$wpdb->prefix}ym_spots s ON i.spot_id = s.id AND i.spot_id > 0
+				 WHERE i.plan_id IN ({$in_sql})
+				 ORDER BY i.plan_id ASC, i.day_number ASC, i.sort_order ASC, i.id ASC",
 				$plan_ids
 			),
 			ARRAY_A
@@ -295,21 +297,59 @@ class YM_Snapshot_Cache {
 
 		$by_plan = array();
 		foreach ( (array) $items_rows as $it ) {
-			$pid = (int) $it['plan_id'];
-			$by_plan[ $pid ][] = array(
-				'id'           => (int) $it['id'],
-				'item_type'    => (string) $it['item_type'],
-				'spot_id'      => (int) $it['spot_id'],
-				'day_number'   => (int) $it['day_number'],
-				'target_date'  => (string) $it['target_date'],
-				'time_slot'    => (string) $it['time_slot'],
-				'custom_time'      => (string) $it['custom_time'],
+			$pid          = (int) $it['plan_id'];
+			$spot_id      = (int) $it['spot_id'];
+			$raw_type     = (string) ( $it['item_type'] ?? '' );
+			$raw_status   = (string) ( $it['status'] ?? '' );
+			$custom_time  = (string) ( $it['custom_time'] ?? '' );
+			$custom_title = (string) ( $it['custom_title'] ?? '' );
+			$trimmed_ttl  = trim( $custom_title );
+
+			$status = ( 'candidate' === $raw_status || 'candidate' === $raw_type || '' === trim( $custom_time ) )
+				? 'candidate'
+				: 'scheduled';
+
+			if ( $spot_id > 0 ) {
+				$item_type = 'spot';
+			} elseif ( 'グッズ受け取り' === $trimmed_ttl ) {
+				$item_type = 'goods';
+			} elseif ( in_array( $raw_type, array( 'live', 'official' ), true ) || str_ends_with( $trimmed_ttl, '開場' ) || str_ends_with( $trimmed_ttl, '開演' ) ) {
+				$item_type = 'live';
+			} else {
+				$item_type = 'custom';
+			}
+
+			$dto = array(
+				'id'               => (int) $it['id'],
+				'plan_id'          => $pid,
+				'item_type'        => $item_type,
+				'status'           => $status,
+				'spot_id'          => $spot_id,
+				'day_number'       => (int) $it['day_number'],
+				'target_date'      => (string) $it['target_date'],
+				'time_slot'        => (string) $it['time_slot'],
+				'custom_time'      => $custom_time,
 				'end_time'         => (string) ( $it['end_time'] ?? '' ),
 				'duration_minutes' => max( 15, (int) ( $it['duration_minutes'] ?? 60 ) ),
-				'custom_title'     => (string) $it['custom_title'],
-				'memo'         => (string) $it['memo'],
-				'sort_order'   => (int) $it['sort_order'],
+				'custom_title'     => $custom_title,
+				'memo'             => (string) $it['memo'],
+				'sort_order'       => (int) $it['sort_order'],
 			);
+
+			if ( $spot_id > 0 && ! empty( $it['joined_spot_id'] ) ) {
+				$dto['spot'] = array(
+					'id'              => (int) $it['joined_spot_id'],
+					'venue_id'        => (int) ( $it['spot_venue_id'] ?? 0 ),
+					'place_name'      => (string) ( $it['spot_place_name'] ?? '' ),
+					'category'        => (string) ( $it['spot_category'] ?? '' ),
+					'business_hours'  => (string) ( $it['spot_business_hours'] ?? '' ),
+					'lat'             => (float) ( $it['spot_lat'] ?? 0 ),
+					'lng'             => (float) ( $it['spot_lng'] ?? 0 ),
+					'google_place_id' => (string) ( $it['spot_google_place_id'] ?? '' ),
+				);
+			}
+
+			$by_plan[ $pid ][] = $dto;
 		}
 
 		$out = array();
@@ -360,7 +400,7 @@ class YM_Snapshot_Cache {
 			"SELECT i.spot_id, i.target_date, i.time_slot, COUNT(DISTINCT i.plan_id) AS groups_cnt
 			 FROM {$p}ym_plan_items i
 			 INNER JOIN {$p}ym_plans pl ON pl.id = i.plan_id
-			 WHERE pl.is_hidden = 0 AND i.item_type = 'spot' AND i.spot_id > 0
+			 WHERE pl.is_hidden = 0 AND i.item_type = 'spot' AND i.status = 'scheduled' AND i.spot_id > 0
 			 GROUP BY i.spot_id, i.target_date, i.time_slot",
 			ARRAY_A
 		);
