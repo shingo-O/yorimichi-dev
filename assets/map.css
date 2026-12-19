@@ -4413,6 +4413,19 @@ body.ym-fullscreen-body #wpadminbar {
 	background: radial-gradient(circle, #333333 45%, transparent 50%);
 }
 
+.ym-q-cond-grid-3 {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 6px;
+}
+
+.ym-q-cond-grid-3 .ym-select {
+	min-width: 0;
+	padding-left: 6px;
+	padding-right: 20px;
+	font-size: 12px;
+}
+
 .ym-modal .ym-push-btn:disabled:not(.selected) {
 	background: transparent;
 	border: none;

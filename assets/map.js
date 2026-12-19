@@ -2017,18 +2017,15 @@
 							</label>
 						</div>
 						<div class="ym-form-group">
-							<label class="ym-label">時間帯</label>
-							<div id="ym-q-time-grid" class="ym-cat-radio-grid">
-								${Object.entries(TIME_SLOTS).map(([k, v]) => `<label class="ym-cat-radio-card"><input type="radio" name="ym-q-time" value="${k}" ${k === 'before_live' ? 'checked' : ''}><span>${v.shortLabel}</span></label>`).join('')}
-							</div>
-						</div>
-						<div class="ym-form-group">
-							<label class="ym-label">人数・移動手段</label>
-							<div class="ym-push-grid-2">
-								<select id="ym-q-party" class="ym-select">
+							<label class="ym-label">条件（時間帯・人数・移動手段）</label>
+							<div class="ym-q-cond-grid-3">
+								<select id="ym-q-time" class="ym-select" aria-label="時間帯">
+									${Object.entries(TIME_SLOTS).map(([k, v]) => `<option value="${k}" ${k === 'before_live' ? 'selected' : ''}>${v.shortLabel}</option>`).join('')}
+								</select>
+								<select id="ym-q-party" class="ym-select" aria-label="人数">
 									${Object.entries(PARTY_LABELS).map(([k, label]) => `<option value="${k}">${label}</option>`).join('')}
 								</select>
-								<select id="ym-q-transport" class="ym-select">
+								<select id="ym-q-transport" class="ym-select" aria-label="移動手段">
 									${Object.entries(TRANSPORT_LABELS).map(([k, label]) => `<option value="${k}">${label}</option>`).join('')}
 								</select>
 							</div>
@@ -9302,7 +9299,7 @@
 			const isLocalOn = Boolean(document.getElementById('ym-q-local-food') && document.getElementById('ym-q-local-food').checked);
 			const finalCategory = (pickedMain === '' && isLocalOn) ? 'local_food' : (pickedMain || 'other');
 			const alsoLocalFood = Boolean(pickedMain !== '' && isLocalOn);
-			const timeRadio = document.querySelector('#ym-q-time-grid input[name="ym-q-time"]:checked');
+			const timeSel = document.getElementById('ym-q-time');
 			const submitBtn = e.target.querySelector('button[type="submit"]');
 			const qVenueId = Number(document.getElementById('ym-q-venue').value || 0);
 			const qTitle = document.getElementById('ym-q-title').value.trim();
@@ -9316,7 +9313,7 @@
 							venue_id: qVenueId,
 							category: finalCategory,
 							also_local_food: alsoLocalFood,
-							time_slot: timeRadio ? timeRadio.value : 'before_live',
+							time_slot: timeSel ? timeSel.value : 'before_live',
 							party_size: document.getElementById('ym-q-party').value,
 							transport: document.getElementById('ym-q-transport').value,
 							title: qTitle,
