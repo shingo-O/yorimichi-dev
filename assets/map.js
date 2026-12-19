@@ -7520,15 +7520,17 @@
 				}
 			};
 
+			let isFinishing = false;
+
 			const finishDrag = e => {
-				if (activeDragIdx === null) {
-					cleanupDrag();
-					return;
-				}
+				// pointerup と touchend の二重実行・非ドラッグ時の誤発火を防ぐ
+				if (isFinishing || activeDragIdx === null) return;
 				if (!isDragging) {
 					cleanupDrag();
 					return;
 				}
+				isFinishing = true;
+				// 1. 状態をローカル変数へ退避
 				const droppedIdx = activeDragIdx;
 				let dropX = lastClientX;
 				let dropY = lastClientY;
@@ -7548,21 +7550,28 @@
 					overCancel = isOverCancelZone;
 					targetHour = overCancel ? '' : activeDropHour;
 				} finally {
+					// 2. 先にクリーンアップ
 					cleanupDrag();
 				}
 
+				// ドラッグ直後の誤タップは短時間だけ抑止（クリックが来なくても次のタップを食わないよう自動解除）
 				const suppressClick = ev => {
 					ev.stopPropagation();
 					ev.preventDefault();
+					containerEl.removeEventListener('click', suppressClick, true);
 				};
-				containerEl.addEventListener('click', suppressClick, { capture: true, once: true });
+				containerEl.addEventListener('click', suppressClick, true);
+				setTimeout(() => containerEl.removeEventListener('click', suppressClick, true), 350);
 
-				if (overCancel) {
-					showToast('移動をキャンセルしました');
-					return;
-				}
-				if (targetHour) {
-					applyDropToHour(droppedIdx, targetHour);
+				try {
+					if (overCancel) {
+						showToast('移動をキャンセルしました');
+					} else if (targetHour) {
+						// 3. データ更新＋同期再描画（保存はdebounceで非同期）
+						applyDropToHour(droppedIdx, targetHour);
+					}
+				} finally {
+					isFinishing = false;
 				}
 			};
 
@@ -7577,12 +7586,7 @@
 				holdTimer = null;
 				stopAutoScroll();
 				window.removeEventListener('pointermove', onPointerMove);
-				window.removeEventListener('pointerup', finishDrag);
-				window.removeEventListener('pointercancel', onCancelOrBlur);
 				window.removeEventListener('touchmove', onTouchMove);
-				window.removeEventListener('touchend', finishDrag);
-				window.removeEventListener('touchcancel', onCancelOrBlur);
-				window.removeEventListener('blur', onCancelOrBlur);
 
 				if (hoveredRow) {
 					hoveredRow.classList.remove('drag-over', 'is-drop-target');
@@ -7611,6 +7615,13 @@
 				}
 			});
 
+			// 終了系リスナーは常設（動的登録だとモバイルで touchend を取りこぼすため）。ドラッグ中のみ反応する
+			window.addEventListener('pointerup', e => { if (activeDragIdx !== null) finishDrag(e); });
+			window.addEventListener('touchend', e => { if (activeDragIdx !== null) finishDrag(e); });
+			window.addEventListener('pointercancel', e => { if (activeDragIdx !== null) onCancelOrBlur(e); });
+			window.addEventListener('touchcancel', e => { if (activeDragIdx !== null) onCancelOrBlur(e); });
+			window.addEventListener('blur', e => { if (activeDragIdx !== null) onCancelOrBlur(e); });
+
 			containerEl.addEventListener('pointerdown', e => {
 				if (!state.activeShiori || !isShioriEditing()) return;
 				if (e.button !== 0 && e.pointerType === 'mouse') return;
@@ -7630,12 +7641,7 @@
 				activeDragIdx = idx;
 
 				window.addEventListener('pointermove', onPointerMove, { passive: false });
-				window.addEventListener('pointerup', finishDrag);
-				window.addEventListener('pointercancel', onCancelOrBlur);
 				window.addEventListener('touchmove', onTouchMove, { passive: false });
-				window.addEventListener('touchend', finishDrag);
-				window.addEventListener('touchcancel', onCancelOrBlur);
-				window.addEventListener('blur', onCancelOrBlur);
 
 				holdTimer = setTimeout(() => {
 					if (activeDragIdx === null) return;
