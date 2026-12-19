@@ -994,16 +994,18 @@
 				const joined = firstIsLive && parts.length > 1 && parts[1].includes('ym-hours-same-note')
 					? `${parts[0]} ${parts[1]}`
 					: parts.join(' / ');
-				return `<div class="ym-hours-line" style="font-size:${fontSize}; color:var(--ym-color-text-muted); margin:${margin}; line-height:1.55;">${firstIsLive ? '' : '営業: '}${joined}</div>`;
+				const cleanJoined = joined.replace(/^(?:営業時間|営業)\s*[:：]\s*/, '');
+				return `<div class="ym-hours-line" style="font-size:${fontSize}; color:var(--ym-color-text-muted); margin:${margin}; line-height:1.55;">営業時間: ${cleanJoined}</div>`;
 			}
 		}
 
 		const fullText = getFullBusinessHoursText(item);
 		if (!fullText) return '';
 
-		const parts = fullText.split(/\s*\/\s*/).map(seg => {
-			const trimmed = seg.trim();
+		const parts = fullText.split(/\s*\/\s*/).map((seg, i) => {
+			let trimmed = seg.trim();
 			if (!trimmed) return '';
+			if (i === 0) trimmed = trimmed.replace(/^(?:営業時間|営業)\s*[:：]\s*/, '');
 			if (trimmed.startsWith('定休:') || trimmed.startsWith('定休日:') || trimmed.includes('定休日')) {
 				return `<span class="ym-hours-closed">${escapeHtml(trimmed)}</span>`;
 			}
@@ -1012,7 +1014,7 @@
 
 		if (!parts.length) return '';
 
-		return `<div class="ym-hours-line" style="font-size:${fontSize}; color:var(--ym-color-text-muted); margin:${margin}; line-height:1.5;">営業: ${parts.join(' / ')}</div>`;
+		return `<div class="ym-hours-line" style="font-size:${fontSize}; color:var(--ym-color-text-muted); margin:${margin}; line-height:1.5;">営業時間: ${parts.join(' / ')}</div>`;
 	}
 
 	function renderRatingHtml(item) {
@@ -4152,7 +4154,7 @@
 			});
 
 		const dayScheduled = allItems
-			.map((it, idx) => ({ it, idx }))
+			.map((it, origIdx) => ({ it, idx: origIdx, origIdx }))
 			.filter(({ it }) => it.item_type !== 'candidate' && Number(it.day_number || 1) === state.activeShioriDay && it.custom_time);
 
 		const candidatesHtml = candidates.length
@@ -4293,7 +4295,8 @@
 		};
 
 		const positionedEvents = dayScheduled
-			.map(({ it, idx }) => {
+			.map(({ it, idx, origIdx }) => {
+				const resolvedIdx = Number.isInteger(origIdx) ? origIdx : idx;
 				const startSlotKey = floorToZoomStep(it.custom_time, state.shioriZoom);
 				const startIdx = slotIndexMap.has(startSlotKey) ? slotIndexMap.get(startSlotKey) : 0;
 				const startM = timeToMinutes(it.custom_time);
@@ -4304,7 +4307,7 @@
 				const slotStartM = timeToMinutes(timelineSlots[startIdx]);
 				const rawSpan = Math.max(1, Math.ceil((endM - slotStartM) / state.shioriZoom));
 				const span = Math.min(rawSpan, timelineSlots.length - startIdx);
-				return { it, idx, startIdx, endIdx: startIdx + span, startSlotKey, endStr };
+				return { it, idx: resolvedIdx, origIdx: resolvedIdx, startIdx, endIdx: startIdx + span, startSlotKey, endStr };
 			})
 			.sort((a, b) => (a.startIdx - b.startIdx) || String(a.it.custom_time || '').localeCompare(String(b.it.custom_time || '')));
 
@@ -4379,9 +4382,9 @@
 						<span class="ym-cal-event-head-title">${headerLabel}</span>
 						<div class="ym-cal-event-head-actions">
 							${(isEditMode && g.items.length === 1)
-								? `<button type="button" class="ym-btn-secondary ym-cal-event-edit-btn" data-edit-shiori-item-idx="${first.idx}">編集</button>`
+								? `<button type="button" class="ym-btn-secondary ym-cal-event-edit-btn" data-edit-shiori-item-idx="${first.origIdx}">編集</button>`
 								: `<span class="ym-cal-event-detail-toggle">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span>`}
-							${(isEditMode && g.items.length === 1 && !isProtectedLiveScheduleItem(first.it)) ? `<button type="button" class="ym-cal-event-cancel-btn" data-cancel-shiori-item="${first.idx}" aria-label="予定を取り消す" title="予定を取り消す">×</button>` : ''}
+							${(isEditMode && g.items.length === 1 && !isProtectedLiveScheduleItem(first.it)) ? `<button type="button" class="ym-cal-event-cancel-btn" data-cancel-shiori-item="${first.origIdx}" aria-label="予定を取り消す" title="予定を取り消す">×</button>` : ''}
 						</div>
 					</div>
 					${(!isOpen && memoPreview) ? `<div class="ym-cal-event-memo-preview">${escapeHtml(memoPreview)}</div>` : ''}
@@ -5048,15 +5051,16 @@
 		const sid = Number(spotId);
 		if (!sid || pendingBookmarkOps.has(sid)) return;
 
+		const isUnplacedCandidateForSpot = (it) =>
+			Number(it && it.spot_id) === sid && (String(it.item_type || '') === 'candidate' || !String(it.custom_time || '').trim());
+		const isScheduledForSpot = (it) =>
+			Number(it && it.spot_id) === sid && String(it.item_type || '') !== 'candidate' && Boolean(String(it.custom_time || '').trim());
+
 		const wasInWishlist = state.wishlistSpotIds.has(sid);
 		const activeItems = (state.activeShiori && Array.isArray(state.activeShiori.items)) ? state.activeShiori.items : null;
-		const candIdx = activeItems
-			? activeItems.findIndex(it => (it.item_type === 'candidate' || !it.custom_time) && Number(it.spot_id) === sid)
-			: -1;
-		const isScheduledInShiori = activeItems
-			? activeItems.some(it => Number(it.spot_id) === sid && it.item_type !== 'candidate' && Boolean(it.custom_time))
-			: false;
-		const isCurrentlySaved = wasInWishlist || candIdx >= 0;
+		const hasActiveCand = activeItems ? activeItems.some(isUnplacedCandidateForSpot) : false;
+		const isScheduledInShiori = activeItems ? activeItems.some(isScheduledForSpot) : false;
+		const isCurrentlySaved = wasInWishlist || hasActiveCand;
 
 		if (!isCurrentlySaved && isScheduledInShiori) {
 			showToast('すでにしおりのタイムラインに配置済みです');
@@ -5106,10 +5110,18 @@
 			}
 		} else {
 			state.wishlistSpotIds.delete(sid);
-			if (activeItems && candIdx >= 0) {
+			if (activeItems && hasActiveCand) {
 				markCandidateDismissedForPlan(state.activeShiori.share_code, sid);
-				activeItems.splice(candIdx, 1);
+				state.activeShiori.items = activeItems.filter(it => !isUnplacedCandidateForSpot(it));
 				schedulePersistActiveShiori();
+			}
+			// しおり一覧（自分のしおり）側のキャッシュ内にある未配置候補も同期除外（配置済み予定は保護）
+			if (state.mypageData && Array.isArray(state.mypageData.plans)) {
+				state.mypageData.plans.forEach(pl => {
+					if (pl && Array.isArray(pl.items)) {
+						pl.items = pl.items.filter(it => !isUnplacedCandidateForSpot(it));
+					}
+				});
 			}
 		}
 
@@ -6574,11 +6586,11 @@
 		document.addEventListener('click', e => {
 			const editItemBtn = e.target && e.target.closest ? e.target.closest('[data-edit-shiori-item-idx]') : null;
 			if (!editItemBtn || !state.activeShiori || !Array.isArray(state.activeShiori.items)) return;
-			if (Number.isInteger(state.selectedCandidateIndex)) return;
 			e.preventDefault();
 			e.stopPropagation();
 			const idx = Number(editItemBtn.dataset.editShioriItemIdx);
-			if (Number.isInteger(idx) && state.activeShiori.items[idx]) {
+			if (Number.isInteger(idx) && idx >= 0 && idx < state.activeShiori.items.length) {
+				state.selectedCandidateIndex = null;
 				openShioriItemEditModal(idx);
 			}
 		}, true);
@@ -6590,14 +6602,16 @@
 			e.preventDefault();
 			e.stopPropagation();
 			const idx = Number(cancelItemBtn.dataset.cancelShioriItem);
-			const target = Number.isInteger(idx) ? state.activeShiori.items[idx] : null;
+			if (!Number.isInteger(idx) || idx < 0 || idx >= state.activeShiori.items.length) return;
+			const target = state.activeShiori.items[idx];
 			if (!target || isProtectedLiveScheduleItem(target)) return;
+			state.selectedCandidateIndex = null;
 			const sid = Number(target.spot_id || 0);
 			const spot = sid > 0 ? getSpotById(sid) : null;
 			const label = spot ? spot.place_name : (target.custom_title || '予定');
 			const isRestorable = sid > 0 || String(target.custom_title || '').trim() === 'グッズ受け取り';
 			if (isRestorable) {
-				if (sid > 0) unmarkCandidateDismissedForAllPlans(sid);
+				if (sid > 0) unmarkCandidateDismissedAll(sid);
 				target.item_type = 'candidate';
 				target.custom_time = '';
 				target.end_time = '';

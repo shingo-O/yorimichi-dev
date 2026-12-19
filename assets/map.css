@@ -3627,7 +3627,8 @@ body.ym-fullscreen-body #wpadminbar {
 
 .ym-cal-event-edit-btn {
 	position: relative;
-	z-index: 5;
+	z-index: 6;
+	pointer-events: auto;
 	padding: 4px 10px;
 	font-size: 11px;
 	min-height: 28px;
@@ -3636,7 +3637,7 @@ body.ym-fullscreen-body #wpadminbar {
 
 .ym-cal-event-cancel-btn {
 	position: relative;
-	z-index: 5;
+	z-index: 6;
 	pointer-events: auto;
 	display: inline-flex;
 	align-items: center;
@@ -3657,6 +3658,7 @@ body.ym-fullscreen-body #wpadminbar {
 	-webkit-tap-highlight-color: transparent;
 }
 
+.ym-cal-event-edit-btn > *,
 .ym-cal-event-cancel-btn > * {
 	pointer-events: none;
 }
