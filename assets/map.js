@@ -3088,7 +3088,7 @@
 				} catch (err) {
 					if (ymConfig.isDebug) console.error(err);
 					renderHelperSelectedPlaceCard(
-						{ place_name: '指定地点（下の検索欄に店名を入力してください）', address: '' },
+						{ place_name: '指定した場所（下の検索欄に店名を入力してください）', address: '' },
 						'地図の座標を取得しました'
 					);
 				}
@@ -3106,10 +3106,10 @@
 				};
 				document.querySelectorAll('.ym-helper-pin-chip').forEach(c => c.classList.remove('active'));
 				renderHelperSelectedPlaceCard(
-					{ place_name: currentName || '指定地点（下の検索欄に店名を入力してください）', address: '' },
+					{ place_name: currentName || '指定した場所（下の検索欄に店名を入力してください）', address: '' },
 					'地図上の位置を指定しました'
 				);
-				await setHelperSelectionMarker(clickLat, clickLng, currentName || '指定地点');
+				await setHelperSelectionMarker(clickLat, clickLng, currentName || '指定した場所');
 			}
 		});
 	}
@@ -3169,7 +3169,7 @@
 			if (!ev.placeId) {
 				const mode = document.getElementById('ym-spot-mode').value;
 				if (mode !== 'public_spot' && ev.latLng) {
-					const fallbackName = '指定地点';
+					const fallbackName = '指定した場所';
 					state.spotSelectedPlace = {
 						existing_spot_id: 0,
 						place_name: fallbackName,
@@ -3708,7 +3708,7 @@
 				const detailBoxHtml = isOpen ? `
 					<div class="ym-cal-inline-detail ym-shiori-tl-detail">
 						${timeRangeLabel ? `<div style="font-size:11px; color:var(--ym-color-text-muted); margin-bottom:4px;">時間帯: ${escapeHtml(timeRangeLabel)}</div>` : ''}
-						${(isPrivatePlace && it.place && it.place.place_name) ? `<div style="font-size:11.5px; color:var(--ym-color-text); margin-bottom:4px;">地点: <strong>${escapeHtml(it.place.place_name)}</strong> <span style="font-size:10.5px; color:var(--ym-color-text-muted);">（しおり限定）</span></div>` : ''}
+						${(isPrivatePlace && it.place && it.place.place_name) ? `<div style="font-size:11.5px; color:var(--ym-color-text); margin-bottom:4px;">場所: <strong>${escapeHtml(it.place.place_name)}</strong> <span style="font-size:10.5px; color:var(--ym-color-text-muted);">（しおり限定）</span></div>` : ''}
 						${hoursHtml}
 						${memoText ? `<div style="font-size:12px; color:var(--ym-color-text); margin:4px 0 6px; white-space:pre-wrap;">${escapeHtml(memoText)}</div>` : ''}
 						<div style="display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-top:4px;">
@@ -4306,7 +4306,7 @@
 		const candidatesHtml = candidates.length
 			? candidates.map(({ it, key }) => {
 				const spot = resolveShioriItemSpot(it);
-				const label = String(it.custom_title || '').trim() || (spot ? spot.place_name : '候補地点');
+				const label = String(it.custom_title || '').trim() || (spot ? spot.place_name : '候補の場所');
 				const accent = getShioriItemAccentKey(it, spot);
 				const genreLabel = getShioriItemGenreLabel(it, spot);
 				const dur = resolvePlacementDurationMinutes(it, false);
@@ -4381,7 +4381,7 @@
 					seenQuickSpotIds.add(sid);
 				}
 				const sp = resolveShioriItemSpot(it);
-				const label = String(it.custom_title || '').trim() || (sp ? sp.place_name : '候補地点');
+				const label = String(it.custom_title || '').trim() || (sp ? sp.place_name : '候補の場所');
 				quickOptions.push(`<option value="cand:${idx}">${escapeHtml(label)}</option>`);
 			});
 			const wishSpots = Array.from(state.wishlistSpotIds)
@@ -4405,7 +4405,7 @@
 						<div data-quick-add-panel="candidate" ${defaultQuickMode === 'candidate' ? '' : 'hidden'} style="margin-bottom:6px;">
 							${draftPlace ? `
 								<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; margin-bottom:6px; background:#f0f0f0; border:1px solid #dddddd; border-radius:4px; font-size:11.5px;">
-									<span style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">選択中の地点: <strong>${escapeHtml(draftPlace.place_name || '指定地点')}</strong></span>
+									<span style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">選択中の場所: <strong>${escapeHtml(draftPlace.place_name || '指定した場所')}</strong></span>
 									<button type="button" class="ym-btn-secondary" style="padding:2px 8px; font-size:11px; flex-shrink:0;" data-clear-slot-draft-place="1">解除</button>
 								</div>
 							` : (quickOptions.length ? `
@@ -4414,7 +4414,7 @@
 								</select>
 							` : '<div style="font-size:11.5px; color:var(--ym-color-text-muted); padding:4px 0;">選択できる候補がありません。</div>')}
 							<div style="margin-top:6px;">
-								<button type="button" class="ym-btn-secondary" style="width:100%;" data-slot-add-item="${escapeHtml(slotKey)}">${draftPlace ? '地点を変更する' : '候補以外の場所を追加する'}</button>
+								<button type="button" class="ym-btn-secondary" style="width:100%;" data-slot-add-item="${escapeHtml(slotKey)}">${draftPlace ? '場所を変更する' : '候補以外の場所を追加する'}</button>
 							</div>
 						</div>
 						<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">
@@ -4458,8 +4458,8 @@
 					const startOpts = QUARTER_HOURS_OPTIONS.map(t => `<option value="${t}" ${t === it.custom_time ? 'selected' : ''}>${t}</option>`).join('');
 					const endOpts = QUARTER_HOURS_OPTIONS.map(t => `<option value="${t}" ${t === endVal ? 'selected' : ''}>${t}</option>`).join('');
 					const spotSelectOpts = [
-						`<option value="none" ${(sid === 0 && !hasPrivatePlace) ? 'selected' : ''}>地点なし（自由予定）</option>`,
-						...(hasPrivatePlace ? [`<option value="private" selected>${escapeHtml((it.place && it.place.place_name) || '指定地点')}（しおり限定）</option>`] : []),
+						`<option value="none" ${(sid === 0 && !hasPrivatePlace) ? 'selected' : ''}>場所なし（自由予定）</option>`,
+						...(hasPrivatePlace ? [`<option value="private" selected>${escapeHtml((it.place && it.place.place_name) || '指定した場所')}（しおり限定）</option>`] : []),
 						...Array.from(editableSpotMap.values()).map(sp => `<option value="spot:${sp.id}" ${Number(sp.id) === sid ? 'selected' : ''}>${escapeHtml(sp.place_name)}</option>`)
 					].join('');
 					return `
@@ -4471,7 +4471,7 @@
 							` : ''}
 							${(owner && !isProtected && !isGoods) ? `
 								<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
-									<label style="font-size:11px; display:flex; align-items:center; gap:6px; flex:1; min-width:160px;">地点:
+									<label style="font-size:11px; display:flex; align-items:center; gap:6px; flex:1; min-width:160px;">場所:
 										<select class="ym-sort-select" style="flex:1; min-width:0;" data-slot-spot-idx="${idx}">${spotSelectOpts}</select>
 									</label>
 									<button type="button" class="ym-btn-secondary" style="padding:3px 8px; font-size:11px; flex-shrink:0;" data-edit-item-map-idx="${idx}">${(sid > 0 || hasPrivatePlace) ? '地図で変更' : '地図で場所を選ぶ'}</button>
@@ -4671,7 +4671,7 @@
 							</div>
 							<button type="button" id="ym-shiori-add-candidate-btn" class="ym-btn-secondary" style="padding:4px 9px; font-size:11px; flex-shrink:0;">＋ 別の場所を追加</button>
 						</div>
-						${placingItem ? `<div style="font-size:11.5px; color:var(--ym-color-text); margin-top:6px; padding:5px 8px; background:var(--ym-color-bg-sub); border-radius:var(--ym-radius-sm);">「${escapeHtml(placingSpot ? placingSpot.place_name : (placingItem.custom_title || '候補地点'))}」を選択中：下の時間枠をタップして配置（もう一度「枠をタップ」で解除）</div>` : ''}
+						${placingItem ? `<div style="font-size:11.5px; color:var(--ym-color-text); margin-top:6px; padding:5px 8px; background:var(--ym-color-bg-sub); border-radius:var(--ym-radius-sm);">「${escapeHtml(placingSpot ? placingSpot.place_name : (placingItem.custom_title || '候補の場所'))}」を選択中：下の時間枠をタップして配置（もう一度「枠をタップ」で解除）</div>` : ''}
 						<div class="ym-candidate-list">${candidatesHtml}</div>
 					</div>
 					<div class="ym-shiori-zoom-bar">
@@ -4851,7 +4851,7 @@
 		if (commentWrap) commentWrap.style.display = isSlotLocationOnly ? 'none' : 'block';
 		const hotelBlurNote = document.getElementById('ym-hotel-blur-note');
 		if (hotelBlurNote) hotelBlurNote.style.display = 'none';
-		document.getElementById('ym-spot-submit-btn').textContent = mode === 'shiori_edit_place' ? '地点を変更' : (isSlotLocationOnly ? '地点を追加' : (isShiori ? 'しおりに追加' : '登録する'));
+		document.getElementById('ym-spot-submit-btn').textContent = mode === 'shiori_edit_place' ? '場所を変更' : (isSlotLocationOnly ? '場所を追加' : (isShiori ? 'しおりに追加' : '登録する'));
 
 		document.querySelectorAll('#ym-spot-private-grid .ym-push-btn').forEach(b => {
 			b.classList.toggle('selected', b.dataset.ptype === 'spot');
@@ -6143,7 +6143,7 @@
 					custom_title: '',
 					memo: '',
 					place: {
-						place_name: poi.place_name || '指定地点',
+						place_name: poi.place_name || '指定した場所',
 						address: poi.address || '',
 						business_hours: poi.business_hours || '',
 						google_place_id: poi.place_id || '',
@@ -6154,7 +6154,7 @@
 				closeMainSpotDrawer();
 				schedulePersistActiveShiori();
 				refreshMainMapPins();
-				showToast(`「${poi.place_name || '指定地点'}」をしおり候補に追加しました`);
+				showToast(`「${poi.place_name || '指定した場所'}」をしおり候補に追加しました`);
 				return;
 			}
 			if (e.target.id === 'ym-drawer-register-poi') {
@@ -7283,7 +7283,7 @@
 				if (found && found.item) {
 					const nextTitle = candTitleEl.value.trim();
 					const sid = Number(found.item.spot_id || 0);
-					found.item.custom_title = nextTitle || (sid > 0 ? '' : (found.item.item_type === 'goods' ? 'グッズ受け取り' : '候補地点'));
+					found.item.custom_title = nextTitle || (sid > 0 ? '' : (found.item.item_type === 'goods' ? 'グッズ受け取り' : '候補の場所'));
 					schedulePersistActiveShiori();
 				}
 				return;
@@ -8104,7 +8104,7 @@
 				if (mode === 'candidate') {
 					if (draftPlace) {
 						const existingSid = Number(draftPlace.existing_spot_id || 0);
-						const placeName = String(draftPlace.place_name || '').trim() || '指定地点';
+						const placeName = String(draftPlace.place_name || '').trim() || '指定した場所';
 						const newItem = {
 							item_type: existingSid > 0 ? 'spot' : 'custom',
 							status: 'scheduled',
@@ -8305,7 +8305,7 @@
 				openSpotModal({
 					mode: 'shiori_scheduled',
 					targetHour: slot,
-					modalTitle: `${slot} の地点を追加`,
+					modalTitle: `${slot} の場所を追加`,
 					venueId: state.activeShiori.venue_id
 				});
 				return;
