@@ -3626,6 +3626,18 @@ body.ym-shiori-dragging [data-drag-item-idx] {
 	text-overflow: ellipsis;
 }
 
+.ym-cal-row.is-drop-target,
+.ym-cal-slot-bg.is-drop-target {
+	background: #eef2f6;
+	outline: 2px dashed #333333;
+	outline-offset: -2px;
+}
+
+.ym-drag-ghost,
+.ym-drag-cancel-zone {
+	pointer-events: none;
+}
+
 .ym-drag-cancel-zone {
 	position: fixed;
 	left: 16px;

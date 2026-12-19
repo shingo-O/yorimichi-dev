@@ -7432,21 +7432,25 @@
 				}
 			};
 
+			// 移動中に毎回、指の座標からキャンセル領域／ドロップ先スロット（Y座標ベース）を判定して記憶する
+			let isOverCancelZone = false;
+			let activeDropHour = '';
+
 			const findDropTargetAt = (x, y) => {
-				const els = (typeof document.elementsFromPoint === 'function')
-					? document.elementsFromPoint(x, y)
-					: [document.elementFromPoint(x, y)].filter(Boolean);
 				let overCancel = false;
+				if (cancelZoneEl) {
+					const cz = cancelZoneEl.getBoundingClientRect();
+					overCancel = (y >= cz.top && y <= cz.bottom && x >= cz.left && x <= cz.right);
+				}
 				let calRow = null;
-				for (const el of els) {
-					if (!el) continue;
-					if (el.closest && el.closest('.ym-drag-cancel-zone')) {
-						overCancel = true;
-						break;
-					}
-					if (!calRow && el.closest) {
-						const row = el.closest('[data-cal-hour]');
-						if (row) calRow = row;
+				if (!overCancel) {
+					const rows = document.querySelectorAll('[data-cal-hour]');
+					for (const row of rows) {
+						const r = row.getBoundingClientRect();
+						if (r.height > 0 && y >= r.top && y < r.bottom && x >= r.left - 24 && x <= r.right + 24) {
+							calRow = row;
+							break;
+						}
 					}
 				}
 				return { overCancel, calRow };
@@ -7460,16 +7464,18 @@
 					ghostEl.style.top = `${clientY}px`;
 				}
 				const { overCancel, calRow } = findDropTargetAt(clientX, clientY);
+				isOverCancelZone = overCancel;
+				activeDropHour = (!overCancel && calRow) ? String(calRow.dataset.calHour || '') : '';
 				if (cancelZoneEl) {
 					cancelZoneEl.classList.toggle('is-over', overCancel);
 				}
 				if (hoveredRow && hoveredRow !== calRow) {
-					hoveredRow.classList.remove('drag-over');
+					hoveredRow.classList.remove('drag-over', 'is-drop-target');
 					hoveredRow = null;
 				}
 				if (!overCancel && calRow) {
 					hoveredRow = calRow;
-					hoveredRow.classList.add('drag-over');
+					hoveredRow.classList.add('drag-over', 'is-drop-target');
 				}
 			};
 
@@ -7537,9 +7543,10 @@
 				let overCancel = false;
 				let targetHour = '';
 				try {
-					const hit = findDropTargetAt(dropX, dropY);
-					overCancel = hit.overCancel;
-					targetHour = (!overCancel && hit.calRow) ? String(hit.calRow.dataset.calHour || '') : '';
+					// 離した座標で最終再判定し、取れなければ移動中に記憶した activeDropHour を使う
+					updateDragPosition(dropX, dropY);
+					overCancel = isOverCancelZone;
+					targetHour = overCancel ? '' : activeDropHour;
 				} finally {
 					cleanupDrag();
 				}
@@ -7559,7 +7566,9 @@
 				}
 			};
 
-			const onCancelOrBlur = () => {
+			const onCancelOrBlur = e => {
+				// タッチでドラッグ成立後の pointercancel はスクロール介入によるもの。touchend/touchcancel 側で確定・終了する
+				if (e && e.type === 'pointercancel' && e.pointerType === 'touch' && isDragging) return;
 				cleanupDrag();
 			};
 
@@ -7576,7 +7585,7 @@
 				window.removeEventListener('blur', onCancelOrBlur);
 
 				if (hoveredRow) {
-					hoveredRow.classList.remove('drag-over');
+					hoveredRow.classList.remove('drag-over', 'is-drop-target');
 					hoveredRow = null;
 				}
 				if (ghostEl) {
@@ -7587,7 +7596,10 @@
 					cancelZoneEl.remove();
 					cancelZoneEl = null;
 				}
+				isOverCancelZone = false;
+				activeDropHour = '';
 				document.querySelectorAll('.ym-drag-cancel-zone, .ym-drag-ghost').forEach(el => el.remove());
+				document.querySelectorAll('.is-drop-target, .drag-over').forEach(el => el.classList.remove('is-drop-target', 'drag-over'));
 				document.body.classList.remove('ym-shiori-dragging');
 				isDragging = false;
 				activeDragIdx = null;
