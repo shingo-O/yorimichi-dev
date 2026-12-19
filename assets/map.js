@@ -4277,20 +4277,22 @@
 			const startOptsQuick = QUARTER_HOURS_OPTIONS.map(t => `<option value="${t}" ${t === slotKey ? 'selected' : ''}>${t}</option>`).join('');
 			const endOptsQuick = QUARTER_HOURS_OPTIONS.map(t => `<option value="${t}" ${t === defaultEnd ? 'selected' : ''}>${t}</option>`).join('');
 
-			const placedSpotIds = new Set(allItems.filter(it => it.item_type !== 'candidate' && Number(it.spot_id) > 0).map(it => Number(it.spot_id)));
 			const quickOptions = [];
+			const seenQuickSpotIds = new Set();
 			candidates.forEach(({ it, idx }) => {
-				const sp = it.spot_id ? getSpotById(it.spot_id) : null;
-				const label = sp ? sp.place_name : (it.custom_title || '候補地点');
-				quickOptions.push(`<option value="cand:${idx}">[候補] ${escapeHtml(label)}</option>`);
+				if (!isShioriItemCandidate(it)) return;
+				const sid = Number(it.spot_id || 0);
+				if (sid > 0) {
+					if (seenQuickSpotIds.has(sid)) return;
+					seenQuickSpotIds.add(sid);
+				}
+				const sp = resolveShioriItemSpot(it);
+				const label = String(it.custom_title || '').trim() || (sp ? sp.place_name : '候補地点');
+				quickOptions.push(`<option value="cand:${idx}">${escapeHtml(label)}</option>`);
 			});
 			const wishSpots = Array.from(state.wishlistSpotIds)
 				.map(id => getSpotById(id))
 				.filter(sp => sp && (planVenueId <= 0 || Number(sp.venue_id) === planVenueId));
-			wishSpots.forEach(sp => {
-				const placedTag = placedSpotIds.has(Number(sp.id)) ? '（配置済）' : '';
-				quickOptions.push(`<option value="spot:${sp.id}">[行きたい] ${escapeHtml(sp.place_name)}${placedTag}</option>`);
-			});
 
 			const defaultQuickMode = quickOptions.length ? 'candidate' : 'free';
 			const quickAddHtml = owner
