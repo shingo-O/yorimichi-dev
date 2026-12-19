@@ -3254,56 +3254,108 @@
 				const m = String(t || '').trim().match(/^(\d{1,2}):(\d{2})$/);
 				return m ? `${m[1].padStart(2, '0')}:${m[2]}` : '';
 			};
-			const rowsHtml = sortedDay.map(({ it, idx }, rowIndex) => {
+			const toMinutes = hm => {
+				const m = String(hm || '').match(/^(\d{2}):(\d{2})$/);
+				return m ? (Number(m[1]) * 60 + Number(m[2])) : null;
+			};
+			const renderBoundaryRow = hmLabel => `
+				<div class="ym-shiori-tl-boundary" aria-hidden="true">
+					<div class="ym-shiori-tl-time">${escapeHtml(hmLabel)}</div>
+					<div class="ym-shiori-tl-axis"><span class="ym-shiori-tl-tick"></span></div>
+					<div class="ym-shiori-tl-rule"></div>
+				</div>
+			`;
+			const renderGapRow = () => `
+				<div class="ym-shiori-tl-gap" aria-hidden="true">
+					<div class="ym-shiori-tl-time"></div>
+					<div class="ym-shiori-tl-axis"><span class="ym-shiori-tl-dash"></span></div>
+					<div class="ym-shiori-tl-main"></div>
+				</div>
+			`;
+
+			const chunks = [];
+			let prevBoundaryHm = '';
+			let prevBoundaryMin = null;
+
+			sortedDay.forEach(({ it, idx }) => {
 				const spot = it.spot_id ? getSpotById(it.spot_id) : null;
 				const title = spot ? spot.place_name : (it.custom_title || '予定');
 				const dur = Number(it.duration_minutes || 15);
 				const endStr = it.end_time || computeEndTime(it.custom_time, dur);
-				const nextIt = sortedDay[rowIndex + 1] ? sortedDay[rowIndex + 1].it : null;
-				const endNorm = normalizeHm(endStr);
-				const nextStartNorm = nextIt ? normalizeHm(nextIt.custom_time) : '';
-				const hideEndTime = Boolean(endNorm && nextStartNorm && endNorm === nextStartNorm);
+				const startHm = normalizeHm(it.custom_time);
+				const startMin = toMinutes(startHm);
+				const endHm = normalizeHm(endStr);
+				const endMin = toMinutes(endHm);
+				const hasRange = Boolean(endHm && endMin !== null && startMin !== null && endMin > startMin);
+
 				const detailKey = `${keyPrefix}:d${dayNum}:${idx}`;
 				const isOpen = openDetailKey === detailKey;
 				const memoText = String(it.memo || '').trim();
 				const routeUrl = resolveItemRouteLink(it, spot, v);
 				const hoursHtml = spot ? renderBusinessHoursHtml(spot, true) : '';
 				const itemAccent = getShioriItemAccentKey(it, spot);
-				const timeRangeLabel = `${it.custom_time || ''}${endStr ? '〜' + endStr : ''}`;
-				return `
-					<div class="ym-shiori-view-card ${isOpen ? 'is-detail-open' : ''}" data-cat-accent="${itemAccent}" ${openAttr}="${escapeHtml(detailKey)}">
-						<div class="ym-shiori-view-row">
-							<div class="ym-shiori-view-time">
-								<span class="ym-shiori-time-start">${escapeHtml(it.custom_time)}</span>
-								${(endStr && !hideEndTime) ? `<span class="ym-shiori-time-end">${escapeHtml(endStr)}</span>` : ''}
-							</div>
-							<div class="ym-shiori-tl-axis" aria-hidden="true">
-								<span class="ym-shiori-tl-dot"></span>
-								<span class="ym-shiori-tl-line"></span>
-							</div>
-							<div class="ym-shiori-view-main">
+				const timeRangeLabel = `${startHm || it.custom_time || ''}${hasRange ? '〜' + endHm : ''}`;
+
+				const detailBoxHtml = isOpen ? `
+					<div class="ym-cal-inline-detail ym-shiori-tl-detail">
+						${timeRangeLabel ? `<div style="font-size:11px; color:var(--ym-color-text-muted); margin-bottom:4px;">時間帯: ${escapeHtml(timeRangeLabel)}</div>` : ''}
+						${hoursHtml}
+						${memoText ? `<div style="font-size:12px; color:var(--ym-color-text); margin:4px 0 6px; white-space:pre-wrap;">${escapeHtml(memoText)}</div>` : ''}
+						<div style="display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-top:4px;">
+							${routeUrl ? `<a href="${routeUrl}" target="_blank" rel="noopener" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;">Googleマップ経路 ↗</a>` : '<span></span>'}
+							<button type="button" class="ym-btn-secondary" style="padding:4px 9px; font-size:11px;" ${closeAttr}>閉じる</button>
+						</div>
+					</div>
+				` : '';
+
+				if (prevBoundaryHm !== '') {
+					if (startMin !== null && prevBoundaryMin !== null && startMin > prevBoundaryMin) {
+						chunks.push(renderGapRow());
+					}
+				}
+
+				if (hasRange) {
+					const needStartBoundary = (prevBoundaryHm === '' || startHm !== prevBoundaryHm);
+					if (needStartBoundary) {
+						chunks.push(renderBoundaryRow(startHm || it.custom_time));
+					}
+					chunks.push(`
+						<div class="ym-shiori-tl-segment ${isOpen ? 'is-detail-open' : ''}" data-cat-accent="${itemAccent}" ${openAttr}="${escapeHtml(detailKey)}">
+							<div class="ym-shiori-tl-time"></div>
+							<div class="ym-shiori-tl-axis" aria-hidden="true"><span class="ym-shiori-tl-bar"></span></div>
+							<div class="ym-shiori-tl-main">
 								<div class="ym-cal-event-head">
 									<strong class="ym-shiori-tl-title">${escapeHtml(title)}</strong>
 									<span class="ym-shiori-tl-toggle">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span>
 								</div>
 								${(!isOpen && memoText) ? `<div class="ym-cal-event-memo-preview">${escapeHtml(memoText)}</div>` : ''}
-								${isOpen ? `
-									<div class="ym-cal-inline-detail ym-shiori-tl-detail">
-										${timeRangeLabel ? `<div style="font-size:11px; color:var(--ym-color-text-muted); margin-bottom:4px;">時間帯: ${escapeHtml(timeRangeLabel)}</div>` : ''}
-										${hoursHtml}
-										${memoText ? `<div style="font-size:12px; color:var(--ym-color-text); margin:4px 0 6px; white-space:pre-wrap;">${escapeHtml(memoText)}</div>` : ''}
-										<div style="display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-top:4px;">
-											${routeUrl ? `<a href="${routeUrl}" target="_blank" rel="noopener" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;">Googleマップ経路 ↗</a>` : '<span></span>'}
-											<button type="button" class="ym-btn-secondary" style="padding:4px 9px; font-size:11px;" ${closeAttr}>閉じる</button>
-										</div>
-									</div>
-								` : ''}
+								${detailBoxHtml}
 							</div>
 						</div>
-					</div>
-				`;
-			}).join('');
-			return `<div class="ym-shiori-view-list">${rowsHtml}</div>`;
+					`);
+					chunks.push(renderBoundaryRow(endHm));
+					prevBoundaryHm = endHm;
+					prevBoundaryMin = endMin;
+				} else {
+					chunks.push(`
+						<div class="ym-shiori-tl-point ${isOpen ? 'is-detail-open' : ''}" data-cat-accent="${itemAccent}" ${openAttr}="${escapeHtml(detailKey)}">
+							<div class="ym-shiori-tl-time">${escapeHtml(startHm || it.custom_time || '')}</div>
+							<div class="ym-shiori-tl-axis" aria-hidden="true"><span class="ym-shiori-tl-dot"></span></div>
+							<div class="ym-shiori-tl-main">
+								<div class="ym-cal-event-head">
+									<strong class="ym-shiori-tl-title">${escapeHtml(title)}</strong>
+									<span class="ym-shiori-tl-toggle">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span>
+								</div>
+								${(!isOpen && memoText) ? `<div class="ym-cal-event-memo-preview">${escapeHtml(memoText)}</div>` : ''}
+								${detailBoxHtml}
+							</div>
+						</div>
+					`);
+					prevBoundaryHm = startHm;
+					prevBoundaryMin = startMin;
+				}
+			});
+			return `<div class="ym-shiori-view-list">${chunks.join('')}</div>`;
 		};
 
 		if (viewTab === 'matrix' || viewTab === 'all') {
