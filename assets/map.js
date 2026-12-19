@@ -1582,8 +1582,7 @@
 					<main id="ym-panel-content" class="ym-panel"></main>
 
 					<footer class="ym-footer-note">
-						※本サイトは『ずっと真夜中でいいのに。』を応援するファンによる非公式・個人運営の共有ツールです。<br>
-						※混雑表示はしおり登録組数をもとにした目安であり、実際の営業・混雑状況を保証するものではありません。
+						※本サイトは『ずっと真夜中でいいのに。』を応援するファンによる非公式・個人運営の共有ツールです。
 					</footer>
 				</div>
 			</div>
@@ -7413,12 +7412,10 @@
 				applyDropToHour(idx, hour);
 			});
 
-			// 長押しポインタドラッグ（スマホ・PC共通：候補配置＆配置済み予定の時間変更＋キャンセル領域＋上下自動スクロール）
+			// 長押しポインタドラッグ（スマホ・PC共通：setPointerCapture不使用・全終了経路でcleanupDrag保証）
 			let holdTimer = null;
 			let activeDragIdx = null;
-			let activePointerId = null;
-			let activeDragSourceEl = null;
-			let isPointerDragging = false;
+			let isDragging = false;
 			let startX = 0;
 			let startY = 0;
 			let lastClientX = 0;
@@ -7435,30 +7432,24 @@
 				}
 			};
 
-			const cleanupPointerDrag = () => {
-				clearTimeout(holdTimer);
-				holdTimer = null;
-				stopAutoScroll();
-				if (activeDragSourceEl && activePointerId !== null) {
-					try { activeDragSourceEl.releasePointerCapture(activePointerId); } catch (err) {}
+			const findDropTargetAt = (x, y) => {
+				const els = (typeof document.elementsFromPoint === 'function')
+					? document.elementsFromPoint(x, y)
+					: [document.elementFromPoint(x, y)].filter(Boolean);
+				let overCancel = false;
+				let calRow = null;
+				for (const el of els) {
+					if (!el) continue;
+					if (el.closest && el.closest('.ym-drag-cancel-zone')) {
+						overCancel = true;
+						break;
+					}
+					if (!calRow && el.closest) {
+						const row = el.closest('[data-cal-hour]');
+						if (row) calRow = row;
+					}
 				}
-				if (hoveredRow) {
-					hoveredRow.classList.remove('drag-over');
-					hoveredRow = null;
-				}
-				if (ghostEl) {
-					ghostEl.remove();
-					ghostEl = null;
-				}
-				if (cancelZoneEl) {
-					cancelZoneEl.remove();
-					cancelZoneEl = null;
-				}
-				document.body.classList.remove('ym-shiori-dragging');
-				isPointerDragging = false;
-				activeDragIdx = null;
-				activePointerId = null;
-				activeDragSourceEl = null;
+				return { overCancel, calRow };
 			};
 
 			const updateDragPosition = (clientX, clientY) => {
@@ -7468,28 +7459,22 @@
 					ghostEl.style.left = `${clientX}px`;
 					ghostEl.style.top = `${clientY}px`;
 				}
-				let overCancel = false;
+				const { overCancel, calRow } = findDropTargetAt(clientX, clientY);
 				if (cancelZoneEl) {
-					const czRect = cancelZoneEl.getBoundingClientRect();
-					overCancel = (clientY >= czRect.top && clientY <= czRect.bottom && clientX >= czRect.left && clientX <= czRect.right);
 					cancelZoneEl.classList.toggle('is-over', overCancel);
 				}
-				if (hoveredRow) {
+				if (hoveredRow && hoveredRow !== calRow) {
 					hoveredRow.classList.remove('drag-over');
 					hoveredRow = null;
 				}
-				if (!overCancel) {
-					const elUnder = document.elementFromPoint(clientX, clientY);
-					const row = elUnder ? elUnder.closest('[data-cal-hour]') : null;
-					if (row) {
-						hoveredRow = row;
-						hoveredRow.classList.add('drag-over');
-					}
+				if (!overCancel && calRow) {
+					hoveredRow = calRow;
+					hoveredRow.classList.add('drag-over');
 				}
 			};
 
 			const runAutoScrollLoop = () => {
-				if (!isPointerDragging) {
+				if (!isDragging) {
 					stopAutoScroll();
 					return;
 				}
@@ -7509,94 +7494,55 @@
 				scrollRafId = requestAnimationFrame(runAutoScrollLoop);
 			};
 
-			// 長押し中のブラウザ標準コンテキストメニューを抑止
-			containerEl.addEventListener('contextmenu', e => {
-				if (isPointerDragging || activeDragIdx !== null) {
-					e.preventDefault();
-				}
-			});
-
-			containerEl.addEventListener('pointerdown', e => {
-				if (!state.activeShiori || !isShioriEditing()) return;
-				if (e.button !== 0 && e.pointerType === 'mouse') return;
-				if (e.target.closest('button') || e.target.closest('a') || e.target.closest('select') || e.target.closest('textarea') || e.target.closest('input') || e.target.closest('.ym-cal-inline-detail') || e.target.closest('.ym-cal-event-detail-toggle')) return;
-				const dragEl = e.target.closest('[data-drag-item-idx]');
-				if (!dragEl) return;
-
-				const idx = Number(dragEl.dataset.dragItemIdx);
-				const item = state.activeShiori.items[idx];
-				if (!item) return;
-
-				startX = e.clientX;
-				startY = e.clientY;
-				lastClientX = e.clientX;
-				lastClientY = e.clientY;
-				activeDragIdx = idx;
-				activePointerId = e.pointerId;
-				activeDragSourceEl = dragEl;
-
-				clearTimeout(holdTimer);
-				holdTimer = setTimeout(() => {
-					isPointerDragging = true;
-					document.body.classList.add('ym-shiori-dragging');
-					if (activeDragSourceEl && activePointerId !== null) {
-						try { activeDragSourceEl.setPointerCapture(activePointerId); } catch (err) {}
-					}
-					const spot = item.spot_id ? getSpotById(item.spot_id) : null;
-					const label = spot ? spot.place_name : (item.custom_title || '予定');
-
-					ghostEl = document.createElement('div');
-					ghostEl.className = 'ym-drag-ghost';
-					ghostEl.textContent = label;
-					ghostEl.style.left = `${lastClientX}px`;
-					ghostEl.style.top = `${lastClientY}px`;
-					document.body.appendChild(ghostEl);
-
-					cancelZoneEl = document.createElement('div');
-					cancelZoneEl.className = 'ym-drag-cancel-zone';
-					cancelZoneEl.textContent = 'ここに離すとキャンセル';
-					document.body.appendChild(cancelZoneEl);
-
-					if (navigator.vibrate) {
-						try { navigator.vibrate(15); } catch (err) {}
-					}
-					runAutoScrollLoop();
-				}, 320);
-			});
-
-			window.addEventListener('pointermove', e => {
+			const onPointerMove = e => {
 				if (activeDragIdx === null) return;
-				if (activePointerId !== null && e.pointerId !== activePointerId) return;
-				if (!isPointerDragging) {
+				if (!isDragging) {
 					if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) {
-						cleanupPointerDrag();
+						cleanupDrag();
 					}
 					return;
 				}
 				e.preventDefault();
 				updateDragPosition(e.clientX, e.clientY);
-			}, { passive: false });
+			};
 
-			// スマホ実機でドラッグ中のスクロール横取り（pointercancel）を防ぐためtouchmoveでも抑止・追跡
-			window.addEventListener('touchmove', e => {
-				if (!isPointerDragging) return;
+			const onTouchMove = e => {
+				if (!isDragging) return;
 				e.preventDefault();
 				if (e.touches && e.touches[0]) {
 					updateDragPosition(e.touches[0].clientX, e.touches[0].clientY);
 				}
-			}, { passive: false });
+			};
 
-			const finishPointerDrag = e => {
-				if (activeDragIdx === null) return;
-				if (e && e.pointerId !== undefined && activePointerId !== null && e.pointerId !== activePointerId) return;
-				if (!isPointerDragging) {
-					cleanupPointerDrag();
+			const finishDrag = e => {
+				if (activeDragIdx === null) {
+					cleanupDrag();
+					return;
+				}
+				if (!isDragging) {
+					cleanupDrag();
 					return;
 				}
 				const droppedIdx = activeDragIdx;
-				const overCancel = Boolean(cancelZoneEl && cancelZoneEl.classList.contains('is-over'));
-				const targetHour = (!overCancel && hoveredRow) ? hoveredRow.dataset.calHour : '';
-				cleanupPointerDrag();
+				let dropX = lastClientX;
+				let dropY = lastClientY;
+				if (e && e.changedTouches && e.changedTouches[0]) {
+					dropX = e.changedTouches[0].clientX;
+					dropY = e.changedTouches[0].clientY;
+				} else if (e && typeof e.clientX === 'number' && typeof e.clientY === 'number' && (e.clientX !== 0 || e.clientY !== 0)) {
+					dropX = e.clientX;
+					dropY = e.clientY;
+				}
+
+				let overCancel = false;
+				let targetHour = '';
+				try {
+					const hit = findDropTargetAt(dropX, dropY);
+					overCancel = hit.overCancel;
+					targetHour = (!overCancel && hit.calRow) ? String(hit.calRow.dataset.calHour || '') : '';
+				} finally {
+					cleanupDrag();
+				}
 
 				const suppressClick = ev => {
 					ev.stopPropagation();
@@ -7613,15 +7559,96 @@
 				}
 			};
 
-			window.addEventListener('pointerup', finishPointerDrag);
-			window.addEventListener('touchend', e => {
-				if (isPointerDragging) finishPointerDrag(e);
-			});
-			window.addEventListener('pointercancel', e => {
-				if (activePointerId !== null && e.pointerId !== activePointerId) return;
-				if (!isPointerDragging) {
-					cleanupPointerDrag();
+			const onCancelOrBlur = () => {
+				cleanupDrag();
+			};
+
+			const cleanupDrag = () => {
+				clearTimeout(holdTimer);
+				holdTimer = null;
+				stopAutoScroll();
+				window.removeEventListener('pointermove', onPointerMove);
+				window.removeEventListener('pointerup', finishDrag);
+				window.removeEventListener('pointercancel', onCancelOrBlur);
+				window.removeEventListener('touchmove', onTouchMove);
+				window.removeEventListener('touchend', finishDrag);
+				window.removeEventListener('touchcancel', onCancelOrBlur);
+				window.removeEventListener('blur', onCancelOrBlur);
+
+				if (hoveredRow) {
+					hoveredRow.classList.remove('drag-over');
+					hoveredRow = null;
 				}
+				if (ghostEl) {
+					ghostEl.remove();
+					ghostEl = null;
+				}
+				if (cancelZoneEl) {
+					cancelZoneEl.remove();
+					cancelZoneEl = null;
+				}
+				document.querySelectorAll('.ym-drag-cancel-zone, .ym-drag-ghost').forEach(el => el.remove());
+				document.body.classList.remove('ym-shiori-dragging');
+				isDragging = false;
+				activeDragIdx = null;
+			};
+
+			containerEl.addEventListener('contextmenu', e => {
+				if (isDragging || activeDragIdx !== null) {
+					e.preventDefault();
+				}
+			});
+
+			containerEl.addEventListener('pointerdown', e => {
+				if (!state.activeShiori || !isShioriEditing()) return;
+				if (e.button !== 0 && e.pointerType === 'mouse') return;
+				if (e.target.closest('button') || e.target.closest('a') || e.target.closest('select') || e.target.closest('textarea') || e.target.closest('input') || e.target.closest('.ym-cal-inline-detail') || e.target.closest('.ym-cal-event-detail-toggle')) return;
+				const dragEl = e.target.closest('[data-drag-item-idx]');
+				if (!dragEl) return;
+
+				const idx = Number(dragEl.dataset.dragItemIdx);
+				const item = state.activeShiori.items[idx];
+				if (!item) return;
+
+				cleanupDrag();
+				startX = e.clientX;
+				startY = e.clientY;
+				lastClientX = e.clientX;
+				lastClientY = e.clientY;
+				activeDragIdx = idx;
+
+				window.addEventListener('pointermove', onPointerMove, { passive: false });
+				window.addEventListener('pointerup', finishDrag);
+				window.addEventListener('pointercancel', onCancelOrBlur);
+				window.addEventListener('touchmove', onTouchMove, { passive: false });
+				window.addEventListener('touchend', finishDrag);
+				window.addEventListener('touchcancel', onCancelOrBlur);
+				window.addEventListener('blur', onCancelOrBlur);
+
+				holdTimer = setTimeout(() => {
+					if (activeDragIdx === null) return;
+					isDragging = true;
+					document.body.classList.add('ym-shiori-dragging');
+					const spot = item.spot_id ? getSpotById(item.spot_id) : null;
+					const label = spot ? spot.place_name : (item.custom_title || '予定');
+
+					ghostEl = document.createElement('div');
+					ghostEl.className = 'ym-drag-ghost';
+					ghostEl.textContent = label;
+					ghostEl.style.left = `${lastClientX}px`;
+					ghostEl.style.top = `${lastClientY}px`;
+					document.body.appendChild(ghostEl);
+
+					cancelZoneEl = document.createElement('div');
+					cancelZoneEl.className = 'ym-drag-cancel-zone';
+					cancelZoneEl.textContent = 'キャンセル';
+					document.body.appendChild(cancelZoneEl);
+
+					if (navigator.vibrate) {
+						try { navigator.vibrate(15); } catch (err) {}
+					}
+					runAutoScrollLoop();
+				}, 320);
 			});
 		}
 
