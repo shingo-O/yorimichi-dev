@@ -6404,6 +6404,32 @@
 		async function handlePanelClickEvent(rootEl, e) {
 			if (e.target.id === 'ym-sort-questions' || e.target.id === 'ym-sort-spots') return;
 
+			// 配置済み予定の「×」ボタン（候補へ戻す / キャンセル）を最優先で処理
+			const cancelItemBtn = e.target.closest('[data-cancel-shiori-item]');
+			if (cancelItemBtn && state.activeShiori) {
+				e.preventDefault();
+				e.stopPropagation();
+				const idx = Number(cancelItemBtn.dataset.cancelShioriItem);
+				const target = Number.isInteger(idx) ? state.activeShiori.items[idx] : null;
+				if (target) {
+					const sid = Number(target.spot_id || 0);
+					const isRestorable = sid > 0 || String(target.custom_title || '').trim() === 'グッズ受け取り';
+					if (isRestorable) {
+						if (sid > 0) unmarkCandidateDismissedForAllPlans(sid);
+						target.item_type = 'candidate';
+						target.custom_time = '';
+						target.end_time = '';
+						schedulePersistActiveShiori();
+						showToast('候補に戻しました');
+					} else {
+						state.activeShiori.items.splice(idx, 1);
+						schedulePersistActiveShiori();
+						showToast('予定をキャンセルしました');
+					}
+				}
+				return;
+			}
+
 			const createQQueryBtn = e.target.closest('[data-create-q-with-query]');
 			if (createQQueryBtn) {
 				const query = createQQueryBtn.dataset.createQWithQuery || '';
@@ -7203,30 +7229,6 @@
 				return;
 			}
 
-			const cancelItemBtn = e.target.closest('[data-cancel-shiori-item]');
-			if (cancelItemBtn && state.activeShiori) {
-				e.stopPropagation();
-				const idx = Number(cancelItemBtn.dataset.cancelShioriItem);
-				const target = state.activeShiori.items[idx];
-				if (target) {
-					const sid = Number(target.spot_id || 0);
-					const isRestorable = sid > 0 || String(target.custom_title || '').trim() === 'グッズ受け取り';
-					if (isRestorable) {
-						if (sid > 0) unmarkCandidateDismissedForAllPlans(sid);
-						target.item_type = 'candidate';
-						target.custom_time = '';
-						target.end_time = '';
-						schedulePersistActiveShiori();
-						showToast('候補に戻しました');
-					} else {
-						state.activeShiori.items.splice(idx, 1);
-						schedulePersistActiveShiori();
-						showToast('予定をキャンセルしました');
-					}
-				}
-				return;
-			}
-
 			const rmItemBtn = e.target.closest('[data-remove-shiori-item]');
 			if (rmItemBtn && state.activeShiori) {
 				const idx = Number(rmItemBtn.dataset.removeShioriItem);
@@ -7277,6 +7279,7 @@
 					state.selectedCandidateIndex = null;
 					state.selectedShioriSlot = hour;
 					schedulePersistActiveShiori();
+					showToast(`${hour} に配置しました`);
 				} else if (!e.target.closest('.ym-cal-event-card')) {
 					state.selectedShioriSlot = (state.selectedShioriSlot === hour) ? '' : hour;
 					rerenderCurrentShioriHost();
@@ -7364,22 +7367,25 @@
 			if (!containerEl) return;
 
 			const applyDropToHour = (idx, hour) => {
-				if (idx === null || !state.activeShiori || !state.activeShiori.items[idx]) return;
+				if (idx === null || !Number.isInteger(idx) || !state.activeShiori || !Array.isArray(state.activeShiori.items) || !state.activeShiori.items[idx]) return;
 				const prevScrollY = window.scrollY;
 				const item = state.activeShiori.items[idx];
 				const wasScheduled = item.item_type !== 'candidate' && Boolean(item.custom_time);
 				const dur = resolvePlacementDurationMinutes(item, wasScheduled);
+				const spot = item.spot_id ? getSpotById(item.spot_id) : null;
+				const label = spot ? spot.place_name : (item.custom_title || '予定');
 				item.item_type = item.spot_id ? 'spot' : 'custom';
 				item.day_number = state.activeShioriDay;
 				item.custom_time = hour;
 				item.duration_minutes = dur;
 				item.end_time = computeEndTime(hour, dur);
+				state.selectedCandidateIndex = null;
 				state.selectedShioriSlot = floorToZoomStep(hour, state.shioriZoom);
 				schedulePersistActiveShiori();
 				if (Math.abs(window.scrollY - prevScrollY) > 4) {
 					window.scrollTo(0, prevScrollY);
 				}
-				showToast(wasScheduled ? `${hour} へ時間を変更しました` : `${hour} に配置しました`);
+				showToast(wasScheduled ? `「${label}」を ${hour} へ変更しました` : `「${label}」を ${hour} に配置しました`);
 			};
 
 			// HTML5 ドラッグ（PCマウス）
@@ -7448,10 +7454,11 @@
 				}
 				let calRow = null;
 				if (!overCancel) {
-					const rows = document.querySelectorAll('[data-cal-hour]');
+					const scopedRows = containerEl.querySelectorAll('[data-cal-hour]');
+					const rows = scopedRows.length ? scopedRows : document.querySelectorAll('[data-cal-hour]');
 					for (const row of rows) {
 						const r = row.getBoundingClientRect();
-						if (r.height > 0 && y >= r.top && y < r.bottom && x >= r.left - 24 && x <= r.right + 24) {
+						if (r.height > 0 && y >= r.top && y < r.bottom && x >= r.left - 80 && x <= r.right + 32) {
 							calRow = row;
 							break;
 						}
@@ -7546,13 +7553,14 @@
 					dropY = e.clientY;
 				}
 
+				const prevDropHour = activeDropHour;
 				let overCancel = false;
 				let targetHour = '';
 				try {
-					// 離した座標で最終再判定し、取れなければ移動中に記憶した activeDropHour を使う
+					// 離した座標で最終再判定し、取れなければ移動中に記憶した prevDropHour をフォールバック使用する
 					updateDragPosition(dropX, dropY);
 					overCancel = isOverCancelZone;
-					targetHour = overCancel ? '' : activeDropHour;
+					targetHour = overCancel ? '' : (activeDropHour || prevDropHour);
 				} finally {
 					// 2. 先にクリーンアップ
 					cleanupDrag();
@@ -7632,7 +7640,7 @@
 			containerEl.addEventListener('pointerdown', e => {
 				if (!state.activeShiori || !isShioriEditing()) return;
 				if (e.button !== 0 && e.pointerType === 'mouse') return;
-				if (e.target.closest('button') || e.target.closest('a') || e.target.closest('select') || e.target.closest('textarea') || e.target.closest('input') || e.target.closest('.ym-cal-inline-detail') || e.target.closest('.ym-cal-event-detail-toggle')) return;
+				if (e.target.closest('[data-cancel-shiori-item], button, a, select, textarea, input, .ym-cal-inline-detail, .ym-cal-event-detail-toggle')) return;
 				const dragEl = e.target.closest('[data-drag-item-idx]');
 				if (!dragEl) return;
 

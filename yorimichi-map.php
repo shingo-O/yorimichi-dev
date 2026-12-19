@@ -1503,9 +1503,12 @@ function ym_render_settings_page(): void {
 function ym_render_map_shortcode(): string {
 	$browser_key = ym_get_browser_maps_key();
 
-	wp_enqueue_style( 'ym-map-css', YM_URL . 'assets/map.css', array(), YM_VERSION );
+	$map_css_ver = file_exists( YM_PATH . 'assets/map.css' ) ? (string) filemtime( YM_PATH . 'assets/map.css' ) : YM_VERSION;
+	$map_js_ver  = file_exists( YM_PATH . 'assets/map.js' ) ? (string) filemtime( YM_PATH . 'assets/map.js' ) : YM_VERSION;
+
+	wp_enqueue_style( 'ym-map-css', YM_URL . 'assets/map.css', array(), $map_css_ver );
 	// Google Maps JavaScript API は map.js 側で地図表示・操作時に Lazy Load する
-	wp_enqueue_script( 'ym-map-js', YM_URL . 'assets/map.js', array(), YM_VERSION, true );
+	wp_enqueue_script( 'ym-map-js', YM_URL . 'assets/map.js', array(), $map_js_ver, true );
 
 	$cache_info = ym_ensure_snapshot();
 
