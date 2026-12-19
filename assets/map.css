@@ -2123,11 +2123,16 @@ body.ym-fullscreen-body #wpadminbar {
 }
 
 .ym-cal-inline-item {
-	padding: 7px 8px;
-	margin-bottom: 6px;
-	background: var(--ym-color-bg-base);
-	border: 1px solid var(--ym-color-border);
-	border-radius: var(--ym-radius-sm);
+	padding: 8px 0 4px;
+	margin-bottom: 4px;
+	background: transparent;
+	border: none;
+	border-radius: 0;
+}
+
+.ym-cal-inline-item + .ym-cal-inline-item {
+	border-top: 1px solid #dddddd;
+	padding-top: 10px;
 }
 
 .ym-shiori-bottom-save-bar {
