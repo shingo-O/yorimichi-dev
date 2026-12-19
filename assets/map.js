@@ -4287,12 +4287,12 @@
 			const quickAddHtml = owner
 				? `
 					<div class="ym-slot-quick-add">
+						<div style="margin-bottom:6px;">
+							<input type="text" class="ym-input" style="width:100%; padding:5px 8px; font-size:12px;" data-quick-add-free-title="1" maxlength="80" placeholder="予定内容（任意・空欄なら場所名）">
+						</div>
 						<div style="display:flex; gap:6px; margin-bottom:8px;">
 							<button type="button" class="${defaultQuickMode === 'candidate' ? 'ym-btn-primary' : 'ym-btn-secondary'}" style="flex:1; padding:5px 8px; font-size:11.5px;" data-quick-add-mode="candidate">地点を登録する</button>
 							<button type="button" class="${defaultQuickMode === 'free' ? 'ym-btn-primary' : 'ym-btn-secondary'}" style="flex:1; padding:5px 8px; font-size:11.5px;" data-quick-add-mode="free">地点を登録しない</button>
-						</div>
-						<div data-quick-add-panel="free" ${defaultQuickMode === 'free' ? '' : 'hidden'} style="margin-bottom:6px;">
-							<input type="text" class="ym-input" style="width:100%; padding:5px 8px; font-size:12px;" data-quick-add-free-title="1" maxlength="80" placeholder="予定名を入力（例：移動・休憩・合流）">
 						</div>
 						<div data-quick-add-panel="candidate" ${defaultQuickMode === 'candidate' ? '' : 'hidden'} style="margin-bottom:6px;">
 							${quickOptions.length ? `
@@ -4314,13 +4314,25 @@
 				`
 				: '';
 
+			const editableSpotMap = new Map();
+			candidates.forEach(({ it }) => {
+				const sp = resolveShioriItemSpot(it);
+				if (sp && Number(sp.id) > 0) editableSpotMap.set(Number(sp.id), sp);
+			});
+			wishSpots.forEach(sp => {
+				if (sp && Number(sp.id) > 0) editableSpotMap.set(Number(sp.id), sp);
+			});
+
 			const itemsHtml = eventsList.length
 				? eventsList.map(({ it, idx, key }) => {
 					const itemKey = key || getShioriItemKey(it);
 					const sid = Number(it.spot_id || 0);
 					const spot = resolveShioriItemSpot(it);
-					const title = spot ? spot.place_name : (it.custom_title || '予定');
-					const isFreeCustom = sid === 0 && !isProtectedLiveScheduleItem(it) && it.item_type !== 'goods' && String(it.custom_title || '').trim() !== 'グッズ受け取り';
+					if (spot && sid > 0 && !editableSpotMap.has(sid)) editableSpotMap.set(sid, spot);
+					const title = String(it.custom_title || '').trim() || (spot ? spot.place_name : '予定');
+					const isProtected = isProtectedLiveScheduleItem(it);
+					const isGoods = it.item_type === 'goods' || String(it.custom_title || '').trim() === 'グッズ受け取り';
+					const isFreeCustom = sid === 0 && !isProtected && !isGoods;
 					const routeUrl = isFreeCustom ? '' : resolveItemRouteLink(it, spot, v);
 					const dur = Number(it.duration_minutes || 15);
 					const endVal = it.end_time || computeEndTime(it.custom_time, dur);
@@ -4330,18 +4342,29 @@
 						: '';
 					const startOpts = QUARTER_HOURS_OPTIONS.map(t => `<option value="${t}" ${t === it.custom_time ? 'selected' : ''}>${t}</option>`).join('');
 					const endOpts = QUARTER_HOURS_OPTIONS.map(t => `<option value="${t}" ${t === endVal ? 'selected' : ''}>${t}</option>`).join('');
+					const spotSelectOpts = [
+						`<option value="0" ${sid === 0 ? 'selected' : ''}>地点なし（自由予定）</option>`,
+						...Array.from(editableSpotMap.values()).map(sp => `<option value="${sp.id}" ${Number(sp.id) === sid ? 'selected' : ''}>${escapeHtml(sp.place_name)}</option>`)
+					].join('');
 					return `
 						<div class="ym-cal-inline-item">
-							${(owner && isFreeCustom) ? `
+							${(owner && !isProtected) ? `
 								<div style="margin-bottom:6px;">
-									<input type="text" class="ym-input" style="width:100%; padding:5px 8px; font-size:12.5px; font-weight:700;" maxlength="80" value="${escapeHtml(it.custom_title || '')}" placeholder="予定名を入力" data-slot-title-idx="${idx}">
+									<input type="text" class="ym-input" style="width:100%; padding:5px 8px; font-size:12.5px; font-weight:700;" maxlength="80" value="${escapeHtml(it.custom_title || '')}" placeholder="${spot ? escapeHtml(spot.place_name) + '（空欄で場所名）' : '予定内容を入力'}" data-slot-title-idx="${idx}">
+								</div>
+							` : ''}
+							${(owner && !isProtected && !isGoods) ? `
+								<div style="margin-bottom:6px;">
+									<label style="font-size:11px; display:flex; align-items:center; gap:6px;">地点:
+										<select class="ym-sort-select" style="flex:1; min-width:0;" data-slot-spot-idx="${idx}">${spotSelectOpts}</select>
+									</label>
 								</div>
 							` : ''}
 							<div class="ym-cal-event-head">
-								${(!owner || !isFreeCustom) ? `<strong>${escapeHtml(title)}</strong>` : '<span style="font-size:11px; color:var(--ym-color-text-muted);">地点なし（自由予定）</span>'}
+								${(!owner || isProtected) ? `<strong>${escapeHtml(title)}</strong>` : `<span style="font-size:11px; color:var(--ym-color-text-muted);">${spot ? escapeHtml(spot.place_name) : (isGoods ? 'グッズ受け取り' : '地点なし（自由予定）')}</span>`}
 								<div style="display:flex; gap:8px; align-items:center;">
 									${routeUrl ? `<a href="${routeUrl}" target="_blank" rel="noopener" class="ym-shiori-route-link" style="margin:0;">経路 ↗</a>` : ''}
-									${(owner && !isProtectedLiveScheduleItem(it)) ? `<button type="button" class="ym-shiori-cancel-item-btn" data-cancel-shiori-item-key="${escapeHtml(itemKey)}">${(sid > 0 || it.item_type === 'goods' || String(it.custom_title || '').trim() === 'グッズ受け取り') ? '候補に戻す' : '予定を削除'}</button>` : ''}
+									${(owner && !isProtected) ? `<button type="button" class="ym-shiori-cancel-item-btn" data-cancel-shiori-item-key="${escapeHtml(itemKey)}">${(sid > 0 || isGoods) ? '候補に戻す' : '予定を削除'}</button>` : ''}
 								</div>
 							</div>
 							${officialTimeNote}
@@ -4447,8 +4470,8 @@
 			const span = Math.max(1, g.endIdx - g.startIdx);
 			const isOpen = state.selectedShioriSlot === g.key;
 			const first = g.items[0];
-			const firstSpot = first.it.spot_id ? getSpotById(first.it.spot_id) : null;
-			const firstTitle = firstSpot ? firstSpot.place_name : (first.it.custom_title || '予定');
+			const firstSpot = resolveShioriItemSpot(first.it);
+			const firstTitle = String(first.it.custom_title || '').trim() || (firstSpot ? firstSpot.place_name : '予定');
 			const step = Number(state.shioriZoom || 60);
 			const fStartM = timeToMinutes(first.it.custom_time);
 			const fEndM = timeToMinutes(first.endStr);
@@ -4471,7 +4494,7 @@
 							${(isEditMode && g.items.length === 1)
 								? `<button type="button" class="${isOpen ? 'ym-btn-primary' : 'ym-btn-secondary'} ym-cal-event-edit-btn" data-edit-shiori-item-key="${escapeHtml(first.key)}" data-edit-slot-key="${escapeHtml(g.key)}">${isOpen ? '閉じる' : '編集'}</button>`
 								: `<span class="ym-cal-event-detail-toggle">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span>`}
-							${(isEditMode && g.items.length === 1 && !isProtectedLiveScheduleItem(first.it)) ? `<button type="button" class="ym-cal-event-cancel-btn" data-cancel-shiori-item-key="${escapeHtml(first.key)}" aria-label="予定を取り消す" title="予定を取り消す">×</button>` : ''}
+							${(isEditMode && !isOpen && g.items.length === 1 && !isProtectedLiveScheduleItem(first.it)) ? `<button type="button" class="ym-cal-event-cancel-btn" data-cancel-shiori-item-key="${escapeHtml(first.key)}" aria-label="予定を取り消す" title="予定を取り消す">×</button>` : ''}
 						</div>
 					</div>
 					${(!isOpen && memoPreview) ? `<div class="ym-cal-event-memo-preview">${escapeHtml(memoPreview)}</div>` : ''}
@@ -6760,9 +6783,30 @@
 			const titleEl = e.target && e.target.matches && e.target.matches('[data-slot-title-idx]') ? e.target : null;
 			if (titleEl && state.activeShiori && Array.isArray(state.activeShiori.items)) {
 				const idx = Number(titleEl.dataset.slotTitleIdx);
-				const nextTitle = titleEl.value.trim();
-				if (Number.isInteger(idx) && state.activeShiori.items[idx] && nextTitle) {
-					state.activeShiori.items[idx].custom_title = nextTitle;
+				if (Number.isInteger(idx) && state.activeShiori.items[idx]) {
+					const it = state.activeShiori.items[idx];
+					const nextTitle = titleEl.value.trim();
+					it.custom_title = nextTitle || (Number(it.spot_id) > 0 ? '' : '予定');
+					schedulePersistActiveShiori();
+				}
+				return;
+			}
+			const spotSel = e.target && e.target.matches && e.target.matches('[data-slot-spot-idx]') ? e.target : null;
+			if (spotSel && state.activeShiori && Array.isArray(state.activeShiori.items)) {
+				const idx = Number(spotSel.dataset.slotSpotIdx);
+				const nextSid = Number(spotSel.value || 0);
+				if (Number.isInteger(idx) && state.activeShiori.items[idx] && !isProtectedLiveScheduleItem(state.activeShiori.items[idx])) {
+					const it = state.activeShiori.items[idx];
+					it.spot_id = nextSid;
+					it.status = 'scheduled';
+					if (nextSid > 0) {
+						it.item_type = 'spot';
+					} else {
+						it.item_type = (String(it.custom_title || '').trim() === 'グッズ受け取り') ? 'goods' : 'custom';
+						if (!String(it.custom_title || '').trim()) {
+							it.custom_title = '予定';
+						}
+					}
 					schedulePersistActiveShiori();
 				}
 			}
@@ -6796,7 +6840,8 @@
 			const found = findShioriItemByKey(state.activeShiori, key);
 			if (!found || !found.item || isProtectedLiveScheduleItem(found.item)) return;
 			state.selectedCandidateKey = null;
-		state.expandedCandidateKey = null;
+			state.expandedCandidateKey = null;
+			state.selectedShioriSlot = '';
 			const target = found.item;
 			const sid = Number(target.spot_id || 0);
 			const spot = resolveShioriItemSpot(target);
@@ -7471,6 +7516,8 @@
 				const dur = Math.max(15, Math.round((endM - startM) / 15) * 15);
 				const endVal = computeEndTime(startVal, dur);
 
+				const titleInput = box ? box.querySelector('[data-quick-add-free-title]') : null;
+				const rawTitle = titleInput ? titleInput.value.trim() : '';
 				state.activeShiori.items = state.activeShiori.items || [];
 				if (mode === 'candidate') {
 					const candSel = box ? box.querySelector('[data-quick-add-candidate]') : null;
@@ -7482,11 +7529,14 @@
 						const idx = Number(candSel.value.slice(5));
 						const item = state.activeShiori.items[idx];
 						if (item) {
-							item.item_type = item.spot_id ? 'spot' : 'custom';
+							const isGoods = item.item_type === 'goods' || String(item.custom_title || '').trim() === 'グッズ受け取り';
+							item.status = 'scheduled';
+							item.item_type = Number(item.spot_id) > 0 ? 'spot' : (isGoods ? 'goods' : 'custom');
 							item.day_number = state.activeShioriDay;
 							item.custom_time = startVal;
 							item.end_time = endVal;
 							item.duration_minutes = dur;
+							if (rawTitle) item.custom_title = rawTitle;
 							if (memoVal) item.memo = memoVal;
 						}
 					} else if (candSel.value.startsWith('spot:')) {
@@ -7494,25 +7544,22 @@
 						if (sid > 0) {
 							state.activeShiori.items.push({
 								item_type: 'spot',
+								status: 'scheduled',
 								spot_id: sid,
 								day_number: state.activeShioriDay,
 								custom_time: startVal,
 								end_time: endVal,
 								duration_minutes: dur,
-								custom_title: '',
+								custom_title: rawTitle,
 								memo: memoVal
 							});
 						}
 					}
 				} else {
-					const titleInput = box ? box.querySelector('[data-quick-add-free-title]') : null;
-					const title = titleInput ? titleInput.value.trim() : '';
-					if (!title) {
-						showToast('予定名を入力してください', true);
-						return;
-					}
+					const title = rawTitle || '予定';
 					state.activeShiori.items.push({
 						item_type: 'custom',
+						status: 'scheduled',
 						spot_id: 0,
 						day_number: state.activeShioriDay,
 						custom_time: startVal,
