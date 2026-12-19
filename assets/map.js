@@ -3083,15 +3083,20 @@
 			}));
 		}
 
+		let miniMapClickSeq = 0;
 		state.spotMap.addListener('click', async ev => {
+			const seq = ++miniMapClickSeq;
 			const clickLat = ev.latLng ? ev.latLng.lat() : 0;
 			const clickLng = ev.latLng ? ev.latLng.lng() : 0;
+			const nameInput = document.getElementById('ym-spot-name');
+			const badgeEl = document.getElementById('ym-spot-selected-badge');
 			if (!ev.placeId) {
 				const mode = document.getElementById('ym-spot-mode').value;
 				if (mode !== 'public_spot' && ev.latLng) {
+					const fallbackName = '指定地点';
 					state.spotSelectedPlace = {
 						existing_spot_id: 0,
-						place_name: document.getElementById('ym-spot-name').value.trim() || '指定地点',
+						place_name: fallbackName,
 						address: '',
 						business_hours: '',
 						weekday_descriptions: [],
@@ -3099,14 +3104,18 @@
 						lat: clickLat,
 						lng: clickLng
 					};
-					await setSpotSelectionMarker(clickLat, clickLng, state.spotSelectedPlace.place_name);
-					document.getElementById('ym-spot-selected-badge').textContent = '地図上の位置を選択済み';
+					if (nameInput) nameInput.value = fallbackName;
+					await setSpotSelectionMarker(clickLat, clickLng, fallbackName);
+					if (seq !== miniMapClickSeq) return;
+					if (badgeEl) badgeEl.textContent = '地図上の位置を選択済み';
 				}
 				return;
 			}
 			ev.stop();
+			if (badgeEl) badgeEl.textContent = '場所情報を取得中...';
 			try {
 				const detail = await fetchPlaceDetailsCached(ev.placeId);
+				if (seq !== miniMapClickSeq) return;
 				if (detail && detail.place_name) {
 					const lat = detail.lat || clickLat;
 					const lng = detail.lng || clickLng;
@@ -3122,7 +3131,7 @@
 						lat,
 						lng
 					};
-					document.getElementById('ym-spot-name').value = detail.place_name;
+					if (nameInput) nameInput.value = detail.place_name;
 					document.getElementById('ym-spot-selected-badge').textContent = `選択済: ${detail.place_name}`;
 					await setSpotSelectionMarker(lat, lng, detail.place_name);
 				}
@@ -4315,7 +4324,7 @@
 								</select>
 							` : '<div style="font-size:11.5px; color:var(--ym-color-text-muted); padding:4px 0;">選択できる候補がありません。</div>'}
 							<div style="margin-top:6px;">
-								<button type="button" class="ym-btn-secondary" style="width:100%;" data-slot-add-item="${escapeHtml(slotKey)}">＋ 場所を選んで予定を追加</button>
+								<button type="button" class="ym-btn-secondary" style="width:100%;" data-slot-add-item="${escapeHtml(slotKey)}">場所を予定に追加する</button>
 							</div>
 						</div>
 						<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">
@@ -7836,10 +7845,22 @@
 			const slotAddBtn = e.target.closest('[data-slot-add-item]');
 			if (slotAddBtn && state.activeShiori) {
 				const slot = slotAddBtn.dataset.slotAddItem;
+				const box = slotAddBtn.closest('.ym-slot-quick-add');
+				const titleEl = box ? box.querySelector('[data-quick-add-free-title]') : null;
+				const startEl = box ? box.querySelector('[data-quick-add-start]') : null;
+				const endEl = box ? box.querySelector('[data-quick-add-end]') : null;
+				const memoEl = box ? box.querySelector('[data-quick-add-memo]') : null;
+				state.pendingSlotAddDraft = {
+					slot,
+					title: titleEl ? titleEl.value.trim() : '',
+					start: startEl ? startEl.value : slot,
+					end: endEl ? endEl.value : '',
+					memo: memoEl ? memoEl.value.trim() : ''
+				};
 				openSpotModal({
 					mode: 'shiori_scheduled',
 					targetHour: slot,
-					modalTitle: `${slot} の予定追加`,
+					modalTitle: `${slot} の地点を追加`,
 					venueId: state.activeShiori.venue_id
 				});
 				return;
@@ -8527,8 +8548,10 @@
 
 			// しおりモード（二重登録バグ解消：時間指定が無くホテル・駅・ロッカー種別の場合は拠点メモのみへ保存、時間指定があればスケジュール枠へ保存）
 			if (mode !== 'public_spot' && state.activeShiori) {
+				const draft = (mode === 'shiori_scheduled' && state.pendingSlotAddDraft) ? state.pendingSlotAddDraft : null;
+				state.pendingSlotAddDraft = null;
 				const planTitleEl = document.getElementById('ym-spot-plan-title');
-				const planTitle = planTitleEl ? planTitleEl.value.trim() : '';
+				const planTitle = draft ? draft.title : (planTitleEl ? planTitleEl.value.trim() : '');
 				const resolvedTitle = planTitle || name;
 				if (!resolvedTitle) {
 					showToast('予定内容または場所名を入力してください', true);
@@ -8548,20 +8571,29 @@
 				} else {
 					state.activeShiori.items = state.activeShiori.items || [];
 					const labelPrefix = (isBasePrivateType && resolvedTitle) ? `[${PRIVATE_TYPE_LABELS[state.spotPrivateType].split('（')[0]}] ` : '';
+					const effectiveMemo = draft ? draft.memo : comment;
 					const combinedMemo = (planTitle && name && planTitle !== name)
-						? (comment ? `${name} / ${comment}` : name)
-						: comment;
+						? (effectiveMemo ? `${name} / ${effectiveMemo}` : name)
+						: effectiveMemo;
+					const effectiveStart = (draft && draft.start) ? draft.start : (targetHour || '');
+					const startM = effectiveStart ? timeToMinutes(effectiveStart) : -1;
+					const rawEndM = (draft && draft.end) ? timeToMinutes(draft.end) : -1;
+					const effectiveDur = (startM >= 0 && rawEndM > startM)
+						? Math.max(15, Math.round((rawEndM - startM) / 15) * 15)
+						: 60;
+					const effectiveEnd = effectiveStart ? computeEndTime(effectiveStart, effectiveDur) : '';
 					state.activeShiori.items.push({
 						item_type: 'custom',
-						status: targetHour ? 'scheduled' : 'candidate',
+						status: effectiveStart ? 'scheduled' : 'candidate',
 						spot_id: 0,
 						day_number: state.activeShioriDay,
-						custom_time: targetHour || '',
-						end_time: targetHour ? computeEndTime(targetHour, 15) : '',
-						duration_minutes: 15,
+						custom_time: effectiveStart,
+						end_time: effectiveEnd,
+						duration_minutes: effectiveDur,
 						custom_title: labelPrefix + resolvedTitle,
 						memo: combinedMemo
 					});
+					if (effectiveStart) state.selectedShioriSlot = '';
 				}
 				document.getElementById('ym-spot-modal').classList.remove('open');
 				e.target.reset();
