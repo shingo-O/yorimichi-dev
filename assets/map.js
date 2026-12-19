@@ -4414,7 +4414,7 @@
 								</select>
 							` : '<div style="font-size:11.5px; color:var(--ym-color-text-muted); padding:4px 0;">選択できる候補がありません。</div>')}
 							<div style="margin-top:6px;">
-								<button type="button" class="ym-btn-secondary" style="width:100%;" data-slot-add-item="${escapeHtml(slotKey)}">${draftPlace ? '地点を変更する' : '場所を予定に追加する'}</button>
+								<button type="button" class="ym-btn-secondary" style="width:100%;" data-slot-add-item="${escapeHtml(slotKey)}">${draftPlace ? '地点を変更する' : '候補以外の場所を追加する'}</button>
 							</div>
 						</div>
 						<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">
