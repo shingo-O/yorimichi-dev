@@ -3264,25 +3264,32 @@
 				return `
 					<div class="ym-shiori-view-card ${isOpen ? 'is-detail-open' : ''}" data-cat-accent="${itemAccent}" ${openAttr}="${escapeHtml(detailKey)}">
 						<div class="ym-shiori-view-row">
-							<div class="ym-shiori-view-time">${escapeHtml(it.custom_time)}${endStr ? '〜' + escapeHtml(endStr) : ''}</div>
+							<div class="ym-shiori-view-time">
+								<span class="ym-shiori-time-start">${escapeHtml(it.custom_time)}</span>
+								${endStr ? `<span class="ym-shiori-time-end">${escapeHtml(endStr)}</span>` : ''}
+							</div>
+							<div class="ym-shiori-tl-axis" aria-hidden="true">
+								<span class="ym-shiori-tl-dot"></span>
+								<span class="ym-shiori-tl-line"></span>
+							</div>
 							<div class="ym-shiori-view-main">
 								<div class="ym-cal-event-head">
-									<strong>${escapeHtml(title)}</strong>
-									<span style="font-size:10.5px; color:var(--ym-color-text-muted); flex-shrink:0;">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span>
+									<strong class="ym-shiori-tl-title">${escapeHtml(title)}</strong>
+									<span class="ym-shiori-tl-toggle">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span>
 								</div>
 								${(!isOpen && memoText) ? `<div class="ym-cal-event-memo-preview">${escapeHtml(memoText)}</div>` : ''}
+								${isOpen ? `
+									<div class="ym-cal-inline-detail ym-shiori-tl-detail">
+										${hoursHtml}
+										${memoText ? `<div style="font-size:12px; color:var(--ym-color-text); margin:4px 0 6px; white-space:pre-wrap;">${escapeHtml(memoText)}</div>` : ''}
+										<div style="display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-top:4px;">
+											${routeUrl ? `<a href="${routeUrl}" target="_blank" rel="noopener" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;">Googleマップ経路 ↗</a>` : '<span></span>'}
+											<button type="button" class="ym-btn-secondary" style="padding:4px 9px; font-size:11px;" ${closeAttr}>閉じる</button>
+										</div>
+									</div>
+								` : ''}
 							</div>
 						</div>
-						${isOpen ? `
-							<div class="ym-cal-inline-detail">
-								${hoursHtml}
-								${memoText ? `<div style="font-size:12px; color:var(--ym-color-text); margin:4px 0 6px; white-space:pre-wrap;">${escapeHtml(memoText)}</div>` : ''}
-								<div style="display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-top:4px;">
-									${routeUrl ? `<a href="${routeUrl}" target="_blank" rel="noopener" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;">Googleマップ経路 ↗</a>` : '<span></span>'}
-									<button type="button" class="ym-btn-secondary" style="padding:4px 9px; font-size:11px;" ${closeAttr}>閉じる</button>
-								</div>
-							</div>
-						` : ''}
 					</div>
 				`;
 			}).join('');
@@ -4141,86 +4148,20 @@
 			</div>
 		`;
 
-		if (fabStack && !fabStack.dataset.customMoved) {
+		if (fabStack) {
 			fabStack.classList.add('has-shiori-dock');
 		}
 	}
 
 	function initDraggableFab() {
+		// 丸い「＋」FABは常にCSSの右下基準位置で固定表示する（旧 ym_fab_pos_v1 復元・長押しドラッグ移動を廃止）
 		const fabStack = document.getElementById('ym-fab-stack');
 		if (!fabStack) return;
-
-		const savedPos = loadSavedJson(STORAGE_KEYS.fabPos, null);
-		if (savedPos && typeof savedPos.left === 'number' && typeof savedPos.top === 'number') {
-			const clampedLeft = Math.min(Math.max(8, savedPos.left), window.innerWidth - 150);
-			const clampedTop = Math.min(Math.max(8, savedPos.top), window.innerHeight - 90);
-			fabStack.style.left = clampedLeft + 'px';
-			fabStack.style.top = clampedTop + 'px';
-			fabStack.style.right = 'auto';
-			fabStack.style.bottom = 'auto';
-			fabStack.dataset.customMoved = '1';
-		}
-
-		let pressTimer = null;
-		let isDragging = false;
-		let startX = 0;
-		let startY = 0;
-		let origLeft = 0;
-		let origTop = 0;
-
-		fabStack.addEventListener('pointerdown', e => {
-			if (e.button !== 0 && e.pointerType === 'mouse') return;
-			const rect = fabStack.getBoundingClientRect();
-			startX = e.clientX;
-			startY = e.clientY;
-			origLeft = rect.left;
-			origTop = rect.top;
-
-			pressTimer = setTimeout(() => {
-				isDragging = true;
-				fabStack.classList.add('is-dragging');
-				fabStack.setPointerCapture(e.pointerId);
-			}, 350);
-		});
-
-		fabStack.addEventListener('pointermove', e => {
-			if (!isDragging) {
-				if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) {
-					clearTimeout(pressTimer);
-				}
-				return;
-			}
-			e.preventDefault();
-			const rect = fabStack.getBoundingClientRect();
-			const nextLeft = Math.min(Math.max(8, origLeft + (e.clientX - startX)), window.innerWidth - rect.width - 8);
-			const nextTop = Math.min(Math.max(8, origTop + (e.clientY - startY)), window.innerHeight - rect.height - 8);
-			fabStack.style.left = nextLeft + 'px';
-			fabStack.style.top = nextTop + 'px';
-			fabStack.style.right = 'auto';
-			fabStack.style.bottom = 'auto';
-			fabStack.dataset.customMoved = '1';
-		});
-
-		const finishDrag = e => {
-			clearTimeout(pressTimer);
-			if (!isDragging) return;
-			isDragging = false;
-			fabStack.classList.remove('is-dragging');
-			try {
-				fabStack.releasePointerCapture(e.pointerId);
-			} catch (err) {}
-			const rect = fabStack.getBoundingClientRect();
-			saveJson(STORAGE_KEYS.fabPos, { left: rect.left, top: rect.top });
-
-			const suppressClick = ev => {
-				ev.stopPropagation();
-				ev.preventDefault();
-			};
-			fabStack.addEventListener('click', suppressClick, { capture: true, once: true });
-		};
-
-		fabStack.addEventListener('pointerup', finishDrag);
-		fabStack.addEventListener('pointercancel', finishDrag);
+		fabStack.style.left = '';
+		fabStack.style.top = '';
+		fabStack.style.right = '';
+		fabStack.style.bottom = '';
+		delete fabStack.dataset.customMoved;
 	}
 
 	function openSpotModal({ mode = 'public_spot', targetHour = '', modalTitle = 'スポット登録', venueId = 0 } = {}) {

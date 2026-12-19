@@ -1232,28 +1232,31 @@ body.ym-fullscreen-body {
 }
 
 /* ==========================================================================
-   右下フローティングボタン（2つとも統一グレー配色・長押しドラッグ移動）
+   右下フローティングボタン（丸い「＋」ボタン・右下固定配置）
    ========================================================================== */
 .ym-fab-stack {
 	position: fixed;
-	right: 14px;
-	bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+	right: 16px;
+	bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+	left: auto;
+	top: auto;
 	z-index: 45;
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
-	touch-action: none;
+	align-items: flex-end;
+	gap: 10px;
 	transition: bottom 0.2s ease, transform 0.12s ease;
 }
 
-.ym-fab-stack.has-shiori-dock {
-	bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+.ym-fab-stack.has-shiori-dock,
+.ym-fab-stack.is-shifted-up {
+	bottom: calc(80px + env(safe-area-inset-bottom, 0px));
 }
 
-.ym-fab-stack.is-dragging {
-	transition: none;
-	transform: scale(1.03);
-	opacity: 0.92;
+@media (min-width: 980px) {
+	.ym-fab-stack {
+		right: max(16px, calc((100vw - 960px) / 2 + 16px));
+	}
 }
 
 .ym-fab-primary {
@@ -2078,41 +2081,120 @@ body.ym-fullscreen-body {
 .ym-shiori-view-list {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
+	gap: 0;
+	padding: 4px 0;
 }
 
 .ym-shiori-view-card {
-	background: var(--ym-color-bg-card);
-	border: 1px solid var(--ym-color-border);
-	border-left: 3px solid var(--ym-color-text);
-	border-radius: var(--ym-radius-md);
-	padding: 9px 11px;
+	background: transparent;
+	border: none;
+	border-radius: 0;
+	padding: 0;
 	cursor: pointer;
 	-webkit-tap-highlight-color: transparent;
 }
 
 .ym-shiori-view-card.is-detail-open {
-	border-color: var(--ym-color-text);
+	border-color: transparent;
 }
 
 .ym-shiori-view-row {
 	display: flex;
-	align-items: flex-start;
-	gap: 10px;
+	align-items: stretch;
+	gap: 6px;
 }
 
 .ym-shiori-view-time {
 	flex-shrink: 0;
-	min-width: 82px;
-	font-size: 11.5px;
+	width: 50px;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	padding-top: 2px;
+	padding-bottom: 14px;
+	line-height: 1.25;
+}
+
+.ym-shiori-time-start {
+	font-size: 12px;
 	font-weight: 700;
-	color: var(--ym-color-text-muted);
-	padding-top: 1px;
+	color: #333333;
+	font-variant-numeric: tabular-nums;
+}
+
+.ym-shiori-time-end {
+	font-size: 10.5px;
+	font-weight: 500;
+	color: #777777;
+	margin-top: 1px;
+	font-variant-numeric: tabular-nums;
+}
+
+.ym-shiori-tl-axis {
+	flex-shrink: 0;
+	width: 20px;
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+}
+
+.ym-shiori-tl-dot {
+	width: 11px;
+	height: 11px;
+	border-radius: 50%;
+	background: var(--ym-accent-bar-color, #64748b);
+	border: 2px solid #f7f7f7;
+	box-sizing: border-box;
+	margin-top: 4px;
+	position: relative;
+	z-index: 1;
+	flex-shrink: 0;
+}
+
+.ym-shiori-tl-line {
+	width: 2px;
+	flex: 1;
+	min-height: 14px;
+	background: #d4d4d4;
+	margin-top: -1px;
+}
+
+.ym-shiori-view-card:last-child .ym-shiori-tl-line {
+	display: none;
+}
+
+.ym-shiori-view-card:last-child .ym-shiori-view-time,
+.ym-shiori-view-card:last-child .ym-shiori-view-main {
+	padding-bottom: 4px;
 }
 
 .ym-shiori-view-main {
 	flex: 1;
 	min-width: 0;
+	padding-top: 1px;
+	padding-bottom: 14px;
+}
+
+.ym-shiori-tl-title {
+	word-break: break-word;
+	line-height: 1.35;
+}
+
+.ym-shiori-tl-toggle {
+	font-size: 10.5px;
+	color: var(--ym-color-text-muted);
+	flex-shrink: 0;
+	white-space: nowrap;
+	margin-left: 6px;
+}
+
+.ym-shiori-tl-detail {
+	margin-top: 8px;
+	padding: 8px 10px;
+	background: #f4f4f4;
+	border: 1px solid #dddddd;
+	border-radius: 6px;
 }
 
 .ym-shiori-view-empty {
@@ -2216,8 +2298,6 @@ body.ym-fullscreen-body {
 	justify-content: space-between;
 	gap: 10px;
 	margin-bottom: 6px;
-	padding-left: 8px;
-	border-left: 4px solid var(--ym-color-text-muted);
 }
 
 .ym-plan-mine-title-row .ym-plan-flat-title {
@@ -3177,9 +3257,10 @@ body.ym-fullscreen-body {
 .ym-fab-menu {
 	display: flex;
 	flex-direction: column;
+	align-items: flex-end;
 	gap: 6px;
 	min-width: 224px;
-	max-width: calc(100vw - 28px);
+	max-width: calc(100vw - 32px);
 }
 
 .ym-fab-menu-item {
@@ -3317,46 +3398,59 @@ body.ym-fullscreen-body {
 	}
 }
 
-/* 7. 左強調マーク（ジャンル別＆しおり日数別色分け） */
-.ym-cat-accent-title {
-	border-left: 4px solid #64748b;
-	padding-left: 8px;
+/* 7. 左強調マーク（3タブ共通規格・ジャンル別＆しおり日数別色分け） */
+.ym-cat-accent-title,
+.ym-plan-flat-title[data-days-accent] {
+	position: relative;
+	padding-left: 12px;
+	border-left: none;
 }
 
-.ym-shiori-view-card[data-cat-accent],
+.ym-cat-accent-title::before,
+.ym-plan-flat-title[data-days-accent]::before {
+	content: '';
+	position: absolute;
+	left: 0;
+	top: 0.12em;
+	bottom: 0.12em;
+	width: 4px;
+	border-radius: 2px;
+	background: var(--ym-accent-bar-color, #64748b);
+}
+
 .ym-cal-event-card[data-cat-accent],
 .ym-shiori-matrix-cell-item[data-cat-accent] {
 	border-left-width: 4px;
 	border-left-style: solid;
-	border-left-color: #64748b;
+	border-left-color: var(--ym-accent-bar-color, #64748b);
 }
 
 [data-cat-accent="local_food"] {
-	border-left-color: #b91c1c !important;
+	--ym-accent-bar-color: #b91c1c;
 }
 
 [data-cat-accent="ramen"] {
-	border-left-color: #c2410c !important;
+	--ym-accent-bar-color: #c2410c;
 }
 
 [data-cat-accent="cafe"] {
-	border-left-color: #854d0e !important;
+	--ym-accent-bar-color: #854d0e;
 }
 
 [data-cat-accent="dining"] {
-	border-left-color: #3730a3 !important;
+	--ym-accent-bar-color: #3730a3;
 }
 
 [data-cat-accent="sightseeing"] {
-	border-left-color: #15803d !important;
+	--ym-accent-bar-color: #15803d;
 }
 
 [data-cat-accent="live_official"] {
-	border-left-color: #5cc8b2 !important;
+	--ym-accent-bar-color: #5cc8b2;
 }
 
 [data-cat-accent="other"] {
-	border-left-color: #64748b !important;
+	--ym-accent-bar-color: #64748b;
 }
 
 .ym-question-card.q-zero,
@@ -3365,21 +3459,16 @@ body.ym-fullscreen-body {
 	border-left: 1px solid var(--ym-color-border);
 }
 
-.ym-plan-flat-title[data-days-accent] {
-	border-left: 4px solid #2563eb;
-	padding-left: 8px;
-}
-
 .ym-plan-flat-title[data-days-accent="1"] {
-	border-left-color: #2563eb;
+	--ym-accent-bar-color: #2563eb;
 }
 
 .ym-plan-flat-title[data-days-accent="2"] {
-	border-left-color: #0f766e;
+	--ym-accent-bar-color: #0f766e;
 }
 
 .ym-plan-flat-title[data-days-accent="3plus"] {
-	border-left-color: #b45309;
+	--ym-accent-bar-color: #b45309;
 }
 
 @media print {
