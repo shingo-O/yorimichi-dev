@@ -1926,7 +1926,7 @@
 							<div id="ym-spot-selected-badge" style="margin-top:4px; font-size:11.5px; font-weight:700; color:var(--ym-color-text);"></div>
 						</div>
 
-						<div class="ym-form-group">
+						<div class="ym-form-group" id="ym-spot-comment-wrap">
 							<label class="ym-label">一言メモ（140字以内）</label>
 							<textarea id="ym-spot-comment" class="ym-textarea" rows="2" maxlength="140" placeholder="例：開演前でも入りやすく、電源席がありました"></textarea>
 						</div>
@@ -4729,19 +4729,22 @@
 		if (acList) acList.classList.remove('open');
 
 		const isShiori = mode !== 'public_spot';
+		const isSlotLocationOnly = mode === 'shiori_scheduled';
 		document.getElementById('ym-spot-venue-wrap').style.display = isShiori ? 'none' : 'block';
 		document.getElementById('ym-spot-cat-wrap').style.display = isShiori ? 'none' : 'block';
 		document.getElementById('ym-spot-image-wrap').style.display = isShiori ? 'none' : 'block';
 		const planTitleWrap = document.getElementById('ym-spot-plan-title-wrap');
-		if (planTitleWrap) planTitleWrap.style.display = isShiori ? 'block' : 'none';
+		if (planTitleWrap) planTitleWrap.style.display = (isShiori && !isSlotLocationOnly) ? 'block' : 'none';
 		const spotNameEl = document.getElementById('ym-spot-name');
-		if (spotNameEl) spotNameEl.required = !isShiori;
+		if (spotNameEl) spotNameEl.required = (!isShiori || isSlotLocationOnly);
 		const privateTypeWrap = document.getElementById('ym-spot-private-type-wrap');
 		if (privateTypeWrap) privateTypeWrap.style.display = 'none';
-		document.getElementById('ym-spot-time-wrap').style.display = isShiori ? 'block' : 'none';
+		document.getElementById('ym-spot-time-wrap').style.display = (isShiori && !isSlotLocationOnly) ? 'block' : 'none';
+		const commentWrap = document.getElementById('ym-spot-comment-wrap');
+		if (commentWrap) commentWrap.style.display = isSlotLocationOnly ? 'none' : 'block';
 		const hotelBlurNote = document.getElementById('ym-hotel-blur-note');
 		if (hotelBlurNote) hotelBlurNote.style.display = 'none';
-		document.getElementById('ym-spot-submit-btn').textContent = isShiori ? 'しおりに追加' : '登録する';
+		document.getElementById('ym-spot-submit-btn').textContent = isSlotLocationOnly ? '地点を追加' : (isShiori ? 'しおりに追加' : '登録する');
 
 		document.querySelectorAll('#ym-spot-private-grid .ym-push-btn').forEach(b => {
 			b.classList.toggle('selected', b.dataset.ptype === 'spot');
