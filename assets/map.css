@@ -2110,16 +2110,43 @@ body.ym-fullscreen-body #wpadminbar {
 	z-index: 8;
 	height: auto;
 	overflow: visible;
-	border-color: var(--ym-color-text);
+	border-color: #dddddd;
 	background: #fafafa;
-	box-shadow: 0 4px 12px rgba(51, 51, 51, 0.12);
+	box-shadow: none;
+}
+
+.ym-cal-inline-title-input {
+	flex: 1;
+	min-width: 0;
+	width: 100%;
+	background: transparent;
+	border: none;
+	border-bottom: 1px solid #dddddd;
+	border-radius: 0;
+	box-shadow: none;
+	padding: 2px 2px;
+	font-size: 12.5px;
+	font-weight: 700;
+	color: var(--ym-color-text);
+	line-height: 1.35;
+}
+
+.ym-cal-inline-title-input:focus {
+	outline: none;
+	border-bottom-color: #979f9a;
 }
 
 .ym-cal-inline-detail {
 	margin-top: 8px;
 	padding-top: 8px;
-	border-top: 1px solid var(--ym-color-border);
+	border-top: 1px solid #e2e2e2;
 	cursor: default;
+}
+
+.ym-cal-inline-detail .ym-sort-select,
+.ym-cal-inline-detail .ym-textarea,
+.ym-cal-inline-detail .ym-input {
+	border-color: #e2e2e2;
 }
 
 .ym-cal-inline-item {

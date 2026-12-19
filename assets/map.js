@@ -4353,9 +4353,9 @@
 					].join('');
 					return `
 						<div class="ym-cal-inline-item">
-							${(owner && !isProtected) ? `
+							${(owner && !isProtected && eventsList.length > 1) ? `
 								<div style="margin-bottom:6px;">
-									<input type="text" class="ym-input" style="width:100%; padding:5px 8px; font-size:12.5px; font-weight:700;" maxlength="80" value="${escapeHtml(it.custom_title || '')}" placeholder="${spot ? escapeHtml(spot.place_name) + '（空欄で場所名）' : '予定内容を入力'}" data-slot-title-idx="${idx}">
+									<input type="text" class="ym-cal-inline-title-input" maxlength="80" value="${escapeHtml(it.custom_title || '')}" placeholder="${spot ? escapeHtml(spot.place_name) + '（空欄で場所名）' : '予定内容を入力'}" data-slot-title-idx="${idx}">
 								</div>
 							` : ''}
 							${(owner && !isProtected && !isGoods) ? `
@@ -4491,10 +4491,13 @@
 			const memoPreview = firstMemoItem ? String(firstMemoItem.it.memo).trim() : '';
 
 			const firstAccent = getShioriItemAccentKey(first.it, firstSpot);
+			const isInlineTitleEditable = isEditMode && isOpen && g.items.length === 1 && !isProtectedLiveScheduleItem(first.it);
 			return `
 				<div class="ym-cal-event-card ym-cal-event-block ${isOpen ? 'is-detail-open' : ''}" data-cat-accent="${firstAccent}" style="grid-row:${g.startIdx + 1} / span ${span};" data-open-slot-detail="${g.key}">
 					<div class="ym-cal-event-head">
-						<span class="ym-cal-event-head-title">${headerLabel}</span>
+						${isInlineTitleEditable
+							? `<input type="text" class="ym-cal-inline-title-input" maxlength="80" value="${escapeHtml(first.it.custom_title || '')}" placeholder="${firstSpot ? escapeHtml(firstSpot.place_name) + '（空欄で場所名）' : '予定内容を入力'}" data-slot-title-idx="${first.idx}">`
+							: `<span class="ym-cal-event-head-title">${headerLabel}</span>`}
 						<div class="ym-cal-event-head-actions">
 							${(isEditMode && g.items.length === 1)
 								? `<button type="button" class="${isOpen ? 'ym-btn-primary' : 'ym-btn-secondary'} ym-cal-event-edit-btn" data-edit-shiori-item-key="${escapeHtml(first.key)}" data-edit-slot-key="${escapeHtml(g.key)}">${isOpen ? '閉じる' : '編集'}</button>`
