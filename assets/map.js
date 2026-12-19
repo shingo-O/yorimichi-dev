@@ -4142,7 +4142,7 @@
 				const isTapSelected = state.selectedCandidateIndex === idx;
 				return `
 					<div class="ym-candidate-chip ${isTapSelected ? 'selected-for-tap' : ''}">
-						<span class="ym-candidate-chip-label">${escapeHtml(label)}</span>
+						<span class="ym-candidate-chip-label"><span class="ym-candidate-chip-bullet" aria-hidden="true">・</span>${escapeHtml(label)}</span>
 						<div class="ym-candidate-chip-actions">
 							${owner ? `<button type="button" class="ym-btn-secondary" style="padding:2px 6px; font-size:10.5px;" data-cycle-candidate-duration="${idx}" title="タップで所要時間を変更">${dur}分</button>` : `<span style="font-size:10.5px; color:var(--ym-color-text-muted);">${dur}分</span>`}
 							${owner ? `<button type="button" class="${isTapSelected ? 'ym-btn-primary' : 'ym-btn-secondary'}" style="padding:3px 8px; font-size:11px;" data-tap-select-candidate="${idx}">${isTapSelected ? '枠をタップ' : '配置'}</button>` : ''}
@@ -6414,34 +6414,36 @@
 
 		// メインパネル内イベント
 		const panelEl = document.getElementById('ym-panel-content');
+
+		// 配置済み予定の「×」ボタン（候補へ戻す / 削除）を document レベル（capture）で最優先捕捉
+		document.addEventListener('click', e => {
+			const cancelItemBtn = e.target && e.target.closest ? e.target.closest('[data-cancel-shiori-item]') : null;
+			if (!cancelItemBtn || !state.activeShiori || !Array.isArray(state.activeShiori.items)) return;
+			e.preventDefault();
+			e.stopPropagation();
+			const idx = Number(cancelItemBtn.dataset.cancelShioriItem);
+			const target = Number.isInteger(idx) ? state.activeShiori.items[idx] : null;
+			if (!target) return;
+			const sid = Number(target.spot_id || 0);
+			const spot = sid > 0 ? getSpotById(sid) : null;
+			const label = spot ? spot.place_name : (target.custom_title || '予定');
+			const isRestorable = sid > 0 || String(target.custom_title || '').trim() === 'グッズ受け取り';
+			if (isRestorable) {
+				if (sid > 0) unmarkCandidateDismissedForAllPlans(sid);
+				target.item_type = 'candidate';
+				target.custom_time = '';
+				target.end_time = '';
+				schedulePersistActiveShiori();
+				showToast(`「${label}」を候補に戻しました`);
+			} else {
+				state.activeShiori.items.splice(idx, 1);
+				schedulePersistActiveShiori();
+				showToast(`「${label}」を削除しました`);
+			}
+		}, true);
+
 		async function handlePanelClickEvent(rootEl, e) {
 			if (e.target.id === 'ym-sort-questions' || e.target.id === 'ym-sort-spots') return;
-
-			// 配置済み予定の「×」ボタン（候補へ戻す / キャンセル）を最優先で処理
-			const cancelItemBtn = e.target.closest('[data-cancel-shiori-item]');
-			if (cancelItemBtn && state.activeShiori) {
-				e.preventDefault();
-				e.stopPropagation();
-				const idx = Number(cancelItemBtn.dataset.cancelShioriItem);
-				const target = Number.isInteger(idx) ? state.activeShiori.items[idx] : null;
-				if (target) {
-					const sid = Number(target.spot_id || 0);
-					const isRestorable = sid > 0 || String(target.custom_title || '').trim() === 'グッズ受け取り';
-					if (isRestorable) {
-						if (sid > 0) unmarkCandidateDismissedForAllPlans(sid);
-						target.item_type = 'candidate';
-						target.custom_time = '';
-						target.end_time = '';
-						schedulePersistActiveShiori();
-						showToast('候補に戻しました');
-					} else {
-						state.activeShiori.items.splice(idx, 1);
-						schedulePersistActiveShiori();
-						showToast('予定をキャンセルしました');
-					}
-				}
-				return;
-			}
 
 			const createQQueryBtn = e.target.closest('[data-create-q-with-query]');
 			if (createQQueryBtn) {
