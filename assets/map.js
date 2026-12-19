@@ -1121,10 +1121,23 @@
 		return spot.photo_url || spot.image_url || (spot.extra && spot.extra.photo_url) || '';
 	}
 
-	function buildGoogleMapsPlaceUrl(placeName, placeId) {
-		let url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(placeName || '')}`;
-		if (placeId) {
-			url += `&query_place_id=${encodeURIComponent(placeId)}`;
+	function buildGoogleMapsPlaceUrl(placeOrName, placeId) {
+		let queryVal = '';
+		let pid = '';
+		if (placeOrName && typeof placeOrName === 'object') {
+			const nameStr = String(placeOrName.place_name || '').trim();
+			const lat = Number(placeOrName.lat || 0);
+			const lng = Number(placeOrName.lng || 0);
+			queryVal = nameStr || ((lat && lng) ? `${lat},${lng}` : '');
+			pid = String(placeOrName.google_place_id || placeOrName.place_id || '').trim();
+		} else {
+			queryVal = String(placeOrName || '').trim();
+			pid = String(placeId || '').trim();
+		}
+		if (!queryVal) return '';
+		let url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(queryVal)}`;
+		if (pid) {
+			url += `&query_place_id=${encodeURIComponent(pid)}`;
 		}
 		return url;
 	}
@@ -3672,8 +3685,9 @@
 			let prevBoundaryMin = null;
 
 			sortedDay.forEach(({ it, idx }) => {
-				const spot = it.spot_id ? getSpotById(it.spot_id) : null;
-				const title = spot ? spot.place_name : (it.custom_title || '予定');
+				const spot = resolveShioriItemSpot(it);
+				const isPrivatePlace = Number(it.spot_id || 0) === 0 && Boolean(it.place && (it.place.place_name || Number(it.place.lat) || Number(it.place.lng)));
+				const title = String(it.custom_title || '').trim() || (spot ? spot.place_name : '予定');
 				const dur = Number(it.duration_minutes || 15);
 				const endStr = it.end_time || computeEndTime(it.custom_time, dur);
 				const startHm = normalizeHm(it.custom_time);
@@ -3686,6 +3700,7 @@
 				const isOpen = openDetailKey === detailKey;
 				const memoText = String(it.memo || '').trim();
 				const routeUrl = resolveItemRouteLink(it, spot, v);
+				const placeUrl = isPrivatePlace ? buildGoogleMapsPlaceUrl(it.place) : '';
 				const hoursHtml = spot ? renderBusinessHoursHtml(spot, true) : '';
 				const itemAccent = getShioriItemAccentKey(it, spot);
 				const timeRangeLabel = `${startHm || it.custom_time || ''}${hasRange ? '〜' + endHm : ''}`;
@@ -3693,10 +3708,14 @@
 				const detailBoxHtml = isOpen ? `
 					<div class="ym-cal-inline-detail ym-shiori-tl-detail">
 						${timeRangeLabel ? `<div style="font-size:11px; color:var(--ym-color-text-muted); margin-bottom:4px;">時間帯: ${escapeHtml(timeRangeLabel)}</div>` : ''}
+						${(isPrivatePlace && it.place && it.place.place_name) ? `<div style="font-size:11.5px; color:var(--ym-color-text); margin-bottom:4px;">地点: <strong>${escapeHtml(it.place.place_name)}</strong> <span style="font-size:10.5px; color:var(--ym-color-text-muted);">（しおり限定）</span></div>` : ''}
 						${hoursHtml}
 						${memoText ? `<div style="font-size:12px; color:var(--ym-color-text); margin:4px 0 6px; white-space:pre-wrap;">${escapeHtml(memoText)}</div>` : ''}
 						<div style="display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-top:4px;">
-							${routeUrl ? `<a href="${routeUrl}" target="_blank" rel="noopener" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;">Googleマップ経路 ↗</a>` : '<span></span>'}
+							<div style="display:flex; gap:6px; flex-wrap:wrap;">
+								${placeUrl ? `<a href="${placeUrl}" target="_blank" rel="noopener noreferrer" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;">Googleマップ ↗</a>` : ''}
+								${routeUrl ? `<a href="${routeUrl}" target="_blank" rel="noopener noreferrer" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;">経路 ↗</a>` : ''}
+							</div>
 							<button type="button" class="ym-btn-secondary" style="padding:4px 9px; font-size:11px;" ${closeAttr}>閉じる</button>
 						</div>
 					</div>
@@ -4429,6 +4448,7 @@
 					const hasPrivatePlace = sid === 0 && Boolean(it.place && (it.place.place_name || Number(it.place.lat) || Number(it.place.lng)));
 					const isFreeCustom = sid === 0 && !hasPrivatePlace && !isProtected && !isGoods;
 					const routeUrl = isFreeCustom ? '' : resolveItemRouteLink(it, spot, v);
+					const placeUrl = hasPrivatePlace ? buildGoogleMapsPlaceUrl(it.place) : '';
 					const dur = Number(it.duration_minutes || 15);
 					const endVal = it.end_time || computeEndTime(it.custom_time, dur);
 					const outsideHours = isSpotOutsideHoursAt(spot, currentDayDate, it.custom_time);
@@ -4438,8 +4458,9 @@
 					const startOpts = QUARTER_HOURS_OPTIONS.map(t => `<option value="${t}" ${t === it.custom_time ? 'selected' : ''}>${t}</option>`).join('');
 					const endOpts = QUARTER_HOURS_OPTIONS.map(t => `<option value="${t}" ${t === endVal ? 'selected' : ''}>${t}</option>`).join('');
 					const spotSelectOpts = [
-						`<option value="0" ${sid === 0 ? 'selected' : ''}>地点なし（自由予定）</option>`,
-						...Array.from(editableSpotMap.values()).map(sp => `<option value="${sp.id}" ${Number(sp.id) === sid ? 'selected' : ''}>${escapeHtml(sp.place_name)}</option>`)
+						`<option value="none" ${(sid === 0 && !hasPrivatePlace) ? 'selected' : ''}>地点なし（自由予定）</option>`,
+						...(hasPrivatePlace ? [`<option value="private" selected>${escapeHtml((it.place && it.place.place_name) || '指定地点')}（しおり限定）</option>`] : []),
+						...Array.from(editableSpotMap.values()).map(sp => `<option value="spot:${sp.id}" ${Number(sp.id) === sid ? 'selected' : ''}>${escapeHtml(sp.place_name)}</option>`)
 					].join('');
 					return `
 						<div class="ym-cal-inline-item">
@@ -4449,16 +4470,18 @@
 								</div>
 							` : ''}
 							${(owner && !isProtected && !isGoods) ? `
-								<div style="margin-bottom:6px;">
-									<label style="font-size:11px; display:flex; align-items:center; gap:6px;">地点:
+								<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
+									<label style="font-size:11px; display:flex; align-items:center; gap:6px; flex:1; min-width:160px;">地点:
 										<select class="ym-sort-select" style="flex:1; min-width:0;" data-slot-spot-idx="${idx}">${spotSelectOpts}</select>
 									</label>
+									<button type="button" class="ym-btn-secondary" style="padding:3px 8px; font-size:11px; flex-shrink:0;" data-edit-item-map-idx="${idx}">${(sid > 0 || hasPrivatePlace) ? '地図で変更' : '地図で場所を選ぶ'}</button>
 								</div>
 							` : ''}
 							<div class="ym-cal-event-head">
-								${(!owner || isProtected) ? `<strong>${escapeHtml(title)}</strong>` : `<span style="font-size:11px; color:var(--ym-color-text-muted);">${spot ? escapeHtml(spot.place_name) : (isGoods ? 'グッズ受け取り' : '地点なし（自由予定）')}</span>`}
-								<div style="display:flex; gap:8px; align-items:center;">
-									${routeUrl ? `<a href="${routeUrl}" target="_blank" rel="noopener" class="ym-shiori-route-link" style="margin:0;">経路 ↗</a>` : ''}
+								${(!owner || isProtected) ? `<strong>${escapeHtml(title)}</strong>` : `<span style="font-size:11px; color:var(--ym-color-text-muted);">${isGoods ? 'グッズ受け取り' : ''}</span>`}
+								<div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+									${placeUrl ? `<a href="${placeUrl}" target="_blank" rel="noopener noreferrer" class="ym-shiori-route-link" style="margin:0;">Googleマップ ↗</a>` : ''}
+									${routeUrl ? `<a href="${routeUrl}" target="_blank" rel="noopener noreferrer" class="ym-shiori-route-link" style="margin:0;">経路 ↗</a>` : ''}
 									${(owner && !isProtected) ? `<button type="button" class="ym-shiori-cancel-item-btn" data-cancel-shiori-item-key="${escapeHtml(itemKey)}">${(sid > 0 || isGoods) ? '候補に戻す' : '予定を削除'}</button>` : ''}
 								</div>
 							</div>
@@ -4810,7 +4833,7 @@
 		if (acList) acList.classList.remove('open');
 
 		const isShiori = mode !== 'public_spot';
-		const isSlotLocationOnly = mode === 'shiori_scheduled';
+		const isSlotLocationOnly = mode === 'shiori_scheduled' || mode === 'shiori_edit_place';
 		document.getElementById('ym-spot-venue-wrap').style.display = isShiori ? 'none' : 'block';
 		document.getElementById('ym-spot-cat-wrap').style.display = isShiori ? 'none' : 'block';
 		document.getElementById('ym-spot-image-wrap').style.display = isShiori ? 'none' : 'block';
@@ -4825,7 +4848,7 @@
 		if (commentWrap) commentWrap.style.display = isSlotLocationOnly ? 'none' : 'block';
 		const hotelBlurNote = document.getElementById('ym-hotel-blur-note');
 		if (hotelBlurNote) hotelBlurNote.style.display = 'none';
-		document.getElementById('ym-spot-submit-btn').textContent = isSlotLocationOnly ? '地点を追加' : (isShiori ? 'しおりに追加' : '登録する');
+		document.getElementById('ym-spot-submit-btn').textContent = mode === 'shiori_edit_place' ? '地点を変更' : (isSlotLocationOnly ? '地点を追加' : (isShiori ? 'しおりに追加' : '登録する'));
 
 		document.querySelectorAll('#ym-spot-private-grid .ym-push-btn').forEach(b => {
 			b.classList.toggle('selected', b.dataset.ptype === 'spot');
@@ -7317,14 +7340,19 @@
 			const spotSel = e.target && e.target.matches && e.target.matches('[data-slot-spot-idx]') ? e.target : null;
 			if (spotSel && state.activeShiori && Array.isArray(state.activeShiori.items)) {
 				const idx = Number(spotSel.dataset.slotSpotIdx);
-				const nextSid = Number(spotSel.value || 0);
+				const rawVal = String(spotSel.value || 'none');
 				if (Number.isInteger(idx) && state.activeShiori.items[idx] && !isProtectedLiveScheduleItem(state.activeShiori.items[idx])) {
 					const it = state.activeShiori.items[idx];
-					it.spot_id = nextSid;
+					if (rawVal === 'private') return;
 					it.status = 'scheduled';
-					if (nextSid > 0) {
-						it.item_type = 'spot';
+					if (rawVal.startsWith('spot:')) {
+						const nextSid = Number(rawVal.slice(5) || 0);
+						it.spot_id = nextSid;
+						delete it.place;
+						it.item_type = nextSid > 0 ? 'spot' : 'custom';
 					} else {
+						it.spot_id = 0;
+						delete it.place;
 						it.item_type = (String(it.custom_title || '').trim() === 'グッズ受け取り') ? 'goods' : 'custom';
 						if (!String(it.custom_title || '').trim()) {
 							it.custom_title = '予定';
@@ -8237,6 +8265,21 @@
 				return;
 			}
 
+			const editItemMapBtn = e.target.closest('[data-edit-item-map-idx]');
+			if (editItemMapBtn && state.activeShiori) {
+				e.stopPropagation();
+				const idx = Number(editItemMapBtn.dataset.editItemMapIdx);
+				if (Number.isInteger(idx) && state.activeShiori.items && state.activeShiori.items[idx]) {
+					state.editingItemMapIdx = idx;
+					openSpotModal({
+						mode: 'shiori_edit_place',
+						modalTitle: '地点を地図から選択',
+						venueId: state.activeShiori.venue_id
+					});
+				}
+				return;
+			}
+
 			const slotAddBtn = e.target.closest('[data-slot-add-item]');
 			if (slotAddBtn && state.activeShiori) {
 				const slot = slotAddBtn.dataset.slotAddItem;
@@ -8943,6 +8986,41 @@
 			const catBtn = document.querySelector('#ym-spot-cat-grid .ym-push-btn.selected');
 			const name = document.getElementById('ym-spot-name').value.trim();
 			const comment = document.getElementById('ym-spot-comment').value.trim();
+
+			// 配置済み予定のインライン編集からの地点変更モード
+			if (mode === 'shiori_edit_place' && state.activeShiori && Number.isInteger(state.editingItemMapIdx)) {
+				const idx = state.editingItemMapIdx;
+				state.editingItemMapIdx = null;
+				const item = state.activeShiori.items && state.activeShiori.items[idx];
+				const selectedName = (state.spotSelectedPlace && state.spotSelectedPlace.place_name) || name;
+				if (!item || !selectedName) {
+					showToast('場所名を入力するか地図から選択してください', true);
+					return;
+				}
+				const existingSid = state.spotSelectedPlace ? Number(state.spotSelectedPlace.existing_spot_id || 0) : 0;
+				if (existingSid > 0) {
+					item.spot_id = existingSid;
+					item.item_type = 'spot';
+					delete item.place;
+				} else {
+					item.spot_id = 0;
+					item.item_type = 'custom';
+					item.place = {
+						place_name: selectedName,
+						address: state.spotSelectedPlace ? (state.spotSelectedPlace.address || '') : '',
+						business_hours: state.spotSelectedPlace ? (state.spotSelectedPlace.business_hours || '') : '',
+						google_place_id: state.spotSelectedPlace ? (state.spotSelectedPlace.google_place_id || '') : '',
+						lat: state.spotSelectedPlace ? Number(state.spotSelectedPlace.lat || 0) : 0,
+						lng: state.spotSelectedPlace ? Number(state.spotSelectedPlace.lng || 0) : 0
+					};
+				}
+				document.getElementById('ym-spot-modal').classList.remove('open');
+				e.target.reset();
+				schedulePersistActiveShiori();
+				refreshMainMapPins();
+				showToast(`地点を「${selectedName}」に変更しました`);
+				return;
+			}
 
 			// しおりの空き枠からの地点指定モード：予定は即確定せずドラフトへ地点をセットして元の空き枠フォームへ戻す
 			if (mode === 'shiori_scheduled' && state.activeShiori) {
