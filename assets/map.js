@@ -3250,23 +3250,32 @@
 			if (!sortedDay.length) {
 				return '<div class="ym-shiori-view-empty">この日の予定はまだありません</div>';
 			}
-			const rowsHtml = sortedDay.map(({ it, idx }) => {
+			const normalizeHm = t => {
+				const m = String(t || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+				return m ? `${m[1].padStart(2, '0')}:${m[2]}` : '';
+			};
+			const rowsHtml = sortedDay.map(({ it, idx }, rowIndex) => {
 				const spot = it.spot_id ? getSpotById(it.spot_id) : null;
 				const title = spot ? spot.place_name : (it.custom_title || '予定');
 				const dur = Number(it.duration_minutes || 15);
 				const endStr = it.end_time || computeEndTime(it.custom_time, dur);
+				const nextIt = sortedDay[rowIndex + 1] ? sortedDay[rowIndex + 1].it : null;
+				const endNorm = normalizeHm(endStr);
+				const nextStartNorm = nextIt ? normalizeHm(nextIt.custom_time) : '';
+				const hideEndTime = Boolean(endNorm && nextStartNorm && endNorm === nextStartNorm);
 				const detailKey = `${keyPrefix}:d${dayNum}:${idx}`;
 				const isOpen = openDetailKey === detailKey;
 				const memoText = String(it.memo || '').trim();
 				const routeUrl = resolveItemRouteLink(it, spot, v);
 				const hoursHtml = spot ? renderBusinessHoursHtml(spot, true) : '';
 				const itemAccent = getShioriItemAccentKey(it, spot);
+				const timeRangeLabel = `${it.custom_time || ''}${endStr ? '〜' + endStr : ''}`;
 				return `
 					<div class="ym-shiori-view-card ${isOpen ? 'is-detail-open' : ''}" data-cat-accent="${itemAccent}" ${openAttr}="${escapeHtml(detailKey)}">
 						<div class="ym-shiori-view-row">
 							<div class="ym-shiori-view-time">
 								<span class="ym-shiori-time-start">${escapeHtml(it.custom_time)}</span>
-								${endStr ? `<span class="ym-shiori-time-end">${escapeHtml(endStr)}</span>` : ''}
+								${(endStr && !hideEndTime) ? `<span class="ym-shiori-time-end">${escapeHtml(endStr)}</span>` : ''}
 							</div>
 							<div class="ym-shiori-tl-axis" aria-hidden="true">
 								<span class="ym-shiori-tl-dot"></span>
@@ -3280,6 +3289,7 @@
 								${(!isOpen && memoText) ? `<div class="ym-cal-event-memo-preview">${escapeHtml(memoText)}</div>` : ''}
 								${isOpen ? `
 									<div class="ym-cal-inline-detail ym-shiori-tl-detail">
+										${timeRangeLabel ? `<div style="font-size:11px; color:var(--ym-color-text-muted); margin-bottom:4px;">時間帯: ${escapeHtml(timeRangeLabel)}</div>` : ''}
 										${hoursHtml}
 										${memoText ? `<div style="font-size:12px; color:var(--ym-color-text); margin:4px 0 6px; white-space:pre-wrap;">${escapeHtml(memoText)}</div>` : ''}
 										<div style="display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-top:4px;">
