@@ -5,7 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class YM_DB {
 
-	public const DB_VERSION     = '2.0.7';
+	public const DB_VERSION     = '2.0.8';
 	public const CRON_PENDING   = 'ym_process_pending_spots';
 	public const CRON_CLEANUP   = 'ym_daily_cleanup';
 
@@ -42,6 +42,9 @@ class YM_DB {
 			}
 			if ( version_compare( $installed, '2.0.7', '<' ) ) {
 				self::cleanup_google_cached_photos();
+			}
+			if ( version_compare( $installed, '2.0.8', '<' ) ) {
+				self::backfill_user_ids_v208();
 			}
 			update_option( 'ym_db_version', self::DB_VERSION );
 		}
@@ -179,6 +182,59 @@ class YM_DB {
 		}
 	}
 
+	/**
+	 * v2.0.8 非破壊バックフィル（Phase 2）:
+	 * SHOW COLUMNS で安全にガードしたうえで、4テーブルの user_id = 0 レコードを ym_users.username 一致で冪等補完
+	 */
+	public static function backfill_user_ids_v208() {
+		global $wpdb;
+		$p         = $wpdb->prefix;
+		$t_users   = $p . 'ym_users';
+		$t_plans   = $p . 'ym_plans';
+		$t_spots   = $p . 'ym_spots';
+		$t_q       = $p . 'ym_questions';
+		$t_reports = $p . 'ym_spot_reports';
+
+		$has_col = static function ( string $table, string $column ) use ( $wpdb ): bool {
+			$found = $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM {$table} LIKE %s", $column ) );
+			return ! empty( $found );
+		};
+
+		if ( ! $has_col( $t_users, 'username' ) ) {
+			return;
+		}
+
+		if ( $has_col( $t_plans, 'user_id' ) ) {
+			if ( $has_col( $t_plans, 'owner_user_id' ) ) {
+				$wpdb->query(
+					"UPDATE {$t_plans}
+					 SET user_id = owner_user_id
+					 WHERE user_id = 0 AND owner_user_id > 0"
+				);
+			}
+			if ( $has_col( $t_plans, 'owner_username' ) && $has_col( $t_plans, 'is_guest' ) ) {
+				$wpdb->query(
+					"UPDATE {$t_plans} pl
+					 INNER JOIN {$t_users} u ON pl.owner_username = u.username
+					 SET pl.user_id = u.id,
+					     pl.owner_user_id = CASE WHEN pl.owner_user_id = 0 THEN u.id ELSE pl.owner_user_id END
+					 WHERE pl.user_id = 0 AND pl.is_guest = 0"
+				);
+			}
+		}
+
+		foreach ( array( $t_spots, $t_q, $t_reports ) as $tbl ) {
+			if ( $has_col( $tbl, 'user_id' ) && $has_col( $tbl, 'nickname' ) && $has_col( $tbl, 'post_anonymous' ) ) {
+				$wpdb->query(
+					"UPDATE {$tbl} t
+					 INNER JOIN {$t_users} u ON t.nickname = u.username
+					 SET t.user_id = u.id
+					 WHERE t.user_id = 0 AND t.post_anonymous = 0"
+				);
+			}
+		}
+	}
+
 	public static function schedule_cron_events() {
 		$tz = wp_timezone();
 
@@ -282,6 +338,7 @@ class YM_DB {
 			PRIMARY KEY  (id),
 			KEY idx_spot (spot_id),
 			KEY idx_question (question_id),
+			KEY idx_question_spot (question_id, spot_id),
 			KEY idx_user (user_id),
 			KEY idx_hidden (is_hidden)
 		) {$charset_collate};";

@@ -153,6 +153,21 @@ class YM_Snapshot_Cache {
 		return array_intersect_key( $decoded, array_flip( $allowed_keys ) );
 	}
 
+	/**
+	 * 公開DTO用の表示名解決（匿名投稿は LEFT JOIN 結果に関わらず固定表記を返し名寄せを防止）
+	 */
+	private static function resolve_public_nickname( array $row, string $fallback_key = 'nickname', string $anon_label = '名無しの遠征民' ): string {
+		if ( ! empty( $row['post_anonymous'] ) ) {
+			return $anon_label;
+		}
+		$joined = trim( (string) ( $row['user_display_name'] ?? '' ) );
+		if ( '' !== $joined ) {
+			return $joined;
+		}
+		$fallback = trim( (string) ( $row[ $fallback_key ] ?? '' ) );
+		return '' !== $fallback ? $fallback : $anon_label;
+	}
+
 	public static function map_spot_public( array $row, array $reports = array(), array $crowd_stats = array() ): array {
 		$is_anon = ! empty( $row['post_anonymous'] );
 		$tags    = ! empty( $row['tags_json'] ) ? json_decode( (string) $row['tags_json'], true ) : array();
@@ -227,7 +242,7 @@ class YM_Snapshot_Cache {
 			'lat'                  => (float) $row['lat'],
 			'lng'                  => (float) $row['lng'],
 			'comment'              => (string) $row['comment'],
-			'nickname'             => $is_anon ? '名無しの遠征民' : (string) $row['nickname'],
+			'nickname'             => self::resolve_public_nickname( $row ),
 			'is_anonymous'         => $is_anon,
 			// 匿名投稿時の名寄せ防止: user_idは公開JSONに含めない
 			'likes_count'          => (int) $row['likes_count'],
@@ -253,7 +268,7 @@ class YM_Snapshot_Cache {
 			'is_official'  => (int) ( $row['is_official'] ?? 0 ),
 			'title'        => (string) $row['title'],
 			'body'         => (string) $row['body'],
-			'nickname'     => $is_anon ? '名無しの遠征民' : (string) $row['nickname'],
+			'nickname'     => self::resolve_public_nickname( $row ),
 			'is_anonymous' => $is_anon,
 			'extra'        => self::filter_extra( $row['extra_json'] ?? null, YM_Config::PUBLIC_EXTRA_QUESTION_KEYS ),
 			'created_at'   => (string) $row['created_at'],
@@ -272,7 +287,7 @@ class YM_Snapshot_Cache {
 			'question_id'  => (int) $row['question_id'],
 			'comment'      => (string) $row['comment'],
 			'image_url'    => $image_url,
-			'nickname'     => $is_anon ? '名無しの遠征民' : (string) $row['nickname'],
+			'nickname'     => self::resolve_public_nickname( $row ),
 			'is_anonymous' => $is_anon,
 			'extra'        => self::filter_extra( $row['extra_json'] ?? null, YM_Config::PUBLIC_EXTRA_REPORT_KEYS ),
 			'created_at'   => (string) $row['created_at'],
@@ -375,12 +390,15 @@ class YM_Snapshot_Cache {
 
 		$out = array();
 		foreach ( $plan_rows as $row ) {
-			$pid   = (int) $row['id'];
-			$items = $by_plan[ $pid ] ?? array();
-			$out[] = array(
+			$pid        = (int) $row['id'];
+			$items      = $by_plan[ $pid ] ?? array();
+			$owner_name = ! empty( $row['is_guest'] )
+				? (string) $row['owner_username']
+				: self::resolve_public_nickname( $row, 'owner_username', 'ゲスト遠征民' );
+			$out[]      = array(
 				'id'             => $pid,
 				'share_code'     => (string) $row['share_code'],
-				'owner_username' => (string) $row['owner_username'],
+				'owner_username' => $owner_name,
 				'venue_id'       => (int) $row['venue_id'],
 				'title'          => (string) $row['title'],
 				'start_date'     => (string) $row['start_date'],
@@ -406,15 +424,22 @@ class YM_Snapshot_Cache {
 		$p = $wpdb->prefix;
 
 		$report_rows = (array) $wpdb->get_results(
-			"SELECT id, spot_id, question_id, post_anonymous, image_url, image_status, comment, extra_json, nickname, created_at
-			 FROM {$p}ym_spot_reports
-			 WHERE is_hidden = 0
-			 ORDER BY id ASC",
+			"SELECT r.id, r.spot_id, r.question_id, r.post_anonymous, r.image_url, r.image_status, r.comment, r.extra_json, r.nickname, r.created_at,
+			        u.display_name AS user_display_name
+			 FROM {$p}ym_spot_reports r
+			 LEFT JOIN {$p}ym_users u ON r.user_id = u.id AND r.user_id > 0
+			 WHERE r.is_hidden = 0
+			 ORDER BY r.id ASC",
 			ARRAY_A
 		);
-		$reports_by_spot = array();
+		$reports_by_spot           = array();
+		$answers_count_by_question = array();
 		foreach ( $report_rows as $rr ) {
 			$reports_by_spot[ (int) $rr['spot_id'] ][] = self::map_report_public( $rr );
+			$rqid = (int) ( $rr['question_id'] ?? 0 );
+			if ( $rqid > 0 ) {
+				$answers_count_by_question[ $rqid ] = ( $answers_count_by_question[ $rqid ] ?? 0 ) + 1;
+			}
 		}
 
 		$crowd_rows = (array) $wpdb->get_results(
@@ -444,10 +469,12 @@ class YM_Snapshot_Cache {
 		}
 
 		$spot_rows = (array) $wpdb->get_results(
-			"SELECT id, venue_id, post_anonymous, spot_type, category, time_slot, status, tags_json, extra_json, place_name, address, business_hours, google_place_id, image_url, image_status, lat, lng, comment, nickname, likes_count, crowd_today_count, crowd_today_date, created_at
-			 FROM {$p}ym_spots
-			 WHERE is_hidden = 0 AND status != 'rejected_not_found'
-			 ORDER BY id DESC
+			"SELECT s.id, s.venue_id, s.post_anonymous, s.spot_type, s.category, s.time_slot, s.status, s.tags_json, s.extra_json, s.place_name, s.address, s.business_hours, s.google_place_id, s.image_url, s.image_status, s.lat, s.lng, s.comment, s.nickname, s.likes_count, s.crowd_today_count, s.crowd_today_date, s.created_at,
+			        u.display_name AS user_display_name
+			 FROM {$p}ym_spots s
+			 LEFT JOIN {$p}ym_users u ON s.user_id = u.id AND s.user_id > 0
+			 WHERE s.is_hidden = 0 AND s.status != 'rejected_not_found'
+			 ORDER BY s.id DESC
 			 LIMIT 1000",
 			ARRAY_A
 		);
@@ -510,25 +537,31 @@ class YM_Snapshot_Cache {
 		}
 
 		$q_rows = (array) $wpdb->get_results(
-			"SELECT id, venue_id, post_anonymous, category, time_slot, party_size, transport, is_urgent, is_closed, is_official, title, body, extra_json, nickname, created_at
-			 FROM {$p}ym_questions
-			 WHERE is_hidden = 0
-			 ORDER BY is_urgent DESC, id DESC
+			"SELECT q.id, q.venue_id, q.post_anonymous, q.category, q.time_slot, q.party_size, q.transport, q.is_urgent, q.is_closed, q.is_official, q.title, q.body, q.extra_json, q.nickname, q.created_at,
+			        u.display_name AS user_display_name
+			 FROM {$p}ym_questions q
+			 LEFT JOIN {$p}ym_users u ON q.user_id = u.id AND q.user_id > 0
+			 WHERE q.is_hidden = 0
+			 ORDER BY q.is_urgent DESC, q.id DESC
 			 LIMIT 500",
 			ARRAY_A
 		);
 		$questions = array();
 		foreach ( $q_rows as $qr ) {
+			$qid                     = (int) $qr['id'];
 			$mapped                  = self::map_question_public( $qr );
-			$mapped['helpful_count'] = $q_helpful_map[ (int) $qr['id'] ] ?? 0;
+			$mapped['helpful_count'] = $q_helpful_map[ $qid ] ?? 0;
+			$mapped['answers_count'] = $answers_count_by_question[ $qid ] ?? 0;
 			$questions[]             = $mapped;
 		}
 
 		$plan_rows = (array) $wpdb->get_results(
-			"SELECT id, share_code, owner_username, venue_id, title, start_date, days_count, is_public, is_official, is_guest, note, extra_json, likes_count, created_at, updated_at
-			 FROM {$p}ym_plans
-			 WHERE is_public = 1 AND is_hidden = 0
-			 ORDER BY updated_at DESC
+			"SELECT pl.id, pl.share_code, pl.owner_username, pl.venue_id, pl.title, pl.start_date, pl.days_count, pl.is_public, pl.is_official, pl.is_guest, pl.note, pl.extra_json, pl.likes_count, pl.created_at, pl.updated_at,
+			        u.display_name AS user_display_name
+			 FROM {$p}ym_plans pl
+			 LEFT JOIN {$p}ym_users u ON pl.user_id = u.id AND pl.user_id > 0
+			 WHERE pl.is_public = 1 AND pl.is_hidden = 0
+			 ORDER BY pl.updated_at DESC
 			 LIMIT 200",
 			ARRAY_A
 		);

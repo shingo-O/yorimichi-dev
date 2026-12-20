@@ -875,7 +875,7 @@ class YM_API {
 			return new WP_Error( 'auth_required', 'ステータスの変更にはログインが必要です。', array( 'status' => 401 ) );
 		}
 
-		if ( (int) $q['user_id'] <= 0 || (int) $q['user_id'] !== (int) $actor['user']['id'] ) {
+		if ( ! self::is_record_owned_by_user( $q, $actor['user'], false ) ) {
 			return new WP_Error( 'forbidden', 'ステータスの変更は作成者本人のみ可能です。', array( 'status' => 403 ) );
 		}
 
@@ -1440,34 +1440,61 @@ class YM_API {
 	   旅のしおり（Shiori）
 	   ========================================================================== */
 
-	private static function can_request_edit_plan_row( array $existing, WP_REST_Request $request, array $actor ): bool {
-		if ( current_user_can( 'manage_options' ) ) {
+	/**
+	 * 共通の所有者判定ヘルパー（Phase 2: user_id ベース統一）
+	 * ログイン時は user_id の厳密一致を正とし、未バックフィル旧データ（user_id === 0）のみ互換フォールバックを許可する。
+	 */
+	private static function is_record_owned_by_user(
+		array $record,
+		?array $user,
+		bool $allow_admin = true,
+		?WP_REST_Request $request = null,
+		bool $allow_guest_token = false
+	): bool {
+		if ( $allow_admin && current_user_can( 'manage_options' ) ) {
 			return true;
 		}
-		if ( $actor['user'] ) {
-			$owner_uid = (int) $actor['user']['id'];
-			if ( ! empty( $actor['user']['is_official'] ) ) {
-				return true;
+		if ( $user && (int) ( $user['id'] ?? 0 ) > 0 ) {
+			$uid     = (int) $user['id'];
+			$rec_uid = (int) ( $record['user_id'] ?? 0 );
+			if ( 0 === $rec_uid && ! empty( $record['owner_user_id'] ) ) {
+				$rec_uid = (int) $record['owner_user_id'];
 			}
-			if ( (int) ( $existing['owner_user_id'] ?? 0 ) > 0 && (int) $existing['owner_user_id'] === $owner_uid ) {
-				return true;
+			if ( $rec_uid > 0 ) {
+				return $rec_uid === $uid;
 			}
-			if (
-				0 === (int) ( $existing['owner_user_id'] ?? 0 )
-				&& empty( $existing['is_guest'] )
-				&& 'ゲスト遠征民' !== (string) ( $existing['owner_username'] ?? '' )
-				&& ( $existing['owner_username'] ?? '' ) === $actor['user']['username']
-			) {
-				return true;
+			// 旧データ互換（user_id = 0 の未バックフィル行のみ）
+			$uname = (string) ( $user['username'] ?? '' );
+			if ( '' !== $uname ) {
+				if ( array_key_exists( 'owner_username', $record ) ) {
+					if ( empty( $record['is_guest'] ) && 'ゲスト遠征民' !== (string) $record['owner_username'] && (string) $record['owner_username'] === $uname ) {
+						return true;
+					}
+				} elseif ( array_key_exists( 'nickname', $record ) && (string) $record['nickname'] === $uname ) {
+					return true;
+				}
 			}
 		}
-		$guest_raw = YM_Security::extract_guest_token( $request );
-		if ( ! empty( $existing['is_guest'] ) && ! empty( $existing['guest_token_hash'] ) && '' !== $guest_raw ) {
-			if ( YM_Security::verify_guest_token( $guest_raw, (string) $existing['guest_token_hash'] ) ) {
+		if ( $allow_guest_token && $request && ! empty( $record['guest_token_hash'] ) ) {
+			$guest_raw = YM_Security::extract_guest_token( $request );
+			if ( '' !== $guest_raw && YM_Security::verify_guest_token( $guest_raw, (string) $record['guest_token_hash'] ) ) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	private static function can_request_edit_plan_row( array $existing, WP_REST_Request $request, array $actor ): bool {
+		if ( $actor['user'] && ! empty( $actor['user']['is_official'] ) ) {
+			return true;
+		}
+		return self::is_record_owned_by_user(
+			$existing,
+			$actor['user'] ?? null,
+			true,
+			$request,
+			! empty( $existing['is_guest'] )
+		);
 	}
 
 	public static function save_shiori( WP_REST_Request $request ) {
@@ -2076,10 +2103,13 @@ class YM_API {
 
 		$plan_rows = (array) $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT pl.id, pl.share_code, pl.owner_user_id, pl.owner_username, pl.venue_id, pl.title, pl.start_date, pl.days_count, pl.is_public, pl.is_official, pl.is_guest, pl.note, pl.extra_json, pl.likes_count, pl.created_at, pl.updated_at
+				"SELECT pl.id, pl.share_code, pl.user_id, pl.owner_user_id, pl.owner_username, pl.venue_id, pl.title, pl.start_date, pl.days_count, pl.is_public, pl.is_official, pl.is_guest, pl.note, pl.extra_json, pl.likes_count, pl.created_at, pl.updated_at,
+				        u.display_name AS user_display_name
 				 FROM {$p}ym_plans pl
-				 WHERE (pl.owner_user_id = %d OR (pl.owner_user_id = 0 AND pl.owner_username = %s)) AND pl.is_hidden = 0
+				 LEFT JOIN {$p}ym_users u ON pl.user_id = u.id AND pl.user_id > 0
+				 WHERE (pl.user_id = %d OR (pl.user_id = 0 AND pl.owner_user_id = %d) OR (pl.user_id = 0 AND pl.owner_user_id = 0 AND pl.owner_username = %s)) AND pl.is_hidden = 0
 				 ORDER BY pl.updated_at DESC",
+				$uid,
 				$uid,
 				$uname
 			),
@@ -2375,7 +2405,16 @@ class YM_API {
 		$user['display_name']      = $display_name;
 		$user['default_anonymous'] = $default_anonymous;
 
-		return rest_ensure_response( array( 'user' => self::format_user_public( $user ) ) );
+		// ニックネーム変更を過去投稿・公開しおりの最新表示名へ即時反映するためスナップショットを再生成
+		$payload = self::rebuild_snapshot_json();
+
+		return rest_ensure_response(
+			array(
+				'user'    => self::format_user_public( $user ),
+				'payload' => $payload,
+				'mypage'  => self::build_user_mypage_data( $user ),
+			)
+		);
 	}
 
 	public static function auth_reissue_password( WP_REST_Request $request ) {
@@ -2793,11 +2832,14 @@ class YM_API {
 	private static function fetch_plan_with_items( string $code ) {
 		global $wpdb;
 		$t_plans = $wpdb->prefix . 'ym_plans';
+		$t_users = $wpdb->prefix . 'ym_users';
 		$plan    = $wpdb->get_row(
 			$wpdb->prepare(
-				"SELECT id, share_code, owner_username, venue_id, title, start_date, days_count, is_public, is_official, is_guest, note, extra_json, likes_count, created_at, updated_at
-				 FROM {$t_plans}
-				 WHERE share_code = %s AND is_hidden = 0",
+				"SELECT pl.id, pl.share_code, pl.user_id, pl.owner_username, pl.venue_id, pl.title, pl.start_date, pl.days_count, pl.is_public, pl.is_official, pl.is_guest, pl.note, pl.extra_json, pl.likes_count, pl.created_at, pl.updated_at,
+				        u.display_name AS user_display_name
+				 FROM {$t_plans} pl
+				 LEFT JOIN {$t_users} u ON pl.user_id = u.id AND pl.user_id > 0
+				 WHERE pl.share_code = %s AND pl.is_hidden = 0",
 				$code
 			),
 			ARRAY_A
@@ -2954,12 +2996,7 @@ class YM_API {
 			return new WP_Error( 'not_found', '対象スポットが見つかりませんでした。', array( 'status' => 404 ) );
 		}
 
-		$uid      = $user ? (int) $user['id'] : 0;
-		$uname    = $user ? (string) $user['username'] : '';
-		$is_owner = $is_admin
-			|| ( $uid > 0 && (int) $spot['user_id'] === $uid )
-			|| ( (int) $spot['user_id'] === 0 && '' !== $uname && (string) $spot['nickname'] === $uname );
-		if ( ! $is_owner ) {
+		if ( ! self::is_record_owned_by_user( $spot, $user, true ) ) {
 			return new WP_Error( 'forbidden', 'このスポットを編集する権限がありません。', array( 'status' => 403 ) );
 		}
 
@@ -3018,15 +3055,12 @@ class YM_API {
 			return new WP_Error( 'not_found', '対象スポットが見つかりませんでした。', array( 'status' => 404 ) );
 		}
 
-		$uid      = $user ? (int) $user['id'] : 0;
-		$uname    = $user ? (string) $user['username'] : '';
-		$is_owner = $is_admin
-			|| ( $uid > 0 && (int) $spot['user_id'] === $uid )
-			|| ( (int) $spot['user_id'] === 0 && '' !== $uname && (string) $spot['nickname'] === $uname );
-		if ( ! $is_owner ) {
+		if ( ! self::is_record_owned_by_user( $spot, $user, true ) ) {
 			return new WP_Error( 'forbidden', 'このスポットを削除する権限がありません。', array( 'status' => 403 ) );
 		}
 
+		$uid           = $user ? (int) $user['id'] : 0;
+		$uname         = $user ? (string) $user['username'] : '';
 		$exclude_uid   = $uid > 0 ? $uid : (int) $spot['user_id'];
 		$exclude_uname = '' !== $uname ? $uname : (string) $spot['nickname'];
 
@@ -3142,12 +3176,7 @@ class YM_API {
 			return new WP_Error( 'not_found', '対象コメントが見つかりませんでした。', array( 'status' => 404 ) );
 		}
 
-		$uid      = $user ? (int) $user['id'] : 0;
-		$uname    = $user ? (string) $user['username'] : '';
-		$is_owner = $is_admin
-			|| ( $uid > 0 && (int) $rep['user_id'] === $uid )
-			|| ( (int) $rep['user_id'] === 0 && '' !== $uname && (string) $rep['nickname'] === $uname );
-		if ( ! $is_owner ) {
+		if ( ! self::is_record_owned_by_user( $rep, $user, true ) ) {
 			return new WP_Error( 'forbidden', 'このコメントを編集する権限がありません。', array( 'status' => 403 ) );
 		}
 
@@ -3196,12 +3225,7 @@ class YM_API {
 			return new WP_Error( 'not_found', '対象コメントが見つかりませんでした。', array( 'status' => 404 ) );
 		}
 
-		$uid      = $user ? (int) $user['id'] : 0;
-		$uname    = $user ? (string) $user['username'] : '';
-		$is_owner = $is_admin
-			|| ( $uid > 0 && (int) $rep['user_id'] === $uid )
-			|| ( (int) $rep['user_id'] === 0 && '' !== $uname && (string) $rep['nickname'] === $uname );
-		if ( ! $is_owner ) {
+		if ( ! self::is_record_owned_by_user( $rep, $user, true ) ) {
 			return new WP_Error( 'forbidden', 'このコメントを削除する権限がありません。', array( 'status' => 403 ) );
 		}
 
@@ -3242,12 +3266,7 @@ class YM_API {
 			return new WP_Error( 'not_found', '対象のお助け募集が見つかりませんでした。', array( 'status' => 404 ) );
 		}
 
-		$uid      = $user ? (int) $user['id'] : 0;
-		$uname    = $user ? (string) $user['username'] : '';
-		$is_owner = $is_admin
-			|| ( $uid > 0 && (int) $q['user_id'] === $uid )
-			|| ( (int) $q['user_id'] === 0 && '' !== $uname && (string) $q['nickname'] === $uname );
-		if ( ! $is_owner ) {
+		if ( ! self::is_record_owned_by_user( $q, $user, true ) ) {
 			return new WP_Error( 'forbidden', 'この募集を編集する権限がありません。', array( 'status' => 403 ) );
 		}
 
@@ -3336,12 +3355,7 @@ class YM_API {
 			return new WP_Error( 'not_found', '対象のお助け募集が見つかりませんでした。', array( 'status' => 404 ) );
 		}
 
-		$uid      = $user ? (int) $user['id'] : 0;
-		$uname    = $user ? (string) $user['username'] : '';
-		$is_owner = $is_admin
-			|| ( $uid > 0 && (int) $q['user_id'] === $uid )
-			|| ( (int) $q['user_id'] === 0 && '' !== $uname && (string) $q['nickname'] === $uname );
-		if ( ! $is_owner ) {
+		if ( ! self::is_record_owned_by_user( $q, $user, true ) ) {
 			return new WP_Error( 'forbidden', 'この募集を削除する権限がありません。', array( 'status' => 403 ) );
 		}
 

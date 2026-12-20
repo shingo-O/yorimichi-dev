@@ -7239,8 +7239,11 @@
 						if (res && res.user && state.auth) {
 							state.auth.user = res.user;
 							saveAuth(state.auth);
+							if (res.payload) applyPayload(res.payload);
+							if (res.mypage) state.mypageData = res.mypage;
 							showToast('設定を保存しました');
 							renderAuthModalContent();
+							renderActivePanel();
 						}
 					} catch (err) {
 						showToast(err.message, true);
@@ -7441,8 +7444,11 @@
 						if (res && res.user && state.auth) {
 							state.auth.user = res.user;
 							saveAuth(state.auth);
+							if (res.payload) applyPayload(res.payload);
+							if (res.mypage) state.mypageData = res.mypage;
 							showToast('設定を保存しました');
 							renderMypageView();
+							renderActivePanel();
 						}
 					} catch (err) {
 						showToast(err.message, true);
