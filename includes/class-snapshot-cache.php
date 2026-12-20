@@ -500,6 +500,15 @@ class YM_Snapshot_Cache {
 			);
 		}
 
+		$q_helpful_rows = (array) $wpdb->get_results(
+			"SELECT target_id, COUNT(*) AS cnt FROM {$p}ym_likes WHERE target_type = 'question_helpful' GROUP BY target_id",
+			ARRAY_A
+		);
+		$q_helpful_map = array();
+		foreach ( $q_helpful_rows as $hr ) {
+			$q_helpful_map[ (int) $hr['target_id'] ] = (int) $hr['cnt'];
+		}
+
 		$q_rows = (array) $wpdb->get_results(
 			"SELECT id, venue_id, post_anonymous, category, time_slot, party_size, transport, is_urgent, is_closed, is_official, title, body, extra_json, nickname, created_at
 			 FROM {$p}ym_questions
@@ -508,7 +517,12 @@ class YM_Snapshot_Cache {
 			 LIMIT 500",
 			ARRAY_A
 		);
-		$questions = array_map( array( __CLASS__, 'map_question_public' ), $q_rows );
+		$questions = array();
+		foreach ( $q_rows as $qr ) {
+			$mapped                  = self::map_question_public( $qr );
+			$mapped['helpful_count'] = $q_helpful_map[ (int) $qr['id'] ] ?? 0;
+			$questions[]             = $mapped;
+		}
 
 		$plan_rows = (array) $wpdb->get_results(
 			"SELECT id, share_code, owner_username, venue_id, title, start_date, days_count, is_public, is_official, is_guest, note, extra_json, likes_count, created_at, updated_at

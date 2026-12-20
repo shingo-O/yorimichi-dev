@@ -4413,6 +4413,44 @@ body.ym-fullscreen-body #wpadminbar {
 	background: radial-gradient(circle, #333333 45%, transparent 50%);
 }
 
+.ym-q-toolbar-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	flex-wrap: nowrap;
+	padding: 2px 0 6px;
+	margin-bottom: 4px;
+}
+
+.ym-q-toolbar-row .ym-count-label {
+	white-space: nowrap;
+	flex-shrink: 0;
+	font-size: 11.5px;
+}
+
+.ym-q-toolbar-controls {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: nowrap;
+	min-width: 0;
+}
+
+.ym-q-toolbar-controls .ym-toggle-btn {
+	white-space: nowrap;
+	flex-shrink: 0;
+	padding: 4px 8px;
+	font-size: 11px;
+}
+
+.ym-q-toolbar-controls .ym-sort-select {
+	min-width: 0;
+	max-width: 148px;
+	padding: 4px 20px 4px 6px;
+	font-size: 11.5px;
+}
+
 .ym-q-cond-grid-3 {
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));

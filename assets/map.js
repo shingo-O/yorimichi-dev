@@ -758,19 +758,39 @@
 		return guestQids.includes(Number(q.id));
 	}
 
+	function isQuestionDeadlinePassed(q) {
+		if (!q) return false;
+		const v = getVenueById(q.venue_id);
+		if (!v || !Array.isArray(v.event_dates) || !v.event_dates.length) return false;
+		const valid = v.event_dates.filter(d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+		if (!valid.length) return false;
+		const todayIso = getTodayJstIso();
+		return Boolean(todayIso && todayIso >= valid[0]);
+	}
+
+	function isQuestionHelpful(qid) {
+		const id = Number(qid || 0);
+		return Boolean(state.mypageData && Array.isArray(state.mypageData.helpful_question_ids) && state.mypageData.helpful_question_ids.includes(id));
+	}
+
+	function isQuestionSaved(qid) {
+		const id = Number(qid || 0);
+		return Boolean(state.mypageData && Array.isArray(state.mypageData.saved_question_ids) && state.mypageData.saved_question_ids.includes(id));
+	}
+
 	function isStrictQuestionOwner(q) {
 		if (!q) return false;
-		if (state.auth && state.auth.user && Number(state.auth.user.id) > 0) {
-			if (Number(q.user_id) > 0 && Number(q.user_id) === Number(state.auth.user.id)) {
-				return true;
-			}
-			if (state.mypageData && Array.isArray(state.mypageData.questions)) {
-				if (state.mypageData.questions.some(mq => Number(mq.id) === Number(q.id))) return true;
-			}
+		// 未ログイン時は回答締切・再開を一切許可しない（ゲストフォールバックも無効化）
+		if (!(state.auth && state.auth.user && Number(state.auth.user.id) > 0)) {
 			return false;
 		}
-		const guestQids = loadSavedJson(STORAGE_KEYS.guestQuestionIds, []).map(Number);
-		return guestQids.includes(Number(q.id));
+		if (Number(q.user_id) > 0 && Number(q.user_id) === Number(state.auth.user.id)) {
+			return true;
+		}
+		if (state.mypageData && Array.isArray(state.mypageData.questions)) {
+			return state.mypageData.questions.some(mq => Number(mq.id) === Number(q.id));
+		}
+		return false;
 	}
 
 	function isMyQuestion(q) {
@@ -2994,11 +3014,15 @@
 				const v = getVenueById(q.venue_id);
 				const answers = getAnswersForQuestion(q.id);
 				const isExpanded = Number(state.expandedQuestionId) === Number(q.id);
+				const isDeadlinePassed = !q.is_closed && isQuestionDeadlinePassed(q);
+				const isEffectivelyClosed = Boolean(q.is_closed || isDeadlinePassed);
 				const statusBadge = q.is_closed
 					? '<span class="ym-q-status-flat is-closed"><span class="ym-q-status-dot" aria-hidden="true"></span>解決済</span>'
-					: (q.is_urgent
-						? '<span class="ym-q-status-flat is-urgent"><span class="ym-q-status-dot" aria-hidden="true"></span>当日急募</span>'
-						: '<span class="ym-q-status-flat is-open"><span class="ym-q-status-dot" aria-hidden="true"></span>募集中</span>');
+					: (isDeadlinePassed
+						? '<span class="ym-q-status-flat is-closed"><span class="ym-q-status-dot" aria-hidden="true"></span>受付終了</span>'
+						: (q.is_urgent
+							? '<span class="ym-q-status-flat is-urgent"><span class="ym-q-status-dot" aria-hidden="true"></span>当日急募</span>'
+							: '<span class="ym-q-status-flat is-open"><span class="ym-q-status-dot" aria-hidden="true"></span>募集中</span>'));
 
 				const normQCat = normalizeCatKey(q.category);
 				const qCatLabels = [];
@@ -3008,8 +3032,15 @@
 				if (q.extra && q.extra.also_local_food && normQCat !== 'local_food') {
 					qCatLabels.push('名物・ご当地');
 				}
-				const topCatHtml = qCatLabels.map(lbl => `<span class="ym-q-top-cat">${escapeHtml(lbl)}</span>`).join('');
-				const staticTags = buildQuestionConditionTags(q).filter(t => !qCatLabels.includes(t));
+				const timeObj = getTimeSlotLabel(q.time_slot);
+				const topMetaLabels = [
+					...qCatLabels,
+					timeObj ? timeObj.shortLabel : '',
+					PARTY_LABELS[q.party_size] || '',
+					TRANSPORT_LABELS[q.transport] || ''
+				].filter(Boolean);
+				const topCatHtml = topMetaLabels.map(lbl => `<span class="ym-q-top-cat">${escapeHtml(lbl)}</span>`).join('');
+				const extraTags = (q.extra && Array.isArray(q.extra.tags)) ? q.extra.tags.map(t => TAG_LABELS[t] || t).filter(Boolean) : [];
 
 				return `
 					<article class="ym-card ym-question-card ${isExpanded ? 'is-expanded' : ''}" data-open-question="${q.id}">
@@ -3023,15 +3054,20 @@
 						</div>
 						<h3 class="ym-card-title ym-cat-accent-title" data-cat-accent="${getCategoryAccentKey(q.category)}">${escapeHtml(q.title)}</h3>
 						<p class="ym-card-body">${escapeHtml(q.body)}</p>
-						<div class="ym-static-tags-wrap">
-							${staticTags.map(t => `<span class="ym-static-tag">${escapeHtml(t)}</span>`).join('')}
-						</div>
+						${extraTags.length ? `<div class="ym-static-tags-wrap">${extraTags.map(t => `<span class="ym-static-tag">${escapeHtml(t)}</span>`).join('')}</div>` : ''}
 						<div class="ym-card-meta">
 							<span>投稿: ${escapeHtml(q.nickname || '名無しの遠征民')}</span>
 							<span>${isExpanded ? 'タップで閉じる' : 'タップで回答＆地図'}</span>
 						</div>
 						<div class="ym-card-actions">
-							<button type="button" class="ym-btn-secondary" style="padding:7px 12px; font-size:12px;" data-answer-question="${q.id}">お店を教える</button>
+							${!isEffectivelyClosed
+								? `<button type="button" class="ym-btn-secondary" style="padding:7px 12px; font-size:12px;" data-answer-question="${q.id}">お店を教える</button>`
+								: '<span style="font-size:11.5px; color:var(--ym-color-text-muted);">回答受付は終了しました</span>'}
+							<button type="button" class="ym-btn-secondary ym-q-action-icon-btn ${isQuestionHelpful(q.id) ? 'is-active' : ''}" style="padding:5px 9px; font-size:11.5px; display:inline-flex; align-items:center; gap:4px; -webkit-tap-highlight-color:transparent;" data-helpful-question="${q.id}" aria-label="参考になった" title="参考になった">
+								<svg viewBox="0 0 24 24" width="14" height="14" fill="${isQuestionHelpful(q.id) ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>
+								<span>参考になった${Number(q.helpful_count || 0) > 0 ? ' ' + Number(q.helpful_count) : ''}</span>
+							</button>
+							<button type="button" class="ym-icon-btn ${isQuestionSaved(q.id) ? 'is-active' : ''}" style="-webkit-tap-highlight-color:transparent;" data-save-question="${q.id}" aria-label="${isQuestionSaved(q.id) ? '保存解除' : '募集を保存'}" title="${isQuestionSaved(q.id) ? '保存解除' : '募集を保存'}">${isQuestionSaved(q.id) ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG}</button>
 							<details class="ym-more-menu" data-stop-card-click="1">
 								<summary aria-label="その他の操作">⋯</summary>
 								<div class="ym-more-dropdown">
@@ -3059,9 +3095,9 @@
 
 		return `
 			<p class="ym-q-encourage-note">地元の方・遠征経験者の方、推し店の回答お待ちしています！1行メモだけでも大歓迎です</p>
-			<div class="ym-toolbar-row">
+			<div class="ym-toolbar-row ym-q-toolbar-row">
 				<span class="ym-count-label">募集 ${list.length}件</span>
-				<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+				<div class="ym-q-toolbar-controls">
 					${showMyToggle ? `<button type="button" id="ym-toggle-my-questions-btn" class="ym-btn-secondary ym-toggle-btn ${state.onlyMyQuestions ? 'is-active' : ''}" aria-pressed="${state.onlyMyQuestions ? 'true' : 'false'}">自分の募集のみ</button>` : ''}
 					<select id="ym-sort-questions" class="ym-sort-select" aria-label="並び替え">
 						<option value="recommended" ${state.sortBy.questions === 'recommended' ? 'selected' : ''}>急募・おすすめ順</option>
@@ -4746,9 +4782,9 @@
 								<button type="button" class="ym-btn-primary ym-cal-event-edit-btn" data-close-slot-detail="1">閉じる</button>
 							</div>
 						</div>
-						<div style="display:flex; gap:6px; margin-bottom:8px;">
-							<button type="button" class="${defaultQuickMode === 'candidate' ? 'ym-btn-primary' : 'ym-btn-secondary'}" style="flex:1; padding:5px 8px; font-size:11.5px;" data-quick-add-mode="candidate">場所を登録する</button>
-							<button type="button" class="${defaultQuickMode === 'free' ? 'ym-btn-primary' : 'ym-btn-secondary'}" style="flex:1; padding:5px 8px; font-size:11.5px;" data-quick-add-mode="free">場所を登録しない</button>
+						<div class="ym-cat-radio-grid" style="margin-bottom:6px;">
+							<label class="ym-cat-radio-card"><input type="radio" name="ym-quick-add-mode-${escapeHtml(slotKey)}" value="candidate" data-quick-add-mode="candidate" ${defaultQuickMode === 'candidate' ? 'checked' : ''}><span>場所を登録する</span></label>
+							<label class="ym-cat-radio-card"><input type="radio" name="ym-quick-add-mode-${escapeHtml(slotKey)}" value="free" data-quick-add-mode="free" ${defaultQuickMode === 'free' ? 'checked' : ''}><span>場所を登録しない</span></label>
 						</div>
 						<div data-quick-add-panel="candidate" ${defaultQuickMode === 'candidate' ? '' : 'hidden'} style="margin-bottom:6px;">
 							${draftPlace ? `
@@ -6048,6 +6084,26 @@
 						</ul>
 					</div>
 				` : ''}
+			`;
+			const savedQuestions = (mp && Array.isArray(mp.saved_questions)) ? mp.saved_questions : [];
+			tabBodyHtml += `
+				<h3 class="ym-mypage-subhead" style="margin-top:16px;">保存したお助け募集（${savedQuestions.length}件）</h3>
+				<ul class="ym-mypage-list">
+					${savedQuestions.length
+						? savedQuestions.map(sq => `
+							<li>
+								<div class="ym-mypage-item-main">
+									<span class="ym-mypage-item-title">${escapeHtml(sq.title)}</span>
+									<span style="font-size:11px; color:var(--ym-color-text-muted);">${sq.is_closed ? '解決済' : '募集中'}</span>
+								</div>
+								<div style="display:flex; gap:6px; align-items:center; flex-shrink:0;">
+									<button type="button" class="ym-btn-secondary" style="padding:3px 8px; font-size:11px;" data-mypage-open-question="${sq.id}">開く</button>
+									<button type="button" class="ym-icon-btn is-active" data-save-question="${sq.id}" aria-label="保存解除" title="保存解除">${BOOKMARK_FILLED_SVG}</button>
+								</div>
+							</li>
+						`).join('')
+						: '<li style="color:var(--ym-color-text-muted);">保存したお助け募集はまだありません</li>'}
+				</ul>
 			`;
 		} else if (state.mypageTab === 'liked') {
 			tabBodyHtml = `
@@ -7748,6 +7804,71 @@
 						}
 					}
 				});
+			}
+		}, true);
+
+		// お助け募集の「参考になった」「保存」「マイページから開く」ハンドラ
+		document.addEventListener('click', async e => {
+			const helpfulBtn = e.target && e.target.closest ? e.target.closest('[data-helpful-question]') : null;
+			if (helpfulBtn) {
+				e.preventDefault();
+				e.stopPropagation();
+				if (!(state.auth && state.auth.token)) {
+					showToast('「参考になった」を送るにはニックネーム登録（10秒）が必要です', true);
+					openAuthModal('signup');
+					return;
+				}
+				const qid = Number(helpfulBtn.dataset.helpfulQuestion || 0);
+				if (qid <= 0) return;
+				try {
+					const res = await apiFetch(`/questions/${qid}/helpful`, { method: 'POST', body: JSON.stringify({}) });
+					if (res.payload) applyPayload(res.payload);
+					if (res.mypage) state.mypageData = res.mypage;
+					renderActivePanel();
+					showToast(res.helpful ? '「参考になった」を送りました' : '「参考になった」を取り消しました');
+				} catch (err) {
+					showToast(err.message, true);
+				}
+				return;
+			}
+			const saveQBtn = e.target && e.target.closest ? e.target.closest('[data-save-question]') : null;
+			if (saveQBtn) {
+				e.preventDefault();
+				e.stopPropagation();
+				if (!(state.auth && state.auth.token)) {
+					showToast('お助け募集を保存するにはニックネーム登録（10秒）が必要です', true);
+					openAuthModal('signup');
+					return;
+				}
+				const qid = Number(saveQBtn.dataset.saveQuestion || 0);
+				if (qid <= 0) return;
+				try {
+					const res = await apiFetch(`/questions/${qid}/save`, { method: 'POST', body: JSON.stringify({}) });
+					if (res.mypage) state.mypageData = res.mypage;
+					if (state.viewMode === 'mypage') {
+						renderMypageView();
+					} else {
+						renderActivePanel();
+					}
+					showToast(res.saved ? 'お助け募集を保存しました' : '保存を解除しました');
+				} catch (err) {
+					showToast(err.message, true);
+				}
+				return;
+			}
+			const openSavedQBtn = e.target && e.target.closest ? e.target.closest('[data-mypage-open-question]') : null;
+			if (openSavedQBtn) {
+				e.preventDefault();
+				e.stopPropagation();
+				const qid = Number(openSavedQBtn.dataset.mypageOpenQuestion || 0);
+				if (qid <= 0) return;
+				state.expandedQuestionId = qid;
+				state.activeTab = 'questions';
+				await exitMypageView(true);
+				updateUrlParam('q', String(qid), false);
+				syncTabButtons();
+				await refreshMainMapPins();
+				renderActivePanel();
 			}
 		}, true);
 

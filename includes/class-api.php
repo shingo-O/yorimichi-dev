@@ -140,6 +140,26 @@ class YM_API {
 
 		register_rest_route(
 			$ns,
+			'/questions/(?P<id>\d+)/helpful',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'toggle_question_helpful' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/questions/(?P<id>\d+)/save',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'toggle_question_save' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			$ns,
 			'/spots/(?P<id>\d+)/like',
 			array(
 				'methods'             => 'POST',
@@ -850,23 +870,12 @@ class YM_API {
 			return new WP_Error( 'not_found', '質問が見つかりません。', array( 'status' => 404 ) );
 		}
 
-		$actor     = self::resolve_actor( $request, $params );
-		$guest_raw = YM_Security::extract_guest_token( $request );
-		if ( ! $actor['user'] && '' === $guest_raw ) {
-			return new WP_Error( 'auth_required', 'ステータスの変更にはログインまたは作成時のブラウザ情報が必要です。', array( 'status' => 401 ) );
+		$actor = self::resolve_actor( $request, $params );
+		if ( ! $actor['user'] || (int) $actor['user']['id'] <= 0 ) {
+			return new WP_Error( 'auth_required', 'ステータスの変更にはログインが必要です。', array( 'status' => 401 ) );
 		}
 
-		$allowed = false;
-		if ( $actor['user'] && (int) $q['user_id'] > 0 && (int) $q['user_id'] === (int) $actor['user']['id'] ) {
-			$allowed = true;
-		}
-		if ( ! $allowed && '' !== $guest_raw && ! empty( $q['guest_token_hash'] ) ) {
-			if ( YM_Security::verify_guest_token( $guest_raw, (string) $q['guest_token_hash'] ) ) {
-				$allowed = true;
-			}
-		}
-
-		if ( ! $allowed ) {
+		if ( (int) $q['user_id'] <= 0 || (int) $q['user_id'] !== (int) $actor['user']['id'] ) {
 			return new WP_Error( 'forbidden', 'ステータスの変更は作成者本人のみ可能です。', array( 'status' => 403 ) );
 		}
 
@@ -2170,19 +2179,44 @@ class YM_API {
 			)
 		);
 
+		$helpful_question_ids = array_map(
+			'intval',
+			(array) $wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT target_id FROM {$p}ym_likes WHERE user_id = %d AND target_type = 'question_helpful'",
+					$uid
+				)
+			)
+		);
+
+		$saved_questions = (array) $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT q.id, q.venue_id, q.title, q.category, q.is_closed, q.created_at
+				 FROM {$p}ym_likes l
+				 INNER JOIN {$p}ym_questions q ON q.id = l.target_id
+				 WHERE l.user_id = %d AND l.target_type = 'question_saved' AND q.is_hidden = 0
+				 ORDER BY l.id DESC LIMIT 100",
+				$uid
+			),
+			ARRAY_A
+		);
+
 		return array(
-			'user'              => self::format_user_public( $user ),
-			'plans'             => $plans,
-			'spots'             => $spots,
-			'reports'           => $reports,
-			'questions'         => $questions,
-			'liked_spots'       => $liked_spots,
-			'wishlist_spots'    => $wishlist_spots,
-			'visited_spots'     => $visited_spots,
-			'liked_spot_ids'    => array_map( static fn( array $r ): int => (int) $r['id'], $liked_spots ),
-			'wishlist_spot_ids' => array_map( static fn( array $r ): int => (int) $r['id'], $wishlist_spots ),
-			'visited_spot_ids'  => array_map( static fn( array $r ): int => (int) $r['id'], $visited_spots ),
-			'liked_plan_ids'    => $liked_plan_ids,
+			'user'                 => self::format_user_public( $user ),
+			'plans'                => $plans,
+			'spots'                => $spots,
+			'reports'              => $reports,
+			'questions'            => $questions,
+			'liked_spots'          => $liked_spots,
+			'wishlist_spots'       => $wishlist_spots,
+			'visited_spots'        => $visited_spots,
+			'saved_questions'      => $saved_questions,
+			'liked_spot_ids'       => array_map( static fn( array $r ): int => (int) $r['id'], $liked_spots ),
+			'wishlist_spot_ids'    => array_map( static fn( array $r ): int => (int) $r['id'], $wishlist_spots ),
+			'visited_spot_ids'     => array_map( static fn( array $r ): int => (int) $r['id'], $visited_spots ),
+			'liked_plan_ids'       => $liked_plan_ids,
+			'helpful_question_ids' => $helpful_question_ids,
+			'saved_question_ids'   => array_map( static fn( array $r ): int => (int) $r['id'], $saved_questions ),
 		);
 	}
 
@@ -3327,6 +3361,140 @@ class YM_API {
 				'detached_answers_count' => (int) $detached,
 				'payload'                => $payload,
 				'mypage'                 => $user ? self::build_user_mypage_data( $user ) : null,
+			)
+		);
+	}
+
+	/**
+	 * お助け募集のデフォルト締切判定（対象会場の初回公演日の前日 23:59:59 wp_timezone() 基準）
+	 */
+	public static function is_question_deadline_passed( int $venue_id ): bool {
+		if ( $venue_id <= 0 ) {
+			return false;
+		}
+		$dates_raw = get_post_meta( $venue_id, '_ym_event_dates', true );
+		$dates     = is_array( $dates_raw ) ? $dates_raw : ( is_string( $dates_raw ) ? json_decode( $dates_raw, true ) : array() );
+		if ( ! is_array( $dates ) || empty( $dates ) ) {
+			return false;
+		}
+		$valid = array_values(
+			array_filter(
+				$dates,
+				static fn( $d ): bool => is_string( $d ) && 1 === preg_match( '/^\d{4}-\d{2}-\d{2}$/', $d )
+			)
+		);
+		if ( empty( $valid ) ) {
+			return false;
+		}
+		sort( $valid );
+		$tz = wp_timezone();
+		try {
+			$first_live = new DateTimeImmutable( $valid[0] . ' 00:00:00', $tz );
+			$deadline   = $first_live->modify( '-1 second' ); // 前日 23:59:59
+			$now        = new DateTimeImmutable( 'now', $tz );
+			return $now > $deadline;
+		} catch ( Exception $e ) {
+			return false;
+		}
+	}
+
+	public static function toggle_question_helpful( WP_REST_Request $request ) {
+		global $wpdb;
+		$user = YM_Security::get_current_user_row( $request );
+		if ( ! $user ) {
+			return new WP_Error( 'auth_required', '「参考になった」を送るにはニックネーム登録（10秒）が必要です。', array( 'status' => 401 ) );
+		}
+		$qid     = absint( $request['id'] );
+		$uid     = (int) $user['id'];
+		$t_q     = $wpdb->prefix . 'ym_questions';
+		$t_likes = $wpdb->prefix . 'ym_likes';
+
+		$exists_q = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$t_q} WHERE id = %d AND is_hidden = 0", $qid ) );
+		if ( $exists_q <= 0 ) {
+			return new WP_Error( 'not_found', '対象のお助け募集が見つかりませんでした。', array( 'status' => 404 ) );
+		}
+
+		$existing = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT id FROM {$t_likes} WHERE user_id = %d AND target_type = 'question_helpful' AND target_id = %d",
+				$uid,
+				$qid
+			)
+		);
+		if ( $existing > 0 ) {
+			$wpdb->delete( $t_likes, array( 'id' => $existing ), array( '%d' ) );
+			$active = false;
+		} else {
+			$wpdb->query(
+				$wpdb->prepare(
+					"INSERT IGNORE INTO {$t_likes} (user_id, target_type, target_id, created_at) VALUES (%d, 'question_helpful', %d, %s)",
+					$uid,
+					$qid,
+					current_time( 'mysql' )
+				)
+			);
+			$active = true;
+		}
+
+		$count = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$t_likes} WHERE target_type = 'question_helpful' AND target_id = %d",
+				$qid
+			)
+		);
+
+		return rest_ensure_response(
+			array(
+				'helpful'       => $active,
+				'helpful_count' => $count,
+				'payload'       => self::rebuild_snapshot_json(),
+				'mypage'        => self::build_user_mypage_data( $user ),
+			)
+		);
+	}
+
+	public static function toggle_question_save( WP_REST_Request $request ) {
+		global $wpdb;
+		$user = YM_Security::get_current_user_row( $request );
+		if ( ! $user ) {
+			return new WP_Error( 'auth_required', 'お助け募集を保存するにはニックネーム登録（10秒）が必要です。', array( 'status' => 401 ) );
+		}
+		$qid     = absint( $request['id'] );
+		$uid     = (int) $user['id'];
+		$t_q     = $wpdb->prefix . 'ym_questions';
+		$t_likes = $wpdb->prefix . 'ym_likes';
+
+		$exists_q = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$t_q} WHERE id = %d AND is_hidden = 0", $qid ) );
+		if ( $exists_q <= 0 ) {
+			return new WP_Error( 'not_found', '対象のお助け募集が見つかりませんでした。', array( 'status' => 404 ) );
+		}
+
+		$existing = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT id FROM {$t_likes} WHERE user_id = %d AND target_type = 'question_saved' AND target_id = %d",
+				$uid,
+				$qid
+			)
+		);
+		if ( $existing > 0 ) {
+			$wpdb->delete( $t_likes, array( 'id' => $existing ), array( '%d' ) );
+			$saved = false;
+		} else {
+			$wpdb->query(
+				$wpdb->prepare(
+					"INSERT IGNORE INTO {$t_likes} (user_id, target_type, target_id, created_at) VALUES (%d, 'question_saved', %d, %s)",
+					$uid,
+					$qid,
+					current_time( 'mysql' )
+				)
+			);
+			$saved = true;
+		}
+
+		return rest_ensure_response(
+			array(
+				'saved'  => $saved,
+				'mypage' => self::build_user_mypage_data( $user ),
 			)
 		);
 	}
