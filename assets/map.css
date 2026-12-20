@@ -1696,6 +1696,20 @@ body.ym-fullscreen-body #wpadminbar {
 /* ==========================================================================
    「助っ人としてお店を教える」画面（募集条件明示 ＋ 地図上部の検索窓）
    ========================================================================== */
+.ym-answer-item {
+	border: none;
+	border-bottom: 1px solid #dddddd;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+	padding: 10px 0;
+	margin-bottom: 0;
+}
+
+.ym-answer-item:last-child {
+	border-bottom: none;
+}
+
 .ym-helper-q-summary {
 	background: var(--ym-color-bg-base);
 	border: 1px solid var(--ym-color-border);
@@ -4414,6 +4428,20 @@ body.ym-fullscreen-body #wpadminbar {
 }
 
 /* 情報以外の大きな外枠カード・入れ子枠の廃止（フラット区切り線＋余白統一） */
+.ym-answer-item {
+	border: none;
+	border-bottom: 1px solid #dddddd;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+	padding: 10px 0;
+	margin-bottom: 0;
+}
+
+.ym-answer-item:last-child {
+	border-bottom: none;
+}
+
 .ym-helper-q-summary {
 	border: none;
 	border-bottom: 1px solid #dddddd;

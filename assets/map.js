@@ -2897,13 +2897,33 @@
 	}
 
 	function getAnswersForQuestion(questionId) {
+		const qid = Number(questionId || 0);
+		if (qid <= 0) return [];
 		const results = [];
+		const seenSpotIds = new Set();
 		state.spots.forEach(spot => {
-			(spot.reports || []).forEach(rep => {
-				if (Number(rep.question_id) === Number(questionId)) {
+			const reports = Array.isArray(spot.reports) ? spot.reports : [];
+			let matched = false;
+			reports.forEach(rep => {
+				if (Number(rep.question_id) === qid) {
+					matched = true;
+					seenSpotIds.add(Number(spot.id));
 					results.push({ spot, report: rep });
 				}
 			});
+			if (!matched && !seenSpotIds.has(Number(spot.id)) && spot.extra && Number(spot.extra.question_id) === qid) {
+				seenSpotIds.add(Number(spot.id));
+				results.push({
+					spot,
+					report: {
+						id: 0,
+						spot_id: spot.id,
+						question_id: qid,
+						nickname: spot.nickname || '名無しの遠征民',
+						comment: spot.comment || ''
+					}
+				});
+			}
 		});
 		return results;
 	}
@@ -2972,10 +2992,10 @@
 			${renderSpotPhotoGalleryHtml(spot)}
 						</div>
 						<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-							<button type="button" class="ym-btn-secondary" data-focus-spot="${spot.id}">地図</button>
-							<a href="${mapUrl}" target="_blank" rel="noopener" class="ym-btn-secondary">Googleマップ ↗</a>
-							<button type="button" class="ym-btn-secondary" data-open-report-spot="${spot.id}" data-open-report-q="${q.id}">＋ レポ</button>
-							<button type="button" class="ym-icon-btn ${isSpotBookmarkedOrInShiori(spot.id) ? 'is-active' : ''}" data-toggle-bookmark-spot="${spot.id}" aria-label="しおりマーク">${isSpotBookmarkedOrInShiori(spot.id) ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG}</button>
+							<button type="button" class="ym-icon-btn ${state.likedSpotIds.has(Number(spot.id)) ? 'is-active' : ''}" style="display:inline-flex; align-items:center; gap:4px; padding:4px 8px; font-size:11.5px; -webkit-tap-highlight-color:transparent;" data-like-spot="${spot.id}" aria-label="いいね（助かった）" title="いいね（助かった）">${state.likedSpotIds.has(Number(spot.id)) ? HEART_FILLED_SVG : HEART_OUTLINE_SVG}<span>${Number(spot.likes_count || 0)}</span></button>
+							<button type="button" class="ym-icon-btn ${isSpotBookmarkedOrInShiori(spot.id) ? 'is-active' : ''}" style="-webkit-tap-highlight-color:transparent;" data-toggle-bookmark-spot="${spot.id}" aria-label="しおり保存" title="しおり保存">${isSpotBookmarkedOrInShiori(spot.id) ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG}</button>
+							<button type="button" class="ym-btn-secondary" style="padding:4px 9px; font-size:11.5px; -webkit-tap-highlight-color:transparent;" data-focus-spot="${spot.id}">地図で見る</button>
+							<a href="${mapUrl}" target="_blank" rel="noopener noreferrer" class="ym-btn-secondary" style="padding:4px 9px; font-size:11.5px;">Googleマップ ↗</a>
 						</div>
 					</div>
 				`;
@@ -8335,9 +8355,14 @@
 							method: 'POST',
 							body: JSON.stringify({ reopen })
 						});
-						applyPayload(res.payload);
+						const nextClosed = (res && typeof res.is_closed !== 'undefined') ? Number(res.is_closed) : (reopen ? 0 : 1);
+						if (res && res.payload) applyPayload(res.payload);
+						if (res && res.mypage) state.mypageData = res.mypage;
+						const targetQ = state.questions.find(item => Number(item.id) === qid);
+						if (targetQ) targetQ.is_closed = nextClosed;
 						renderActivePanel();
-						showToast(reopen ? '募集を再開しました' : '解決済みに変更しました');
+						await refreshMainMapPins();
+						showToast(nextClosed ? '解決済みに変更しました' : '募集を再開しました');
 					} catch (err) {
 						showToast(err.message, true);
 					}

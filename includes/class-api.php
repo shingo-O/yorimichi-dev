@@ -879,8 +879,19 @@ class YM_API {
 			return new WP_Error( 'forbidden', 'ステータスの変更は作成者本人のみ可能です。', array( 'status' => 403 ) );
 		}
 
-		$wpdb->update( $t_q, array( 'is_closed' => $reopen ), array( 'id' => $qid ), array( '%d' ), array( '%d' ) );
-		return rest_ensure_response( array( 'payload' => self::rebuild_snapshot_json() ) );
+		$updated = $wpdb->update( $t_q, array( 'is_closed' => $reopen ), array( 'id' => $qid ), array( '%d' ), array( '%d' ) );
+		if ( false === $updated ) {
+			error_log( '[yorimichi-map] toggle_close_question DB update failed: ' . (string) $wpdb->last_error );
+			return new WP_Error( 'db_error', 'ステータスの更新に失敗しました。', array( 'status' => 500 ) );
+		}
+		return rest_ensure_response(
+			array(
+				'question_id' => $qid,
+				'is_closed'   => (int) $reopen,
+				'payload'     => self::rebuild_snapshot_json(),
+				'mypage'      => self::build_user_mypage_data( $actor['user'] ),
+			)
+		);
 	}
 
 	/* ==========================================================================
