@@ -190,16 +190,6 @@ class YM_API {
 
 		register_rest_route(
 			$ns,
-			'/spots/(?P<id>\d+)/crowd',
-			array(
-				'methods'             => 'POST',
-				'callback'            => array( __CLASS__, 'report_spot_crowd' ),
-				'permission_callback' => '__return_true',
-			)
-		);
-
-		register_rest_route(
-			$ns,
 			'/shiori',
 			array(
 				'methods'             => 'POST',
@@ -685,11 +675,6 @@ class YM_API {
 
 		set_transient( $cache_key, $detail, DAY_IN_SECONDS );
 		return $detail;
-	}
-
-	public static function fetch_and_cache_place_photo( string $place_id, string $photo_name = '' ): string {
-		// Google Place Photos API による写真自動取得・キャッシュ保存は廃止済み
-		return '';
 	}
 
 	private static function enrich_spot_extra_from_place( string $place_id, array $extra_data ): array {
@@ -1384,41 +1369,6 @@ class YM_API {
 
 	public static function visit_spot( WP_REST_Request $request ) {
 		return self::toggle_user_spot_mark( $request, 'visited' );
-	}
-
-	public static function report_spot_crowd( WP_REST_Request $request ) {
-		global $wpdb;
-		if ( ! YM_Security::is_rate_limit_ok( 'crowd_cd', 1, 60 ) ) {
-			return new WP_Error( 'rate_limited', '連続報告は少し時間を空けてからお試しください。', array( 'status' => 429 ) );
-		}
-		if ( ! YM_Security::is_rate_limit_ok( 'crowd_day', 30, DAY_IN_SECONDS ) ) {
-			return new WP_Error( 'rate_limited', '本日の混雑報告上限に達しました。', array( 'status' => 429 ) );
-		}
-
-		$sid     = absint( $request['id'] );
-		$today   = wp_date( 'Y-m-d' );
-		$t_spots = $wpdb->prefix . 'ym_spots';
-
-		$row = $wpdb->get_row( $wpdb->prepare( "SELECT id, crowd_today_count, crowd_today_date FROM {$t_spots} WHERE id = %d AND is_hidden = 0", $sid ), ARRAY_A );
-		if ( ! $row ) {
-			return new WP_Error( 'not_found', '対象のスポットが見つかりませんでした。', array( 'status' => 404 ) );
-		}
-		$cnt = ( $row['crowd_today_date'] === $today ) ? ( (int) $row['crowd_today_count'] + 1 ) : 1;
-
-		$wpdb->update(
-			$t_spots,
-			array(
-				'crowd_today_count' => $cnt,
-				'crowd_today_date'  => $today,
-			),
-			array( 'id' => $sid )
-		);
-
-		YM_Security::consume_rate_limit( 'crowd_cd', 60 );
-		YM_Security::consume_rate_limit( 'crowd_day', DAY_IN_SECONDS );
-
-		self::rebuild_snapshot_json();
-		return rest_ensure_response( array( 'crowd_today_count' => $cnt ) );
 	}
 
 	/* ==========================================================================
@@ -2778,11 +2728,6 @@ class YM_API {
 				}
 				if ( isset( $pl['userRatingCount'] ) ) {
 					$extra['user_rating_count'] = (int) $pl['userRatingCount'];
-				}
-				$photo_name = (string) ( $pl['photos'][0]['name'] ?? '' );
-				$photo_url  = self::fetch_and_cache_place_photo( $pid, $photo_name );
-				if ( '' !== $photo_url ) {
-					$extra['photo_url'] = $photo_url;
 				}
 
 				$wpdb->insert(

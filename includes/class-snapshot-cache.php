@@ -9,14 +9,9 @@ class YM_Snapshot_Cache {
 		$upload_dir = wp_upload_dir();
 		$dir        = trailingslashit( $upload_dir['basedir'] ) . YM_Config::CACHE_DIR_NAME;
 		$url        = trailingslashit( $upload_dir['baseurl'] ) . YM_Config::CACHE_DIR_NAME;
-		$photos_dir = $dir . '/photos';
-		$photos_url = trailingslashit( $url ) . 'photos';
-
 		return array(
 			'dir'           => $dir,
 			'cache_dir_url' => trailingslashit( $url ),
-			'photos_dir'    => $photos_dir,
-			'photos_url'    => $photos_url,
 			'snapshot_path' => $dir . '/snapshot.json',
 			'snapshot_url'  => trailingslashit( $url ) . 'snapshot.json',
 			'lock_path'     => $dir . '/snapshot.lock',
@@ -190,9 +185,6 @@ class YM_Snapshot_Cache {
 			$business_hours = (string) $extra['full_business_hours'];
 		}
 
-		$today       = wp_date( 'Y-m-d' );
-		$crowd_today = ( ( $row['crowd_today_date'] ?? '' ) === $today ) ? (int) ( $row['crowd_today_count'] ?? 0 ) : 0;
-
 		return array(
 			'id'                   => (int) $row['id'],
 			'venue_id'             => (int) $row['venue_id'],
@@ -219,7 +211,6 @@ class YM_Snapshot_Cache {
 			'is_anonymous'         => $is_anon,
 			// 匿名投稿時の名寄せ防止: user_idは公開JSONに含めない
 			'likes_count'          => (int) $row['likes_count'],
-			'crowd_today_count'    => $crowd_today,
 			'crowd_stats'          => ! empty( $crowd_stats ) ? $crowd_stats : array( 'total_groups' => 0, 'slots' => array() ),
 			'extra'                => $extra,
 			'reports'              => $reports,
@@ -442,7 +433,7 @@ class YM_Snapshot_Cache {
 		}
 
 		$spot_rows = (array) $wpdb->get_results(
-			"SELECT s.id, s.venue_id, s.post_anonymous, s.spot_type, s.category, s.time_slot, s.status, s.tags_json, s.extra_json, s.place_name, s.address, s.business_hours, s.google_place_id, s.image_url, s.image_status, s.lat, s.lng, s.comment, s.nickname, s.likes_count, s.crowd_today_count, s.crowd_today_date, s.created_at,
+			"SELECT s.id, s.venue_id, s.post_anonymous, s.spot_type, s.category, s.time_slot, s.status, s.tags_json, s.extra_json, s.place_name, s.address, s.business_hours, s.google_place_id, s.image_url, s.image_status, s.lat, s.lng, s.comment, s.nickname, s.likes_count, s.created_at,
 			        u.display_name AS user_display_name
 			 FROM {$p}ym_spots s
 			 LEFT JOIN {$p}ym_users u ON s.user_id = u.id AND s.user_id > 0
