@@ -1130,9 +1130,16 @@ body.ym-fullscreen-body #wpadminbar {
 	gap: 16px;
 	flex-wrap: nowrap;
 	overflow-x: auto;
-	border-bottom: 1px solid #dddddd;
+	overflow-y: hidden;
+	box-shadow: inset 0 -1px 0 #dddddd;
 	margin-bottom: 10px;
+	scrollbar-width: none;
+	-ms-overflow-style: none;
 	-webkit-overflow-scrolling: touch;
+}
+
+.ym-activity-pills::-webkit-scrollbar {
+	display: none;
 }
 
 .ym-activity-pill {
@@ -1142,7 +1149,7 @@ body.ym-fullscreen-body #wpadminbar {
 	color: #666666;
 	border-radius: 0;
 	padding: 8px 2px;
-	margin-bottom: -1px;
+	margin-bottom: 0;
 	font-size: 12px;
 	font-weight: 600;
 	white-space: nowrap;
@@ -4045,9 +4052,16 @@ body.ym-fullscreen-body #wpadminbar {
 	gap: 16px;
 	flex-wrap: nowrap;
 	overflow-x: auto;
-	border-bottom: 1px solid #dddddd;
+	overflow-y: hidden;
+	box-shadow: inset 0 -1px 0 #dddddd;
 	margin-bottom: 10px;
+	scrollbar-width: none;
+	-ms-overflow-style: none;
 	-webkit-overflow-scrolling: touch;
+}
+
+.ym-activity-pills::-webkit-scrollbar {
+	display: none;
 }
 
 .ym-activity-pill {
@@ -4057,7 +4071,7 @@ body.ym-fullscreen-body #wpadminbar {
 	color: #666666;
 	border-radius: 0;
 	padding: 8px 2px;
-	margin-bottom: -1px;
+	margin-bottom: 0;
 	font-size: 12px;
 	font-weight: 600;
 	white-space: nowrap;

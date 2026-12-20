@@ -6052,7 +6052,6 @@
 		};
 
 		const wishlistList = resolveSpotRows(state.wishlistSpotIds, mp.wishlist_spots);
-		const visitedList = resolveSpotRows(state.visitedSpotIds, mp.visited_spots);
 		const likedList = resolveSpotRows(state.likedSpotIds, mp.liked_spots);
 		const myPlansList = dedupePlansList(mp.plans || []);
 
@@ -6124,7 +6123,6 @@
 										</div>
 										<div class="ym-mp-flat-actions" data-stop-card-click="1">
 											<button type="button" class="ym-activity-icon-btn" data-mypage-focus-spot="${s.id}" data-stop-card-click="1" aria-label="マップで見る" title="マップで見る">${MAP_LINK_SVG}</button>
-											<button type="button" class="ym-activity-icon-btn ${state.visitedSpotIds.has(Number(s.id)) ? 'is-active' : ''}" data-mypage-toggle-visited="${s.id}" data-stop-card-click="1" style="width:auto; padding:0 6px; font-size:11px;">${state.visitedSpotIds.has(Number(s.id)) ? '行った済' : '行った'}</button>
 											<button type="button" class="ym-activity-icon-btn is-active" data-toggle-bookmark-spot="${s.id}" data-stop-card-click="1" aria-label="行きたい解除" title="行きたい解除">${BOOKMARK_FILLED_SVG}</button>
 										</div>
 									</div>
@@ -6134,29 +6132,6 @@
 						}).join('')
 						: '<div style="padding:14px 0; font-size:12.5px; color:var(--ym-color-text-muted); text-align:center;">「行きたい」に保存したお店はまだありません</div>'}
 				</div>
-				${visitedList.length ? `
-					<h3 class="ym-mypage-subhead" style="margin-top:16px;">行ったことあるお店（${visitedList.length}件）</h3>
-					<div class="ym-mp-flat-list">
-						${visitedList.map(s => {
-							const rowKey = `visited:${s.id}`;
-							const isExp = expandedKey === rowKey;
-							return `
-								<article class="ym-mp-flat-row ${isExp ? 'is-expanded' : ''}" data-mypage-toggle-expand="${rowKey}">
-									<div class="ym-mp-flat-row-head">
-										<div class="ym-mypage-item-main">
-											<span class="ym-mypage-item-title">${escapeHtml(s.place_name)}</span>
-										</div>
-										<div class="ym-mp-flat-actions" data-stop-card-click="1">
-											<button type="button" class="ym-activity-icon-btn" data-mypage-focus-spot="${s.id}" data-stop-card-click="1" aria-label="マップで見る" title="マップで見る">${MAP_LINK_SVG}</button>
-											<button type="button" class="ym-activity-icon-btn" data-mypage-toggle-visited="${s.id}" data-stop-card-click="1" style="width:auto; padding:0 6px; font-size:11px;">解除</button>
-										</div>
-									</div>
-									${isExp ? renderMypageSpotDetail(s) : ''}
-								</article>
-							`;
-						}).join('')}
-					</div>
-				` : ''}
 				<h3 class="ym-mypage-subhead" style="margin-top:16px;">保存したお助け募集（${savedQuestions.length}件）</h3>
 				<div class="ym-mp-flat-list">
 					${savedQuestions.length
@@ -7275,12 +7250,6 @@
 					e.preventDefault();
 					e.stopPropagation();
 					await toggleBookmarkSpot(Number(bmBtn.dataset.toggleBookmarkSpot));
-					return;
-				}
-				const visitBtn = e.target.closest('[data-mypage-toggle-visited]');
-				if (visitBtn) {
-					e.stopPropagation();
-					await toggleVisitedSpot(Number(visitBtn.dataset.mypageToggleVisited));
 					return;
 				}
 				const likeBtn = e.target.closest('[data-like-spot]');
