@@ -1943,11 +1943,12 @@
 
 					<form id="ym-helper-form">
 						<input type="text" name="website" class="ym-honeypot-field" tabindex="-1" autocomplete="off">
+						<p class="ym-required-legend"><span class="ym-required-mark" aria-hidden="true">*</span> は必須項目です</p>
 
 						<div class="ym-helper-map-hero">
 							<div id="ym-helper-google-map"></div>
 						</div>
-						<div style="font-size:11px; color:var(--ym-color-text-muted); margin-bottom:6px;">地図タップ・候補チップ・下の検索欄からお店を選択</div>
+						<div style="font-size:11px; color:var(--ym-color-text-muted); margin-bottom:6px;">地図タップ・候補チップ・下の検索欄からお店を選択<span class="ym-required-mark" aria-hidden="true">*</span></div>
 						<div id="ym-helper-pin-strip" class="ym-helper-pin-strip"></div>
 
 						<div class="ym-form-group ym-search-wrap" style="margin-bottom:8px;">
@@ -1961,7 +1962,7 @@
 						<div id="ym-helper-place-card" class="ym-helper-place-card"></div>
 
 						<div class="ym-form-group">
-							<label class="ym-label">カテゴリー（ご当地は重複選択可）</label>
+							<label class="ym-label">カテゴリー（ご当地は重複選択可）<span class="ym-required-mark" aria-hidden="true">*</span></label>
 							<div id="ym-helper-cat-grid" class="ym-push-grid-3">
 								${Object.entries(CATEGORIES).map(([k, v]) => `<button type="button" class="ym-push-btn" data-val="${k}">${v.shortLabel}</button>`).join('')}
 							</div>
@@ -3320,12 +3321,14 @@
 		].filter(Boolean);
 
 		const summaryEl = document.getElementById('ym-helper-q-summary');
+		const extraLocalTag = (q.extra && q.extra.also_local_food && normCat !== 'local_food') ? ['名物・ご当地'] : [];
+		const allCondTags = [...conditionTags, ...extraLocalTag];
 		summaryEl.innerHTML = `
+			<div class="ym-helper-conditions-box" style="margin-top:0; margin-bottom:6px;">
+				${allCondTags.map(t => `<span class="ym-static-tag">${escapeHtml(t)}</span>`).join('')}
+			</div>
 			<p class="ym-helper-q-summary-title">募集: ${escapeHtml(q.title)}</p>
 			<p class="ym-helper-q-summary-body">${escapeHtml(q.body)}</p>
-			<div class="ym-helper-conditions-box">
-				${conditionTags.map(t => `<span class="ym-static-tag">${escapeHtml(t)}</span>`).join('')}
-			</div>
 		`;
 
 		document.getElementById('ym-helper-form').reset();

@@ -4413,6 +4413,45 @@ body.ym-fullscreen-body #wpadminbar {
 	background: radial-gradient(circle, #333333 45%, transparent 50%);
 }
 
+/* 情報以外の大きな外枠カード・入れ子枠の廃止（フラット区切り線＋余白統一） */
+.ym-helper-q-summary {
+	border: none;
+	border-bottom: 1px solid #dddddd;
+	border-radius: 0;
+	background: #f7f7f7;
+	box-shadow: none;
+	padding: 10px 8px;
+}
+
+.ym-helper-place-card {
+	border: 1px solid #dddddd;
+	border-left: 3px solid #333333;
+	border-radius: 0;
+	background: #fafafa;
+	box-shadow: none;
+}
+
+.ym-collapsible-trigger,
+.ym-collapsible-panel {
+	border: none;
+	border-top: 1px solid #dddddd;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+.ym-mypage-main-card,
+.ym-mypage-account-details,
+.ym-shiori-workspace,
+.ym-candidate-box,
+.ym-q-encourage-note {
+	border: none;
+	border-bottom: 1px solid #dddddd;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
 .ym-q-toolbar-row {
 	display: flex;
 	align-items: center;
