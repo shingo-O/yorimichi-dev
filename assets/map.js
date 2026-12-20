@@ -2974,28 +2974,38 @@
 				const sCat = getCategoryObj(spot.category);
 				const photoUrl = getSpotPhotoUrl(spot);
 				const mapUrl = buildGoogleMapsPlaceUrl(spot.place_name, spot.google_place_id);
+				const isLiked = state.likedSpotIds.has(Number(spot.id));
+				const isBookmarked = isSpotBookmarkedOrInShiori(spot.id);
 				return `
 					<div class="ym-answer-item" data-focus-spot-card="${spot.id}">
 						<div class="ym-spot-card-layout">
 							<div class="ym-spot-card-main">
-								<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:3px; flex-wrap:wrap;">
-									<div class="ym-title-rating-row" style="margin-bottom:0;">
-										<strong class="ym-answer-spot-name ym-cat-accent-title" data-cat-accent="${getCategoryAccentKey(spot.category)}" style="font-size:14.5px;">[${escapeHtml(sCat.shortLabel)}] ${escapeHtml(spot.place_name)}</strong>
-										${renderRatingHtml(spot)}
-									</div>
-									<span style="font-size:11px; color:var(--ym-color-text-muted);">助っ人: ${escapeHtml(report.nickname || '名無しの遠征民')}</span>
+								<div style="font-size:11px; color:var(--ym-color-text-muted); margin-bottom:2px;">${escapeHtml(sCat.shortLabel)}</div>
+								<div class="ym-title-rating-row" style="margin-bottom:3px;">
+									<strong class="ym-answer-spot-name ym-cat-accent-title" data-cat-accent="${getCategoryAccentKey(spot.category)}" style="font-size:14.5px;">${escapeHtml(spot.place_name)}</strong>
+									${renderRatingHtml(spot)}
 								</div>
-								${renderBusinessHoursHtml(spot, true)}
-								<p style="margin:0 0 8px; font-size:12.5px; color:var(--ym-color-text);">${escapeHtml(report.comment)}</p>
+								${renderBusinessHoursHtml(spot, false)}
+								${report.comment ? `<div class="ym-comment-label">おすすめコメント・${escapeHtml(report.nickname || '名無しの遠征民')}</div><p class="ym-card-body">${escapeHtml(report.comment)}</p>` : ''}
 							</div>
-							${photoUrl ? `<div class="ym-spot-thumb-wrap"><img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(spot.place_name)}" class="ym-spot-thumb-img" loading="lazy">${getSpotUserPhotos(spot).length > 1 ? `<span class="ym-spot-photo-count">${getSpotUserPhotos(spot).length}枚</span>` : ''}</div>` : ''}
-			${renderSpotPhotoGalleryHtml(spot)}
+							${photoUrl ? `<div class="ym-spot-card-side"><div class="ym-spot-thumb-wrap"><img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(spot.place_name)}" class="ym-spot-thumb-img" loading="lazy">${getSpotUserPhotos(spot).length > 1 ? `<span class="ym-spot-photo-count">${getSpotUserPhotos(spot).length}枚</span>` : ''}</div></div>` : ''}
 						</div>
-						<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-							<button type="button" class="ym-icon-btn ${state.likedSpotIds.has(Number(spot.id)) ? 'is-active' : ''}" style="display:inline-flex; align-items:center; gap:4px; padding:4px 8px; font-size:11.5px; -webkit-tap-highlight-color:transparent;" data-like-spot="${spot.id}" aria-label="いいね（助かった）" title="いいね（助かった）">${state.likedSpotIds.has(Number(spot.id)) ? HEART_FILLED_SVG : HEART_OUTLINE_SVG}<span>${Number(spot.likes_count || 0)}</span></button>
-							<button type="button" class="ym-icon-btn ${isSpotBookmarkedOrInShiori(spot.id) ? 'is-active' : ''}" style="-webkit-tap-highlight-color:transparent;" data-toggle-bookmark-spot="${spot.id}" aria-label="しおり保存" title="しおり保存">${isSpotBookmarkedOrInShiori(spot.id) ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG}</button>
-							<button type="button" class="ym-btn-secondary" style="padding:4px 9px; font-size:11.5px; -webkit-tap-highlight-color:transparent;" data-focus-spot="${spot.id}">地図で見る</button>
-							<a href="${mapUrl}" target="_blank" rel="noopener noreferrer" class="ym-btn-secondary" style="padding:4px 9px; font-size:11.5px;">Googleマップ ↗</a>
+						${renderSpotPhotoGalleryHtml(spot)}
+						<div class="ym-spot-bottom-actions">
+							<div class="ym-spot-flat-actions">
+								<button type="button" class="ym-flat-action-btn" data-focus-spot="${spot.id}" title="地図で見る" aria-label="地図で見る" style="-webkit-tap-highlight-color:transparent;">${MAP_LINK_SVG}</button>
+								<button type="button" class="ym-flat-action-btn ${isLiked ? 'is-active' : ''}" data-like-spot="${spot.id}" aria-label="いいね" style="-webkit-tap-highlight-color:transparent;">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${spot.likes_count || 0}</span></button>
+								<button type="button" class="ym-flat-action-btn ${isBookmarked ? 'is-active' : ''}" data-toggle-bookmark-spot="${spot.id}" aria-label="しおり保存" style="-webkit-tap-highlight-color:transparent;">${isBookmarked ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG}</button>
+								<button type="button" class="ym-flat-action-btn" data-share-spot="${spot.id}" aria-label="スポットを共有" style="-webkit-tap-highlight-color:transparent;">${SHARE_SVG}</button>
+							</div>
+							<details class="ym-more-menu" data-stop-card-click="1">
+								<summary aria-label="その他の操作">⋯</summary>
+								<div class="ym-more-dropdown">
+									<a href="${mapUrl}" target="_blank" rel="noopener noreferrer" class="ym-more-item">Googleマップで開く ↗</a>
+									${!isOwnRegisteredSpot(spot.id) ? `<button type="button" class="ym-more-item" data-open-report-spot="${spot.id}" data-open-report-q="${q.id}">＋ レポを追記</button>` : ''}
+									<button type="button" class="ym-more-item is-muted" data-abuse-type="spot" data-abuse-id="${spot.id}">通報する</button>
+								</div>
+							</details>
 						</div>
 					</div>
 				`;
@@ -3004,7 +3014,7 @@
 
 		return `
 			<div class="ym-q-accordion-panel">
-				<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:6px; flex-wrap:wrap;">
+				<div class="ym-q-accordion-head">
 					<strong style="font-size:13px;">回答店舗（${answers.length}件）</strong>
 					<div style="display:flex; gap:6px; flex-wrap:wrap;">
 						${statusBtnHtml}

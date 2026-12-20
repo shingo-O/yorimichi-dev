@@ -4347,19 +4347,33 @@ body.ym-fullscreen-body #wpadminbar {
 
 .ym-question-card.is-expanded {
 	border: none;
-	border-bottom: 1px solid #dddddd;
+	border-bottom: 2px solid #bbbbbb;
 	box-shadow: none;
 	background: #f7f7f7;
+	margin-bottom: 6px;
 }
 
 .ym-q-accordion-panel {
 	border: none;
-	border-top: 1px solid #e2e2e2;
+	border-top: 2px solid #cccccc;
+	border-left: 3px solid #cccccc;
 	border-radius: 0;
-	background: transparent;
+	background: #fafafa;
 	box-shadow: none;
-	padding: 10px 0 4px;
-	margin-top: 10px;
+	margin-top: 12px;
+	margin-left: 8px;
+	padding: 10px 8px 6px 12px;
+}
+
+.ym-q-accordion-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+	padding-bottom: 6px;
+	margin-bottom: 8px;
+	border-bottom: 1px solid #dddddd;
 }
 
 .ym-modal .ym-input,
