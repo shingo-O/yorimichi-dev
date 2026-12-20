@@ -1069,6 +1069,44 @@ body.ym-fullscreen-body #wpadminbar {
 	margin-bottom: 0;
 }
 
+.ym-mp-flat-list {
+	display: flex;
+	flex-direction: column;
+}
+
+.ym-mp-flat-row {
+	padding: 10px 4px;
+	border-bottom: 1px solid #dddddd;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.ym-mp-flat-row.is-expanded {
+	background: #f7f7f7;
+	border-bottom: 2px solid #cccccc;
+}
+
+.ym-mp-flat-row-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.ym-mp-flat-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex-shrink: 0;
+}
+
+.ym-mp-flat-detail {
+	margin-top: 8px;
+	padding-top: 8px;
+	border-top: 1px solid #e2e2e2;
+	cursor: default;
+}
+
 .ym-mypage-tab-icon {
 	min-width: 44px;
 	flex: 0 0 auto;
@@ -3990,6 +4028,44 @@ body.ym-fullscreen-body #wpadminbar {
 .ym-cal-event-cancel-btn:hover {
 	background: #e9e9e9;
 	color: #333333;
+}
+
+.ym-mp-flat-list {
+	display: flex;
+	flex-direction: column;
+}
+
+.ym-mp-flat-row {
+	padding: 10px 4px;
+	border-bottom: 1px solid #dddddd;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.ym-mp-flat-row.is-expanded {
+	background: #f7f7f7;
+	border-bottom: 2px solid #cccccc;
+}
+
+.ym-mp-flat-row-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.ym-mp-flat-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex-shrink: 0;
+}
+
+.ym-mp-flat-detail {
+	margin-top: 8px;
+	padding-top: 8px;
+	border-top: 1px solid #e2e2e2;
+	cursor: default;
 }
 
 .ym-mypage-tab-icon {

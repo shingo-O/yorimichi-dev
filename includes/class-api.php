@@ -795,10 +795,10 @@ class YM_API {
 			$extra_data['also_local_food'] = true;
 		}
 
-		if ( '' === $title || '' === $body ) {
-			return new WP_Error( 'invalid_input', 'タイトルと希望内容は必須です。', array( 'status' => 400 ) );
+		if ( '' === $title ) {
+			return new WP_Error( 'invalid_input', 'タイトルは必須です。', array( 'status' => 400 ) );
 		}
-		if ( YM_Security::is_spam_repeated_chars( $title . ' ' . $body ) ) {
+		if ( YM_Security::is_spam_repeated_chars( trim( $title . ' ' . $body ) ) ) {
 			return new WP_Error( 'spam_detected', '連続した文字が多すぎるため送信できませんでした。', array( 'status' => 400 ) );
 		}
 
@@ -3261,13 +3261,13 @@ class YM_API {
 		$is_urgent  = isset( $params['is_urgent'] ) ? ( ! empty( $params['is_urgent'] ) ? 1 : 0 ) : (int) $q['is_urgent'];
 		$post_anon  = isset( $params['post_anonymous'] ) ? ( ! empty( $params['post_anonymous'] ) ? 1 : 0 ) : (int) $q['post_anonymous'];
 
-		if ( '' === trim( $title ) || '' === trim( $body ) ) {
-			return new WP_Error( 'invalid_input', 'タイトルと希望内容は必須です。', array( 'status' => 400 ) );
+		if ( '' === trim( $title ) ) {
+			return new WP_Error( 'invalid_input', 'タイトルは必須です。', array( 'status' => 400 ) );
 		}
-		if ( YM_Security::contains_url( $title . ' ' . $body ) ) {
+		if ( YM_Security::contains_url( trim( $title . ' ' . $body ) ) ) {
 			return new WP_Error( 'url_forbidden', '募集内容にURLやリンクを含めることはできません。', array( 'status' => 400 ) );
 		}
-		if ( YM_Security::is_spam_repeated_chars( $title . ' ' . $body ) ) {
+		if ( YM_Security::is_spam_repeated_chars( trim( $title . ' ' . $body ) ) ) {
 			return new WP_Error( 'spam_detected', '連続した文字が多すぎるため送信できませんでした。', array( 'status' => 400 ) );
 		}
 

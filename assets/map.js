@@ -2056,8 +2056,8 @@
 							<input type="text" id="ym-q-title" class="ym-input" maxlength="60" placeholder="例：開演前に1人で入れるラーメン屋教えて！" required>
 						</div>
 						<div class="ym-form-group">
-							<label class="ym-label">希望内容（140字以内）<span class="ym-required-mark" aria-hidden="true">*</span></label>
-							<textarea id="ym-q-body" class="ym-textarea" rows="3" maxlength="140" placeholder="例：16時頃に会場近くで食べられるお店を探しています。" required></textarea>
+							<label class="ym-label">希望内容（任意・140字以内）</label>
+							<textarea id="ym-q-body" class="ym-textarea" rows="3" maxlength="140" placeholder="例：16時頃に会場近くで食べられるお店を探しています。（空欄でも投稿可）"></textarea>
 						</div>
 						<div class="ym-form-group">
 							<label style="display:flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700; cursor:pointer;">
@@ -3084,7 +3084,7 @@
 							<span style="font-size:11.5px; font-weight:700; color:var(--ym-color-text); flex-shrink:0;">回答 ${answers.length}件 ${isExpanded ? '▲' : '▼'}</span>
 						</div>
 						<h3 class="ym-card-title ym-cat-accent-title" data-cat-accent="${getCategoryAccentKey(q.category)}">${escapeHtml(q.title)}</h3>
-						<p class="ym-card-body">${escapeHtml(q.body)}</p>
+						${q.body ? `<p class="ym-card-body">${escapeHtml(q.body)}</p>` : ''}
 						${extraTags.length ? `<div class="ym-static-tags-wrap">${extraTags.map(t => `<span class="ym-static-tag">${escapeHtml(t)}</span>`).join('')}</div>` : ''}
 						<div class="ym-card-meta">
 							<span>投稿: ${escapeHtml(q.nickname || '名無しの遠征民')}</span>
@@ -3098,7 +3098,7 @@
 								<svg viewBox="0 0 24 24" width="14" height="14" fill="${isQuestionHelpful(q.id) ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>
 								<span>参考になった${Number(q.helpful_count || 0) > 0 ? ' ' + Number(q.helpful_count) : ''}</span>
 							</button>
-							<button type="button" class="ym-icon-btn ${isQuestionSaved(q.id) ? 'is-active' : ''}" style="-webkit-tap-highlight-color:transparent;" data-save-question="${q.id}" aria-label="${isQuestionSaved(q.id) ? '保存解除' : '募集を保存'}" title="${isQuestionSaved(q.id) ? '保存解除' : '募集を保存'}">${isQuestionSaved(q.id) ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG}</button>
+							<button type="button" class="ym-flat-action-btn ${isQuestionSaved(q.id) ? 'is-active' : ''}" style="min-width:36px; min-height:36px; justify-content:center; -webkit-tap-highlight-color:transparent;" data-save-question="${q.id}" aria-label="${isQuestionSaved(q.id) ? '保存解除' : '募集を保存'}" title="${isQuestionSaved(q.id) ? '保存解除' : '募集を保存'}">${isQuestionSaved(q.id) ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG}</button>
 							<details class="ym-more-menu" data-stop-card-click="1">
 								<summary aria-label="その他の操作">⋯</summary>
 								<div class="ym-more-dropdown">
@@ -3358,7 +3358,7 @@
 				${allCondTags.map(t => `<span class="ym-static-tag">${escapeHtml(t)}</span>`).join('')}
 			</div>
 			<p class="ym-helper-q-summary-title">募集: ${escapeHtml(q.title)}</p>
-			<p class="ym-helper-q-summary-body">${escapeHtml(q.body)}</p>
+			${q.body ? `<p class="ym-helper-q-summary-body">${escapeHtml(q.body)}</p>` : ''}
 		`;
 
 		document.getElementById('ym-helper-form').reset();
@@ -6056,195 +6056,278 @@
 		const likedList = resolveSpotRows(state.likedSpotIds, mp.liked_spots);
 		const myPlansList = dedupePlansList(mp.plans || []);
 
+		const expandedKey = String(state.mypageExpandedKey || '');
+		const PENCIL_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>';
+		const renderMypageSpotDetail = (spotRow) => {
+			const fullSpot = (state.snapshot && Array.isArray(state.snapshot.spots))
+				? (state.snapshot.spots.find(item => Number(item.id) === Number(spotRow.id)) || spotRow)
+				: spotRow;
+			const hoursHtml = renderBusinessHoursHtml(fullSpot);
+			const photosHtml = renderSpotPhotoGalleryHtml(fullSpot);
+			const commentText = fullSpot.comment ? `<p class="ym-mp-flat-detail-text">${escapeHtml(fullSpot.comment)}</p>` : '';
+			const addrText = fullSpot.address ? `<div class="ym-mp-flat-detail-meta">${escapeHtml(fullSpot.address)}</div>` : '';
+			return `
+				<div class="ym-mp-flat-detail">
+					${addrText}
+					${hoursHtml}
+					${commentText}
+					${photosHtml}
+				</div>
+			`;
+		};
+
 		let tabBodyHtml = '';
 		if (state.mypageTab === 'plans') {
 			tabBodyHtml = `
-				<ul class="ym-mypage-list">
+				<div class="ym-mp-flat-list">
 					${myPlansList.length
 						? myPlansList.map(pl => {
 							const v = getVenueById(pl.venue_id);
+							const rowKey = `plan:${pl.id}`;
+							const isExp = expandedKey === rowKey;
 							return `
-								<li>
-									<div class="ym-mypage-item-main">
-										<span class="ym-mypage-item-title">${escapeHtml(pl.title)}</span>
-										<span class="ym-mypage-item-meta">${v ? escapeHtml(getVenueTitle(v)) + ' / ' : ''}${pl.days_count || 1}日間 / ${pl.is_public ? '公開中' : '非公開'}</span>
+								<article class="ym-mp-flat-row ${isExp ? 'is-expanded' : ''}" data-mypage-toggle-expand="${rowKey}">
+									<div class="ym-mp-flat-row-head">
+										<div class="ym-mypage-item-main">
+											<span class="ym-mypage-item-title">${escapeHtml(pl.title)}</span>
+											<span class="ym-mypage-item-meta">${v ? escapeHtml(getVenueTitle(v)) + ' / ' : ''}${pl.days_count || 1}日間 / ${pl.is_public ? '公開中' : '非公開'}</span>
+										</div>
+										<div class="ym-mp-flat-actions" data-stop-card-click="1">
+											<button type="button" class="ym-btn-secondary ym-mypage-public-btn ${pl.is_public ? 'is-public' : ''}" data-mypage-toggle-public="${escapeHtml(pl.share_code)}" data-stop-card-click="1">${pl.is_public ? '公開中' : '非公開'}</button>
+											<button type="button" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;" data-mypage-open-shiori="${escapeHtml(pl.share_code)}" data-stop-card-click="1">開く</button>
+											<button type="button" class="ym-activity-icon-btn is-delete" data-request-delete-shiori="${pl.id}" data-delete-shiori-title="${escapeHtml(pl.title)}" data-stop-card-click="1" aria-label="しおりを削除" title="しおりを削除">${TRASH_SVG}</button>
+										</div>
 									</div>
-									<div style="display:flex; gap:6px; align-items:center; flex-shrink:0;">
-										<button type="button" class="ym-btn-secondary ym-mypage-public-btn ${pl.is_public ? 'is-public' : ''}" data-mypage-toggle-public="${escapeHtml(pl.share_code)}">${pl.is_public ? '公開中' : '非公開'}</button>
-										<button type="button" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;" data-mypage-open-shiori="${escapeHtml(pl.share_code)}">開く</button>
-										<button type="button" class="ym-icon-btn ym-icon-btn-sm ym-plan-trash-btn" data-request-delete-shiori="${pl.id}" data-delete-shiori-title="${escapeHtml(pl.title)}" aria-label="しおりを削除" title="しおりを削除">${TRASH_SVG}</button>
-									</div>
-								</li>
+									${isExp ? `<div class="ym-mp-flat-detail" data-stop-card-click="1">${renderShioriViewScheduleHtml(pl, { mode: 'preview', includeTabs: false })}</div>` : ''}
+								</article>
 							`;
 						}).join('')
-						: '<li style="color:var(--ym-color-text-muted);">作成したしおりはありません</li>'}
-				</ul>
+						: '<div style="padding:18px 0; font-size:12.5px; color:var(--ym-color-text-muted); text-align:center;">作成したしおりはありません</div>'}
+				</div>
 			`;
 		} else if (state.mypageTab === 'wishlist') {
+			const savedQuestions = (mp && Array.isArray(mp.saved_questions)) ? mp.saved_questions : [];
 			tabBodyHtml = `
 				<h3 class="ym-mypage-subhead">しおり候補（${wishlistList.length}件）</h3>
-				<ul class="ym-mypage-list">
+				<div class="ym-mp-flat-list">
 					${wishlistList.length
 						? wishlistList.map(s => {
 							const v = getVenueById(s.venue_id);
+							const rowKey = `wish:${s.id}`;
+							const isExp = expandedKey === rowKey;
 							return `
-								<li>
-									<div class="ym-mypage-item-main">
-										<span class="ym-mypage-item-title">${escapeHtml(s.place_name)}</span>
-										${v ? `<span class="ym-mypage-item-meta">${escapeHtml(getVenueTitle(v))}</span>` : ''}
+								<article class="ym-mp-flat-row ${isExp ? 'is-expanded' : ''}" data-mypage-toggle-expand="${rowKey}">
+									<div class="ym-mp-flat-row-head">
+										<div class="ym-mypage-item-main">
+											<span class="ym-mypage-item-title">${escapeHtml(s.place_name)}</span>
+											${v ? `<span class="ym-mypage-item-meta">${escapeHtml(getVenueTitle(v))}</span>` : ''}
+										</div>
+										<div class="ym-mp-flat-actions" data-stop-card-click="1">
+											<button type="button" class="ym-activity-icon-btn" data-mypage-focus-spot="${s.id}" data-stop-card-click="1" aria-label="マップで見る" title="マップで見る">${MAP_LINK_SVG}</button>
+											<button type="button" class="ym-activity-icon-btn ${state.visitedSpotIds.has(Number(s.id)) ? 'is-active' : ''}" data-mypage-toggle-visited="${s.id}" data-stop-card-click="1" style="width:auto; padding:0 6px; font-size:11px;">${state.visitedSpotIds.has(Number(s.id)) ? '行った済' : '行った'}</button>
+											<button type="button" class="ym-activity-icon-btn is-active" data-toggle-bookmark-spot="${s.id}" data-stop-card-click="1" aria-label="行きたい解除" title="行きたい解除">${BOOKMARK_FILLED_SVG}</button>
+										</div>
 									</div>
-									<div style="display:flex; gap:6px; flex-shrink:0;">
-										<button type="button" class="ym-icon-btn ${state.visitedSpotIds.has(Number(s.id)) ? 'is-active' : ''}" data-mypage-toggle-visited="${s.id}" style="padding:5px 9px; font-size:11px;">${state.visitedSpotIds.has(Number(s.id)) ? '行った済' : '行った'}</button>
-										<button type="button" class="ym-icon-btn is-active" data-toggle-bookmark-spot="${s.id}" aria-label="行きたい解除">${BOOKMARK_FILLED_SVG}</button>
-									</div>
-								</li>
+									${isExp ? renderMypageSpotDetail(s) : ''}
+								</article>
 							`;
 						}).join('')
-						: '<li style="color:var(--ym-color-text-muted);">「行きたい」に保存したお店はまだありません</li>'}
-				</ul>
+						: '<div style="padding:14px 0; font-size:12.5px; color:var(--ym-color-text-muted); text-align:center;">「行きたい」に保存したお店はまだありません</div>'}
+				</div>
 				${visitedList.length ? `
-					<div style="margin-top:16px; padding-top:12px; border-top:1px solid var(--ym-color-border);">
-						<strong style="font-size:12.5px;">行ったことあるお店（${visitedList.length}件）</strong>
-						<ul class="ym-mypage-list" style="margin-top:8px;">
-							${visitedList.map(s => `
-								<li>
-									<div class="ym-mypage-item-main">
-										<span class="ym-mypage-item-title">${escapeHtml(s.place_name)}</span>
+					<h3 class="ym-mypage-subhead" style="margin-top:16px;">行ったことあるお店（${visitedList.length}件）</h3>
+					<div class="ym-mp-flat-list">
+						${visitedList.map(s => {
+							const rowKey = `visited:${s.id}`;
+							const isExp = expandedKey === rowKey;
+							return `
+								<article class="ym-mp-flat-row ${isExp ? 'is-expanded' : ''}" data-mypage-toggle-expand="${rowKey}">
+									<div class="ym-mp-flat-row-head">
+										<div class="ym-mypage-item-main">
+											<span class="ym-mypage-item-title">${escapeHtml(s.place_name)}</span>
+										</div>
+										<div class="ym-mp-flat-actions" data-stop-card-click="1">
+											<button type="button" class="ym-activity-icon-btn" data-mypage-focus-spot="${s.id}" data-stop-card-click="1" aria-label="マップで見る" title="マップで見る">${MAP_LINK_SVG}</button>
+											<button type="button" class="ym-activity-icon-btn" data-mypage-toggle-visited="${s.id}" data-stop-card-click="1" style="width:auto; padding:0 6px; font-size:11px;">解除</button>
+										</div>
 									</div>
-									<button type="button" class="ym-btn-secondary" style="padding:4px 9px; font-size:11px;" data-mypage-toggle-visited="${s.id}">解除</button>
-								</li>
-							`).join('')}
-						</ul>
+									${isExp ? renderMypageSpotDetail(s) : ''}
+								</article>
+							`;
+						}).join('')}
 					</div>
 				` : ''}
-			`;
-			const savedQuestions = (mp && Array.isArray(mp.saved_questions)) ? mp.saved_questions : [];
-			tabBodyHtml += `
 				<h3 class="ym-mypage-subhead" style="margin-top:16px;">保存したお助け募集（${savedQuestions.length}件）</h3>
-				<ul class="ym-mypage-list">
+				<div class="ym-mp-flat-list">
 					${savedQuestions.length
-						? savedQuestions.map(sq => `
-							<li>
-								<div class="ym-mypage-item-main">
-									<span class="ym-mypage-item-title">${escapeHtml(sq.title)}</span>
-									<span style="font-size:11px; color:var(--ym-color-text-muted);">${sq.is_closed ? '解決済' : '募集中'}</span>
-								</div>
-								<div style="display:flex; gap:6px; align-items:center; flex-shrink:0;">
-									<button type="button" class="ym-btn-secondary" style="padding:3px 8px; font-size:11px;" data-mypage-open-question="${sq.id}">開く</button>
-									<button type="button" class="ym-icon-btn is-active" data-save-question="${sq.id}" aria-label="保存解除" title="保存解除">${BOOKMARK_FILLED_SVG}</button>
-								</div>
-							</li>
-						`).join('')
-						: '<li style="color:var(--ym-color-text-muted);">保存したお助け募集はまだありません</li>'}
-				</ul>
+						? savedQuestions.map(sq => {
+							const rowKey = `savedq:${sq.id}`;
+							const isExp = expandedKey === rowKey;
+							const fullQ = (state.snapshot && Array.isArray(state.snapshot.questions))
+								? (state.snapshot.questions.find(item => Number(item.id) === Number(sq.id)) || sq)
+								: sq;
+							return `
+								<article class="ym-mp-flat-row ${isExp ? 'is-expanded' : ''}" data-mypage-toggle-expand="${rowKey}">
+									<div class="ym-mp-flat-row-head">
+										<div class="ym-mypage-item-main">
+											<span class="ym-mypage-item-title">${escapeHtml(sq.title)}</span>
+											<span class="ym-mypage-item-meta">${sq.is_closed ? '解決済' : '募集中'}</span>
+										</div>
+										<div class="ym-mp-flat-actions" data-stop-card-click="1">
+											<button type="button" class="ym-activity-icon-btn is-active" data-save-question="${sq.id}" data-stop-card-click="1" aria-label="保存解除" title="保存解除">${BOOKMARK_FILLED_SVG}</button>
+										</div>
+									</div>
+									${isExp ? `<div class="ym-mp-flat-detail" data-stop-card-click="1">${renderQuestionAccordionHtml(fullQ)}</div>` : ''}
+								</article>
+							`;
+						}).join('')
+						: '<div style="padding:14px 0; font-size:12.5px; color:var(--ym-color-text-muted); text-align:center;">保存したお助け募集はまだありません</div>'}
+				</div>
 			`;
 		} else if (state.mypageTab === 'liked') {
 			tabBodyHtml = `
 				<h3 class="ym-mypage-subhead">いいね（${likedList.length}件）</h3>
-				<ul class="ym-mypage-list">
+				<div class="ym-mp-flat-list">
 					${likedList.length
 						? likedList.map(s => {
 							const isBm = isSpotBookmarkedOrInShiori(s.id);
 							const v = getVenueById(s.venue_id);
+							const rowKey = `liked:${s.id}`;
+							const isExp = expandedKey === rowKey;
 							return `
-								<li>
-									<div class="ym-mypage-item-main">
-										<span class="ym-mypage-item-title">${escapeHtml(s.place_name)}</span>
-										${v ? `<span class="ym-mypage-item-meta">${escapeHtml(getVenueTitle(v))}</span>` : ''}
+								<article class="ym-mp-flat-row ${isExp ? 'is-expanded' : ''}" data-mypage-toggle-expand="${rowKey}">
+									<div class="ym-mp-flat-row-head">
+										<div class="ym-mypage-item-main">
+											<span class="ym-mypage-item-title">${escapeHtml(s.place_name)}</span>
+											${v ? `<span class="ym-mypage-item-meta">${escapeHtml(getVenueTitle(v))}</span>` : ''}
+										</div>
+										<div class="ym-mp-flat-actions" data-stop-card-click="1">
+											<button type="button" class="ym-activity-icon-btn" data-mypage-focus-spot="${s.id}" data-stop-card-click="1" aria-label="マップで見る" title="マップで見る">${MAP_LINK_SVG}</button>
+											<button type="button" class="ym-activity-icon-btn ${isBm ? 'is-active' : ''}" data-toggle-bookmark-spot="${s.id}" data-stop-card-click="1" aria-label="行きたいに追加" title="行きたいに追加">${isBm ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG}</button>
+											<button type="button" class="ym-activity-icon-btn is-active" data-like-spot="${s.id}" data-stop-card-click="1" aria-label="いいね解除" title="いいね解除">${HEART_FILLED_SVG}</button>
+										</div>
 									</div>
-									<div style="display:flex; gap:6px; flex-shrink:0;">
-										<button type="button" class="ym-icon-btn ${isBm ? 'is-active' : ''}" data-toggle-bookmark-spot="${s.id}" title="行きたいに追加">${isBm ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG}</button>
-										<button type="button" class="ym-icon-btn is-active" data-like-spot="${s.id}" aria-label="いいね解除">${HEART_FILLED_SVG}</button>
-									</div>
-								</li>
+									${isExp ? renderMypageSpotDetail(s) : ''}
+								</article>
 							`;
 						}).join('')
-						: '<li style="color:var(--ym-color-text-muted);">いいねしたお店はまだありません</li>'}
-				</ul>
+						: '<div style="padding:18px 0; font-size:12.5px; color:var(--ym-color-text-muted); text-align:center;">いいねしたお店はまだありません</div>'}
+				</div>
 			`;
 		} else {
 			const mySpots = mp.spots || [];
 			const myReports = mp.reports || [];
 			const myQuestions = mp.questions || [];
-			const activeFilter = state.mypageActivityFilter || 'all';
-			const totalCount = mySpots.length + myReports.length + myQuestions.length;
-
-			const feedItems = [];
-			if (activeFilter === 'all' || activeFilter === 'spots') {
-				mySpots.forEach(s => {
-					feedItems.push({
-						kind: 'spot',
-						badge: 'おすすめスポット',
-						title: s.place_name || 'スポット',
-						body: s.comment || '',
-						meta: `いいね ${s.likes_count || 0}${Number(s.other_reports_count || 0) > 0 ? ` / 他コメント ${Number(s.other_reports_count)}件` : ''}`,
-						createdAt: String(s.created_at || ''),
-						editAttr: `data-mypage-edit-spot="${s.id}"`,
-						delAttr: `data-mypage-delete-spot="${s.id}"`
-					});
-				});
+			let activeFilter = state.mypageActivityFilter || 'questions';
+			if (!['questions', 'spots', 'reports'].includes(activeFilter)) {
+				activeFilter = 'questions';
 			}
-			if (activeFilter === 'all' || activeFilter === 'reports') {
-				myReports.forEach(r => {
-					feedItems.push({
-						kind: 'report',
-						badge: 'コメント',
-						title: r.place_name || 'スポット',
-						body: r.comment || '',
-						meta: '',
-						createdAt: String(r.created_at || ''),
-						editAttr: `data-mypage-edit-report="${r.id}"`,
-						delAttr: `data-mypage-delete-report="${r.id}"`
-					});
-				});
-			}
-			if (activeFilter === 'all' || activeFilter === 'questions') {
-				myQuestions.forEach(q => {
-					feedItems.push({
-						kind: 'question',
-						badge: 'お助け募集',
-						title: q.title || 'お助け募集',
-						body: q.body || '',
-						meta: `${q.is_closed ? '解決済' : '募集中'}${Number(q.answers_count || 0) > 0 ? ` / 回答 ${Number(q.answers_count)}件` : ''}`,
-						createdAt: String(q.created_at || ''),
-						editAttr: `data-mypage-edit-question="${q.id}"`,
-						delAttr: `data-mypage-delete-question="${q.id}"`
-					});
-				});
-			}
-			feedItems.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
 			const pills = [
-				{ key: 'all', label: `すべて (${totalCount})` },
+				{ key: 'questions', label: `お助け募集 (${myQuestions.length})` },
 				{ key: 'spots', label: `おすすめスポット (${mySpots.length})` },
-				{ key: 'reports', label: `コメント (${myReports.length})` },
-				{ key: 'questions', label: `お助け募集 (${myQuestions.length})` }
+				{ key: 'reports', label: `コメント (${myReports.length})` }
 			];
+
+			let rowsHtml = '';
+			if (activeFilter === 'questions') {
+				rowsHtml = myQuestions.length
+					? myQuestions.map(q => {
+						const rowKey = `actq:${q.id}`;
+						const isExp = expandedKey === rowKey;
+						const fullQ = (state.snapshot && Array.isArray(state.snapshot.questions))
+							? (state.snapshot.questions.find(item => Number(item.id) === Number(q.id)) || q)
+							: q;
+						const metaStr = `${q.is_closed ? '解決済' : '募集中'}${Number(q.answers_count || 0) > 0 ? ` / 回答 ${Number(q.answers_count)}件` : ''}`;
+						return `
+							<article class="ym-mp-flat-row ${isExp ? 'is-expanded' : ''}" data-mypage-toggle-expand="${rowKey}">
+								<div class="ym-mp-flat-row-head">
+									<div class="ym-mypage-item-main">
+										<span class="ym-mypage-item-title">${escapeHtml(q.title || 'お助け募集')}</span>
+										<span class="ym-mypage-item-meta">${q.created_at ? escapeHtml(String(q.created_at).slice(0, 10)) + ' / ' : ''}${escapeHtml(metaStr)}</span>
+									</div>
+									<div class="ym-mp-flat-actions" data-stop-card-click="1">
+										<button type="button" class="ym-activity-icon-btn" data-mypage-edit-question="${q.id}" data-stop-card-click="1" aria-label="編集" title="編集">${PENCIL_SVG}</button>
+										<button type="button" class="ym-activity-icon-btn is-delete" data-mypage-delete-question="${q.id}" data-stop-card-click="1" aria-label="削除" title="削除">${TRASH_SVG}</button>
+									</div>
+								</div>
+								${isExp ? `
+									<div class="ym-mp-flat-detail" data-stop-card-click="1">
+										${q.body ? `<p class="ym-mp-flat-detail-text">${escapeHtml(q.body)}</p>` : ''}
+										<div style="margin:6px 0 8px;">
+											<button type="button" class="ym-btn-secondary" style="padding:4px 10px; font-size:11.5px;" data-toggle-question-closed="${q.id}" data-stop-card-click="1">${q.is_closed ? '募集を再開する' : '解決済みにする'}</button>
+										</div>
+										${renderQuestionAccordionHtml(fullQ)}
+									</div>
+								` : ''}
+							</article>
+						`;
+					}).join('')
+					: '<div style="padding:18px 0; font-size:12.5px; color:var(--ym-color-text-muted); text-align:center;">投稿したお助け募集はまだありません</div>';
+			} else if (activeFilter === 'spots') {
+				rowsHtml = mySpots.length
+					? mySpots.map(s => {
+						const rowKey = `acts:${s.id}`;
+						const isExp = expandedKey === rowKey;
+						const metaStr = `いいね ${s.likes_count || 0}${Number(s.other_reports_count || 0) > 0 ? ` / 他コメント ${Number(s.other_reports_count)}件` : ''}`;
+						return `
+							<article class="ym-mp-flat-row ${isExp ? 'is-expanded' : ''}" data-mypage-toggle-expand="${rowKey}">
+								<div class="ym-mp-flat-row-head">
+									<div class="ym-mypage-item-main">
+										<span class="ym-mypage-item-title">${escapeHtml(s.place_name || 'スポット')}</span>
+										<span class="ym-mypage-item-meta">${s.created_at ? escapeHtml(String(s.created_at).slice(0, 10)) + ' / ' : ''}${escapeHtml(metaStr)}</span>
+									</div>
+									<div class="ym-mp-flat-actions" data-stop-card-click="1">
+										<button type="button" class="ym-activity-icon-btn" data-mypage-focus-spot="${s.id}" data-stop-card-click="1" aria-label="マップで見る" title="マップで見る">${MAP_LINK_SVG}</button>
+										<button type="button" class="ym-activity-icon-btn" data-mypage-edit-spot="${s.id}" data-stop-card-click="1" aria-label="編集" title="編集">${PENCIL_SVG}</button>
+										<button type="button" class="ym-activity-icon-btn is-delete" data-mypage-delete-spot="${s.id}" data-stop-card-click="1" aria-label="削除" title="削除">${TRASH_SVG}</button>
+									</div>
+								</div>
+								${isExp ? renderMypageSpotDetail(s) : ''}
+							</article>
+						`;
+					}).join('')
+					: '<div style="padding:18px 0; font-size:12.5px; color:var(--ym-color-text-muted); text-align:center;">登録したおすすめスポットはまだありません</div>';
+			} else {
+				rowsHtml = myReports.length
+					? myReports.map(r => {
+						const rowKey = `actr:${r.id}`;
+						const isExp = expandedKey === rowKey;
+						const linkedSpot = (state.snapshot && Array.isArray(state.snapshot.spots))
+							? state.snapshot.spots.find(item => Number(item.id) === Number(r.spot_id))
+							: null;
+						return `
+							<article class="ym-mp-flat-row ${isExp ? 'is-expanded' : ''}" data-mypage-toggle-expand="${rowKey}">
+								<div class="ym-mp-flat-row-head">
+									<div class="ym-mypage-item-main">
+										<span class="ym-mypage-item-title">${escapeHtml(r.place_name || 'スポット')}</span>
+										<span class="ym-mypage-item-meta">${r.created_at ? escapeHtml(String(r.created_at).slice(0, 10)) : ''}</span>
+									</div>
+									<div class="ym-mp-flat-actions" data-stop-card-click="1">
+										${r.spot_id ? `<button type="button" class="ym-activity-icon-btn" data-mypage-focus-spot="${r.spot_id}" data-stop-card-click="1" aria-label="マップで見る" title="マップで見る">${MAP_LINK_SVG}</button>` : ''}
+										<button type="button" class="ym-activity-icon-btn" data-mypage-edit-report="${r.id}" data-stop-card-click="1" aria-label="編集" title="編集">${PENCIL_SVG}</button>
+										<button type="button" class="ym-activity-icon-btn is-delete" data-mypage-delete-report="${r.id}" data-stop-card-click="1" aria-label="削除" title="削除">${TRASH_SVG}</button>
+									</div>
+								</div>
+								${isExp ? `
+									<div class="ym-mp-flat-detail">
+										${r.comment ? `<p class="ym-mp-flat-detail-text">${escapeHtml(r.comment)}</p>` : ''}
+										${linkedSpot ? renderBusinessHoursHtml(linkedSpot) : ''}
+										${linkedSpot ? renderSpotPhotoGalleryHtml(linkedSpot) : ''}
+									</div>
+								` : ''}
+							</article>
+						`;
+					}).join('')
+					: '<div style="padding:18px 0; font-size:12.5px; color:var(--ym-color-text-muted); text-align:center;">投稿したコメントはまだありません</div>';
+			}
 
 			tabBodyHtml = `
 				<div class="ym-activity-pills" role="tablist" aria-label="投稿履歴フィルター">
 					${pills.map(p => `<button type="button" class="ym-activity-pill ${activeFilter === p.key ? 'active' : ''}" data-mypage-activity-filter="${p.key}">${escapeHtml(p.label)}</button>`).join('')}
 				</div>
-				<div class="ym-activity-feed">
-					${feedItems.length
-						? feedItems.map(item => `
-							<article class="ym-activity-row">
-								<div class="ym-activity-row-head">
-									<div class="ym-activity-row-meta">
-										<span class="ym-activity-badge">${escapeHtml(item.badge)}</span>
-										${item.createdAt ? `<span class="ym-activity-date">${escapeHtml(item.createdAt.slice(0, 10))}</span>` : ''}
-										${item.meta ? `<span class="ym-activity-submeta">${escapeHtml(item.meta)}</span>` : ''}
-									</div>
-									<div class="ym-activity-actions">
-										${item.editAttr ? `<button type="button" class="ym-activity-icon-btn" ${item.editAttr} aria-label="編集" title="編集"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>` : ''}
-										${item.delAttr ? `<button type="button" class="ym-activity-icon-btn is-delete" ${item.delAttr} aria-label="削除" title="削除"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>` : ''}
-									</div>
-								</div>
-								<div class="ym-activity-title">${escapeHtml(item.title)}</div>
-								${item.body ? `<p class="ym-activity-body">${escapeHtml(item.body)}</p>` : ''}
-							</article>
-						`).join('')
-						: '<div style="padding:18px 0; font-size:12.5px; color:var(--ym-color-text-muted); text-align:center;">該当する投稿はまだありません</div>'}
+				<div class="ym-mp-flat-list">
+					${rowsHtml}
 				</div>
 			`;
 		}
@@ -7555,12 +7638,40 @@
 			}
 		}
 
-		document.addEventListener('click', e => {
+		document.addEventListener('click', async e => {
+			const focusSpotBtn = e.target && e.target.closest ? e.target.closest('[data-mypage-focus-spot]') : null;
+			if (focusSpotBtn) {
+				e.preventDefault();
+				e.stopPropagation();
+				const sid = Number(focusSpotBtn.dataset.mypageFocusSpot || 0);
+				if (sid <= 0) return;
+				state.activeTab = 'spots';
+				await exitMypageView(true);
+				syncTabButtons();
+				await refreshMainMapPins();
+				renderActivePanel();
+				const targetSpot = (state.snapshot && Array.isArray(state.snapshot.spots))
+					? state.snapshot.spots.find(item => Number(item.id) === sid)
+					: null;
+				if (targetSpot) {
+					focusSpotOnMap(targetSpot);
+					openSpotDrawer(targetSpot);
+				}
+				return;
+			}
 			const actFilterBtn = e.target && e.target.closest ? e.target.closest('[data-mypage-activity-filter]') : null;
 			if (actFilterBtn) {
 				e.preventDefault();
 				e.stopPropagation();
-				state.mypageActivityFilter = actFilterBtn.dataset.mypageActivityFilter || 'all';
+				state.mypageActivityFilter = actFilterBtn.dataset.mypageActivityFilter || 'questions';
+				state.mypageExpandedKey = '';
+				renderMypageView();
+				return;
+			}
+			const expandRow = e.target && e.target.closest ? e.target.closest('[data-mypage-toggle-expand]') : null;
+			if (expandRow && !e.target.closest('[data-stop-card-click], button, a, input, select, textarea, label')) {
+				const key = String(expandRow.dataset.mypageToggleExpand || '');
+				state.mypageExpandedKey = (state.mypageExpandedKey === key) ? '' : key;
 				renderMypageView();
 				return;
 			}
@@ -7596,8 +7707,8 @@
 							<input type="text" id="ym-mp-edit-q-title" class="ym-input" maxlength="60" value="${escapeHtml(q.title || '')}" required>
 						</div>
 						<div>
-							<label class="ym-label">希望内容<span class="ym-required-mark" aria-hidden="true">*</span></label>
-							<textarea id="ym-mp-edit-q-body" class="ym-textarea" rows="3" maxlength="140" required>${escapeHtml(q.body || '')}</textarea>
+							<label class="ym-label">希望内容（任意・140字以内）</label>
+							<textarea id="ym-mp-edit-q-body" class="ym-textarea" rows="3" maxlength="140">${escapeHtml(q.body || '')}</textarea>
 						</div>
 						<div>
 							<label class="ym-label">主ジャンル（1つ選択）</label>
@@ -7626,8 +7737,8 @@
 						const finalCat = (pickedMain === 'other' && isLocalOn) ? 'local_food' : pickedMain;
 						const timeSlot = modal.querySelector('#ym-mp-edit-q-time')?.value || q.time_slot;
 						const postAnon = Boolean(modal.querySelector('#ym-mp-edit-q-anon')?.checked) ? 1 : 0;
-						if (!title || !body) {
-							showToast('タイトルと希望内容を入力してください', true);
+						if (!title) {
+							showToast('タイトルを入力してください', true);
 							return false;
 						}
 						try {
