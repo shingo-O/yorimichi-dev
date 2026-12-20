@@ -648,11 +648,6 @@ class YM_API {
 			return $detail;
 		}
 
-		$local_photo_url = YM_Snapshot_Cache::get_local_cached_photo_url( $place_id );
-		if ( '' !== $local_photo_url ) {
-			$detail['photo_url'] = $local_photo_url;
-		}
-
 		return rest_ensure_response( $detail );
 	}
 
@@ -716,16 +711,6 @@ class YM_API {
 			}
 			if ( ! empty( $detail['business_hours'] ) ) {
 				$extra_data['full_business_hours'] = $detail['business_hours'];
-			}
-			$photo_name = (string) ( $detail['photo_name'] ?? '' );
-			$photo_url  = self::fetch_and_cache_place_photo( $clean_id, $photo_name );
-			if ( '' !== $photo_url ) {
-				$extra_data['photo_url'] = $photo_url;
-			}
-		} else {
-			$photo_url = YM_Snapshot_Cache::get_local_cached_photo_url( $clean_id );
-			if ( '' !== $photo_url ) {
-				$extra_data['photo_url'] = $photo_url;
 			}
 		}
 

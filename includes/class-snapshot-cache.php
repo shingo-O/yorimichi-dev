@@ -23,11 +23,6 @@ class YM_Snapshot_Cache {
 		);
 	}
 
-	public static function get_local_cached_photo_url( string $place_id ): string {
-		// Google Place Photos キャッシュ利用は廃止済み
-		return '';
-	}
-
 	public static function ensure_snapshot(): array {
 		$paths = self::get_cache_paths();
 		if ( ! file_exists( $paths['snapshot_path'] ) ) {
@@ -47,7 +42,7 @@ class YM_Snapshot_Cache {
 	 */
 	public static function rebuild() {
 		$paths = self::get_cache_paths();
-		if ( ! wp_mkdir_p( $paths['dir'] ) || ! wp_mkdir_p( $paths['photos_dir'] ) ) {
+		if ( ! wp_mkdir_p( $paths['dir'] ) ) {
 			error_log( '[YorimichiMap] Failed to create cache dir: ' . $paths['dir'] );
 			return false;
 		}
@@ -81,28 +76,6 @@ class YM_Snapshot_Cache {
 			flock( $lock_fp, LOCK_UN );
 			fclose( $lock_fp );
 		}
-	}
-
-	public static function write_shiori_json( array $plan ): bool {
-		if ( empty( $plan['share_code'] ) || empty( $plan['is_public'] ) ) {
-			if ( ! empty( $plan['share_code'] ) ) {
-				self::delete_shiori_json( (string) $plan['share_code'] );
-			}
-			return false;
-		}
-		$safe_code = preg_replace( '/[^a-zA-Z0-9\-]/', '', (string) $plan['share_code'] );
-		if ( '' === $safe_code ) {
-			return false;
-		}
-		$paths = self::get_cache_paths();
-		if ( ! wp_mkdir_p( $paths['dir'] ) ) {
-			return false;
-		}
-		$json = wp_json_encode( $plan, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
-		if ( ! is_string( $json ) ) {
-			return false;
-		}
-		return self::atomic_write( $paths['dir'] . '/shiori-' . $safe_code . '.json', $paths['dir'], $json );
 	}
 
 	public static function delete_shiori_json( string $share_code ): bool {
@@ -527,13 +500,18 @@ class YM_Snapshot_Cache {
 			);
 		}
 
-		$q_helpful_rows = (array) $wpdb->get_results(
-			"SELECT target_id, COUNT(*) AS cnt FROM {$p}ym_likes WHERE target_type = 'question_helpful' GROUP BY target_id",
+		$likes_rows = (array) $wpdb->get_results(
+			"SELECT target_type, target_id, COUNT(*) AS cnt
+			 FROM {$p}ym_likes
+			 WHERE target_type IN ('question_helpful')
+			 GROUP BY target_type, target_id",
 			ARRAY_A
 		);
 		$q_helpful_map = array();
-		foreach ( $q_helpful_rows as $hr ) {
-			$q_helpful_map[ (int) $hr['target_id'] ] = (int) $hr['cnt'];
+		foreach ( $likes_rows as $lr ) {
+			if ( 'question_helpful' === (string) $lr['target_type'] ) {
+				$q_helpful_map[ (int) $lr['target_id'] ] = (int) $lr['cnt'];
+			}
 		}
 
 		$q_rows = (array) $wpdb->get_results(
