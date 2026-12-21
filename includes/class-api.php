@@ -2118,9 +2118,14 @@ class YM_API {
 			ARRAY_A
 		);
 		foreach ( $questions as &$qr ) {
-			$qr['extra']         = ! empty( $qr['extra_json'] ) ? ( json_decode( (string) $qr['extra_json'], true ) ?: array() ) : array();
-			$qr['answers_count'] = (int) ( $qr['answers_count'] ?? 0 );
-			$qr['is_resolved']   = (int) ( $qr['is_closed'] ?? 0 );
+			$qr['id']             = (int) ( $qr['id'] ?? 0 );
+			$qr['venue_id']       = (int) ( $qr['venue_id'] ?? 0 );
+			$qr['is_urgent']      = (int) ( $qr['is_urgent'] ?? 0 );
+			$qr['is_closed']      = (int) ( $qr['is_closed'] ?? 0 );
+			$qr['is_resolved']    = (int) ( $qr['is_closed'] ?? 0 );
+			$qr['post_anonymous'] = (int) ( $qr['post_anonymous'] ?? 0 );
+			$qr['extra']          = ! empty( $qr['extra_json'] ) ? ( json_decode( (string) $qr['extra_json'], true ) ?: array() ) : array();
+			$qr['answers_count']  = (int) ( $qr['answers_count'] ?? 0 );
 			unset( $qr['extra_json'] );
 		}
 		unset( $qr );
@@ -2193,6 +2198,13 @@ class YM_API {
 			),
 			ARRAY_A
 		);
+
+		foreach ( $saved_questions as &$sq_row ) {
+			$sq_row['id']        = (int) ( $sq_row['id'] ?? 0 );
+			$sq_row['venue_id']  = (int) ( $sq_row['venue_id'] ?? 0 );
+			$sq_row['is_closed'] = (int) ( $sq_row['is_closed'] ?? 0 );
+		}
+		unset( $sq_row );
 
 		return array(
 			'user'                 => self::format_user_public( $user ),

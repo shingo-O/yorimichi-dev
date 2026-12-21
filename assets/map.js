@@ -2967,12 +2967,13 @@
 		].filter(Boolean);
 	}
 
-	function renderQuestionAccordionHtml(q) {
+	function renderQuestionAccordionHtml(q, { hideCloseButton = false } = {}) {
 		const answers = getAnswersForQuestion(q.id);
-		const canManage = isStrictQuestionOwner(q);
+		const canManage = !hideCloseButton && isStrictQuestionOwner(q);
+		const isClosed = Number(q.is_closed) === 1;
 
 		const statusBtnHtml = canManage
-			? (q.is_closed
+			? (isClosed
 				? `<button type="button" class="ym-btn-secondary" data-toggle-close-q="${q.id}" data-reopen="1">再開する</button>`
 				: `<button type="button" class="ym-btn-secondary" data-toggle-close-q="${q.id}" data-reopen="0">解決済みに</button>`)
 			: '';
@@ -3034,7 +3035,12 @@
 	}
 
 	function buildQuestionsListHtml() {
-		const list = getFilteredQuestions().slice().sort((a, b) => {
+		const statusFilter = state.questionStatusFilter || 'all';
+		const list = getFilteredQuestions().filter(q => {
+			if (statusFilter === 'all') return true;
+			const isClosed = Number(q.is_closed) === 1 || isQuestionDeadlinePassed(q);
+			return statusFilter === 'closed' ? isClosed : !isClosed;
+		}).slice().sort((a, b) => {
 			const mode = state.sortBy.questions;
 			const ansA = getAnswersForQuestion(a.id).length;
 			const ansB = getAnswersForQuestion(b.id).length;
@@ -3138,6 +3144,11 @@
 				<span class="ym-count-label">募集 ${list.length}件</span>
 				<div class="ym-q-toolbar-controls">
 					${showMyToggle ? `<button type="button" id="ym-toggle-my-questions-btn" class="ym-btn-secondary ym-toggle-btn ${state.onlyMyQuestions ? 'is-active' : ''}" aria-pressed="${state.onlyMyQuestions ? 'true' : 'false'}">自分の募集のみ</button>` : ''}
+					<select id="ym-filter-q-status" class="ym-sort-select" aria-label="募集状況">
+						<option value="all" ${(state.questionStatusFilter || 'all') === 'all' ? 'selected' : ''}>すべて</option>
+						<option value="open" ${state.questionStatusFilter === 'open' ? 'selected' : ''}>募集中</option>
+						<option value="closed" ${state.questionStatusFilter === 'closed' ? 'selected' : ''}>解決済み</option>
+					</select>
 					<select id="ym-sort-questions" class="ym-sort-select" aria-label="並び替え">
 						<option value="recommended" ${state.sortBy.questions === 'recommended' ? 'selected' : ''}>急募・おすすめ順</option>
 						<option value="few_answers" ${state.sortBy.questions === 'few_answers' ? 'selected' : ''}>回答が少ない順</option>
@@ -6124,7 +6135,7 @@
 								<article class="ym-mp-flat-row ${isExp ? 'is-expanded' : ''}" data-mypage-toggle-expand="${rowKey}">
 									<div class="ym-mp-flat-row-head">
 										<div class="ym-mypage-item-main">
-											<span class="ym-mypage-item-title">${escapeHtml(s.place_name)}</span>
+											<span class="ym-mypage-item-title ym-cat-accent-title" data-cat-accent="${getCategoryAccentKey(s.category)}">${escapeHtml(s.place_name)}</span>
 											${v ? `<span class="ym-mypage-item-meta">${escapeHtml(getVenueTitle(v))}</span>` : ''}
 										</div>
 										<div class="ym-mp-flat-actions" data-stop-card-click="1">
@@ -6147,12 +6158,13 @@
 							const fullQ = (state.snapshot && Array.isArray(state.snapshot.questions))
 								? (state.snapshot.questions.find(item => Number(item.id) === Number(sq.id)) || sq)
 								: sq;
+							const sqClosed = Number(sq.is_closed) === 1 || isQuestionDeadlinePassed(fullQ);
 							return `
 								<article class="ym-mp-flat-row ${isExp ? 'is-expanded' : ''}" data-mypage-toggle-expand="${rowKey}">
 									<div class="ym-mp-flat-row-head">
 										<div class="ym-mypage-item-main">
-											<span class="ym-mypage-item-title">${escapeHtml(sq.title)}</span>
-											<span class="ym-mypage-item-meta">${sq.is_closed ? '解決済' : '募集中'}</span>
+											<span class="ym-mypage-item-title ym-cat-accent-title" data-cat-accent="${getCategoryAccentKey(sq.category)}">${escapeHtml(sq.title)}</span>
+											<span class="ym-mypage-item-meta">${sqClosed ? '解決済' : '募集中'}</span>
 										</div>
 										<div class="ym-mp-flat-actions" data-stop-card-click="1">
 											<button type="button" class="ym-activity-icon-btn is-active" data-save-question="${sq.id}" data-stop-card-click="1" aria-label="保存解除" title="保存解除">${BOOKMARK_FILLED_SVG}</button>
@@ -6179,7 +6191,7 @@
 								<article class="ym-mp-flat-row ${isExp ? 'is-expanded' : ''}" data-mypage-toggle-expand="${rowKey}">
 									<div class="ym-mp-flat-row-head">
 										<div class="ym-mypage-item-main">
-											<span class="ym-mypage-item-title">${escapeHtml(s.place_name)}</span>
+											<span class="ym-mypage-item-title ym-cat-accent-title" data-cat-accent="${getCategoryAccentKey(s.category)}">${escapeHtml(s.place_name)}</span>
 											${v ? `<span class="ym-mypage-item-meta">${escapeHtml(getVenueTitle(v))}</span>` : ''}
 										</div>
 										<div class="ym-mp-flat-actions" data-stop-card-click="1">
@@ -6211,20 +6223,42 @@
 			];
 
 			let rowsHtml = '';
+			let statusFilterBarHtml = '';
 			if (activeFilter === 'questions') {
-				rowsHtml = myQuestions.length
-					? myQuestions.map(q => {
+				const mpQFilter = state.mypageQuestionStatusFilter || 'all';
+				statusFilterBarHtml = `
+					<div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+						<select id="ym-mp-filter-q-status" class="ym-sort-select" aria-label="募集状況で絞り込み">
+							<option value="all" ${mpQFilter === 'all' ? 'selected' : ''}>すべて</option>
+							<option value="open" ${mpQFilter === 'open' ? 'selected' : ''}>募集中</option>
+							<option value="closed" ${mpQFilter === 'closed' ? 'selected' : ''}>解決済み</option>
+						</select>
+					</div>
+				`;
+				const filteredMyQ = myQuestions.filter(q => {
+					if (mpQFilter === 'all') return true;
+					const fullQ = (state.snapshot && Array.isArray(state.snapshot.questions))
+						? (state.snapshot.questions.find(item => Number(item.id) === Number(q.id)) || q)
+						: q;
+					const isClosed = Number(q.is_closed) === 1 || isQuestionDeadlinePassed(fullQ);
+					return mpQFilter === 'closed' ? isClosed : !isClosed;
+				});
+				rowsHtml = filteredMyQ.length
+					? filteredMyQ.map(q => {
 						const rowKey = `actq:${q.id}`;
 						const isExp = expandedKey === rowKey;
 						const fullQ = (state.snapshot && Array.isArray(state.snapshot.questions))
 							? (state.snapshot.questions.find(item => Number(item.id) === Number(q.id)) || q)
 							: q;
-						const metaStr = `${q.is_closed ? '解決済' : '募集中'}${Number(q.answers_count || 0) > 0 ? ` / 回答 ${Number(q.answers_count)}件` : ''}`;
+						const isManuallyClosed = Number(q.is_closed) === 1;
+						const isDeadlineClosed = !isManuallyClosed && isQuestionDeadlinePassed(fullQ);
+						const statusLabel = isManuallyClosed ? '解決済' : (isDeadlineClosed ? '受付終了' : '募集中');
+						const metaStr = `${statusLabel}${Number(q.answers_count || 0) > 0 ? ` / 回答 ${Number(q.answers_count)}件` : ''}`;
 						return `
 							<article class="ym-mp-flat-row ${isExp ? 'is-expanded' : ''}" data-mypage-toggle-expand="${rowKey}">
 								<div class="ym-mp-flat-row-head">
 									<div class="ym-mypage-item-main">
-										<span class="ym-mypage-item-title">${escapeHtml(q.title || 'お助け募集')}</span>
+										<span class="ym-mypage-item-title ym-cat-accent-title" data-cat-accent="${getCategoryAccentKey(q.category)}">${escapeHtml(q.title || 'お助け募集')}</span>
 										<span class="ym-mypage-item-meta">${q.created_at ? escapeHtml(String(q.created_at).slice(0, 10)) + ' / ' : ''}${escapeHtml(metaStr)}</span>
 									</div>
 									<div class="ym-mp-flat-actions" data-stop-card-click="1">
@@ -6236,15 +6270,15 @@
 									<div class="ym-mp-flat-detail" data-stop-card-click="1">
 										${q.body ? `<p class="ym-mp-flat-detail-text">${escapeHtml(q.body)}</p>` : ''}
 										<div style="margin:6px 0 8px;">
-											<button type="button" class="ym-btn-secondary" style="padding:4px 10px; font-size:11.5px;" data-toggle-question-closed="${q.id}" data-stop-card-click="1">${q.is_closed ? '募集を再開する' : '解決済みにする'}</button>
+											<button type="button" class="ym-btn-secondary" style="padding:4px 10px; font-size:11.5px;" data-toggle-close-q="${q.id}" data-reopen="${isManuallyClosed ? '1' : '0'}" data-stop-card-click="1">${isManuallyClosed ? '募集を再開する' : '解決済みにする'}</button>
 										</div>
-										${renderQuestionAccordionHtml(fullQ)}
+										${renderQuestionAccordionHtml(fullQ, { hideCloseButton: true })}
 									</div>
 								` : ''}
 							</article>
 						`;
 					}).join('')
-					: '<div style="padding:18px 0; font-size:12.5px; color:var(--ym-color-text-muted); text-align:center;">投稿したお助け募集はまだありません</div>';
+					: '<div style="padding:18px 0; font-size:12.5px; color:var(--ym-color-text-muted); text-align:center;">該当するお助け募集はまだありません</div>';
 			} else if (activeFilter === 'spots') {
 				rowsHtml = mySpots.length
 					? mySpots.map(s => {
@@ -6255,7 +6289,7 @@
 							<article class="ym-mp-flat-row ${isExp ? 'is-expanded' : ''}" data-mypage-toggle-expand="${rowKey}">
 								<div class="ym-mp-flat-row-head">
 									<div class="ym-mypage-item-main">
-										<span class="ym-mypage-item-title">${escapeHtml(s.place_name || 'スポット')}</span>
+										<span class="ym-mypage-item-title ym-cat-accent-title" data-cat-accent="${getCategoryAccentKey(s.category)}">${escapeHtml(s.place_name || 'スポット')}</span>
 										<span class="ym-mypage-item-meta">${s.created_at ? escapeHtml(String(s.created_at).slice(0, 10)) + ' / ' : ''}${escapeHtml(metaStr)}</span>
 									</div>
 									<div class="ym-mp-flat-actions" data-stop-card-click="1">
@@ -6281,7 +6315,7 @@
 							<article class="ym-mp-flat-row ${isExp ? 'is-expanded' : ''}" data-mypage-toggle-expand="${rowKey}">
 								<div class="ym-mp-flat-row-head">
 									<div class="ym-mypage-item-main">
-										<span class="ym-mypage-item-title">${escapeHtml(r.place_name || 'スポット')}</span>
+										<span class="ym-mypage-item-title ym-cat-accent-title" data-cat-accent="${getCategoryAccentKey(linkedSpot ? linkedSpot.category : 'other')}">${escapeHtml(r.place_name || 'スポット')}</span>
 										<span class="ym-mypage-item-meta">${r.created_at ? escapeHtml(String(r.created_at).slice(0, 10)) : ''}</span>
 									</div>
 									<div class="ym-mp-flat-actions" data-stop-card-click="1">
@@ -6307,6 +6341,7 @@
 				<div class="ym-activity-pills" role="tablist" aria-label="投稿履歴フィルター">
 					${pills.map(p => `<button type="button" class="ym-activity-pill ${activeFilter === p.key ? 'active' : ''}" data-mypage-activity-filter="${p.key}">${escapeHtml(p.label)}</button>`).join('')}
 				</div>
+				${statusFilterBarHtml}
 				<div class="ym-mp-flat-list">
 					${rowsHtml}
 				</div>
@@ -7268,6 +7303,13 @@
 		// フルページマイページ内イベント
 		const mypageEl = document.getElementById('ym-mypage-view');
 		if (mypageEl) {
+			mypageEl.addEventListener('change', e => {
+				if (e.target && e.target.id === 'ym-mp-filter-q-status') {
+					state.mypageQuestionStatusFilter = e.target.value || 'all';
+					state.mypageExpandedKey = '';
+					renderMypageView();
+				}
+			});
 			mypageEl.addEventListener('click', async e => {
 				if (e.target.id === 'ym-mypage-back-btn') {
 					await exitMypageView(true);
@@ -7288,6 +7330,32 @@
 					e.preventDefault();
 					e.stopPropagation();
 					await toggleBookmarkSpot(Number(bmBtn.dataset.toggleBookmarkSpot));
+					return;
+				}
+				const mpCloseQBtn = e.target.closest('[data-toggle-close-q]');
+				if (mpCloseQBtn) {
+					e.preventDefault();
+					e.stopPropagation();
+					const qid = Number(mpCloseQBtn.dataset.toggleCloseQ || 0);
+					const reopen = Number(mpCloseQBtn.dataset.reopen || 0);
+					await withSubmitLock(mpCloseQBtn, async () => {
+						try {
+							const res = await apiFetch(`/questions/${qid}/close`, {
+								method: 'POST',
+								body: JSON.stringify({ reopen })
+							});
+							const nextClosed = (res && typeof res.is_closed !== 'undefined') ? Number(res.is_closed) : (reopen ? 0 : 1);
+							if (res && res.payload) applyPayload(res.payload);
+							if (res && res.mypage) state.mypageData = res.mypage;
+							const targetQ = state.questions.find(item => Number(item.id) === qid);
+							if (targetQ) targetQ.is_closed = nextClosed;
+							renderMypageView();
+							renderActivePanel();
+							showToast(nextClosed ? '解決済みにしました' : '募集を再開しました');
+						} catch (err) {
+							showToast(err.message, true);
+						}
+					});
 					return;
 				}
 				const likeBtn = e.target.closest('[data-like-spot]');
@@ -9247,7 +9315,14 @@
 		}
 
 		function handlePanelChangeEvent(e) {
-			if (e.target.id === 'ym-sort-questions') {
+			if (e.target.id === 'ym-filter-q-status') {
+				state.questionStatusFilter = e.target.value || 'all';
+				renderActivePanel();
+			} else if (e.target.id === 'ym-mp-filter-q-status') {
+				state.mypageQuestionStatusFilter = e.target.value || 'all';
+				state.mypageExpandedKey = '';
+				renderMypageView();
+			} else if (e.target.id === 'ym-sort-questions') {
 				state.sortBy.questions = e.target.value;
 				renderActivePanel();
 			} else if (e.target.id === 'ym-sort-spots') {

@@ -1031,12 +1031,20 @@ function ym_render_settings_page(): void {
 			$usage_by_bucket['places_total'] = 0;
 		}
 		$pending_spots = (array) $wpdb->get_results(
-			"SELECT id, venue_id, place_name, status, created_at
+			"SELECT id, venue_id, category, place_name, status, created_at
 			 FROM {$p}ym_spots
 			 WHERE status = 'pending' AND is_hidden = 0
 			 ORDER BY id DESC
 			 LIMIT 100",
 			ARRAY_A
+		);
+		$cat_colors = array(
+			'ramen'       => '#d97706',
+			'cafe'        => '#7c3aed',
+			'dining'      => '#dc2626',
+			'local_food'  => '#ea580c',
+			'sightseeing' => '#059669',
+			'other'       => '#64748b',
 		);
 		$venue_title_map = array();
 		foreach ( $venues as $v_obj ) {
@@ -1085,10 +1093,12 @@ function ym_render_settings_page(): void {
 						</tr>
 					</thead>
 					<tbody>
-						<?php foreach ( $pending_spots as $ps ) : ?>
+						<?php foreach ( $pending_spots as $ps ) :
+							$ps_color = $cat_colors[ (string) ( $ps['category'] ?? 'other' ) ] ?? '#64748b';
+						?>
 							<tr>
 								<td>#<?php echo esc_html( (string) $ps['id'] ); ?></td>
-								<td><?php echo esc_html( (string) $ps['place_name'] ); ?></td>
+								<td><span style="display:inline-block;width:3px;height:12px;vertical-align:middle;margin-right:6px;border-radius:2px;background:<?php echo esc_attr( $ps_color ); ?>;"></span><?php echo esc_html( (string) $ps['place_name'] ); ?></td>
 								<td><?php echo esc_html( $venue_title_map[ (int) $ps['venue_id'] ] ?? '不明' ); ?></td>
 								<td><code><?php echo esc_html( (string) $ps['status'] ); ?></code></td>
 								<td><?php echo esc_html( (string) $ps['created_at'] ); ?></td>
