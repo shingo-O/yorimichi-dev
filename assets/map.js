@@ -6171,13 +6171,17 @@
 							const fullQ = (state.snapshot && Array.isArray(state.snapshot.questions))
 								? (state.snapshot.questions.find(item => Number(item.id) === Number(sq.id)) || sq)
 								: sq;
-							const sqClosed = Number(sq.is_closed) === 1 || isQuestionDeadlinePassed(fullQ);
+							const sqManuallyClosed = Number(sq.is_closed) === 1;
+							const sqExpired = !sqManuallyClosed && isQuestionDeadlinePassed(fullQ);
+							const sqClosed = sqManuallyClosed || sqExpired;
+							const sqUrgent = !sqClosed && Number(fullQ.is_urgent) === 1;
+							const sqStatusLabel = sqManuallyClosed ? '解決済' : (sqExpired ? '受付終了' : (sqUrgent ? '募集中・当日急募' : '募集中'));
 							return `
 								<article class="ym-mp-flat-row ${isExp ? 'is-expanded' : ''}" data-mypage-toggle-expand="${rowKey}">
 									<div class="ym-mp-flat-row-head">
 										<div class="ym-mypage-item-main">
+											<span class="ym-q-status-flat ${sqClosed ? 'is-closed' : ''}" style="margin-bottom:2px;"><span class="ym-q-status-dot" aria-hidden="true"></span>${sqStatusLabel}</span>
 											<span class="ym-mypage-item-title ym-cat-accent-title" data-cat-accent="${getCategoryAccentKey(sq.category)}">${escapeHtml(sq.title)}</span>
-											<span class="ym-mypage-item-meta">${sqClosed ? '解決済' : '募集中'}</span>
 										</div>
 										<div class="ym-mp-flat-actions" data-stop-card-click="1">
 											<button type="button" class="ym-activity-icon-btn is-active" data-save-question="${sq.id}" data-stop-card-click="1" aria-label="保存解除" title="保存解除">${BOOKMARK_FILLED_SVG}</button>
@@ -6276,14 +6280,20 @@
 							: q;
 						const isManuallyClosed = Number(q.is_closed) === 1;
 						const isDeadlineClosed = !isManuallyClosed && isQuestionDeadlinePassed(fullQ);
-						const statusLabel = isManuallyClosed ? '解決済' : (isDeadlineClosed ? '受付終了' : '募集中');
-						const metaStr = `${statusLabel}${Number(q.answers_count || 0) > 0 ? ` / 回答 ${Number(q.answers_count)}件` : ''}`;
+						const isAnyClosed = isManuallyClosed || isDeadlineClosed;
+						const isUrgentOpen = !isAnyClosed && Number(q.is_urgent || fullQ.is_urgent) === 1;
+						const statusLabel = isManuallyClosed ? '解決済' : (isDeadlineClosed ? '受付終了' : (isUrgentOpen ? '募集中・当日急募' : '募集中'));
+						const metaParts = [];
+						if (q.created_at) metaParts.push(String(q.created_at).slice(0, 10));
+						if (Number(q.answers_count || 0) > 0) metaParts.push(`回答 ${Number(q.answers_count)}件`);
+						const metaStr = metaParts.join(' / ');
 						return `
 							<article class="ym-mp-flat-row ${isExp ? 'is-expanded' : ''}" data-mypage-toggle-expand="${rowKey}">
 								<div class="ym-mp-flat-row-head">
 									<div class="ym-mypage-item-main">
+										<span class="ym-q-status-flat ${isAnyClosed ? 'is-closed' : ''}" style="margin-bottom:2px;"><span class="ym-q-status-dot" aria-hidden="true"></span>${statusLabel}</span>
 										<span class="ym-mypage-item-title ym-cat-accent-title" data-cat-accent="${getCategoryAccentKey(q.category)}">${escapeHtml(q.title || 'お助け募集')}</span>
-										<span class="ym-mypage-item-meta">${q.created_at ? escapeHtml(String(q.created_at).slice(0, 10)) + ' / ' : ''}${escapeHtml(metaStr)}</span>
+										${metaStr ? `<span class="ym-mypage-item-meta">${escapeHtml(metaStr)}</span>` : ''}
 									</div>
 									<div class="ym-mp-flat-actions" data-stop-card-click="1">
 										<button type="button" class="ym-activity-icon-btn" data-mypage-edit-question="${q.id}" data-stop-card-click="1" aria-label="編集" title="編集">${PENCIL_SVG}</button>
