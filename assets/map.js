@@ -765,7 +765,12 @@
 		const valid = v.event_dates.filter(d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
 		if (!valid.length) return false;
 		const todayIso = getTodayJstIso();
-		return Boolean(todayIso && todayIso >= valid[0]);
+		if (!todayIso) return false;
+		// 当日急募は最終公演日（単日公演はその当日）の 23:59:59 まで受付可
+		if (Number(q.is_urgent) === 1) {
+			return todayIso > valid[valid.length - 1];
+		}
+		return todayIso >= valid[0];
 	}
 
 	function isQuestionHelpful(qid) {
@@ -783,6 +788,9 @@
 		// 未ログイン時は回答締切・再開を一切許可しない（ゲストフォールバックも無効化）
 		if (!(state.auth && state.auth.user && Number(state.auth.user.id) > 0)) {
 			return false;
+		}
+		if (Boolean(ymConfig.isAdmin)) {
+			return true;
 		}
 		if (Number(q.user_id) > 0 && Number(q.user_id) === Number(state.auth.user.id)) {
 			return true;
@@ -1839,7 +1847,7 @@
 					<header class="ym-brand-header">
 						<div class="ym-brand-title-group">
 							<h1 class="ym-title">${escapeHtml(ymConfig.siteTitle)}</h1>
-							<p class="ym-unofficial-sub">ずとまよ「アピクラ電機」非公式｜登録不要・見るだけOK！お店を聞く・教える・旅のしおりが作れます</p>
+							<p class="ym-unofficial-sub">ずとまよ「アピクラ電機」非公式｜基本機能は登録不要（いいね・保存・マイページ管理は10秒登録）</p>
 						</div>
 						<div class="ym-header-actions">
 							<button type="button" id="ym-open-auth-btn" class="ym-auth-header-btn">ログイン</button>
@@ -3803,9 +3811,8 @@
 	function renderSpotsTab(panel) {
 		const venue = getVenueById(state.selectedVenueId);
 		const list = getFilteredSpots().slice().sort((a, b) => {
-			const mode = state.sortBy.spots;
+			const mode = state.sortBy.spots === 'quiet' ? 'newest' : state.sortBy.spots;
 			if (mode === 'likes') return (b.likes_count || 0) - (a.likes_count || 0);
-			if (mode === 'quiet') return ((a.crowd_stats && a.crowd_stats.total_groups) || 0) - ((b.crowd_stats && b.crowd_stats.total_groups) || 0);
 			if (mode === 'reports') return ((b.reports && b.reports.length) || 0) - ((a.reports && a.reports.length) || 0);
 			if (mode === 'near_venue' && venue && venue.lat && venue.lng) {
 				return calcDistanceKm(venue.lat, venue.lng, a.lat, a.lng) - calcDistanceKm(venue.lat, venue.lng, b.lat, b.lng);
@@ -3914,7 +3921,6 @@
 						<option value="near_venue" ${state.sortBy.spots === 'near_venue' ? 'selected' : ''}>会場が近い順</option>
 						<option value="near_gps" ${state.sortBy.spots === 'near_gps' ? 'selected' : ''}>現在地が近い順</option>
 						<option value="likes" ${state.sortBy.spots === 'likes' ? 'selected' : ''}>いいね順</option>
-						<option value="quiet" ${state.sortBy.spots === 'quiet' ? 'selected' : ''}>穴場順</option>
 						<option value="reports" ${state.sortBy.spots === 'reports' ? 'selected' : ''}>レポ多い順</option>
 					</select>
 				</div>
@@ -5736,7 +5742,7 @@
 		const isSignup = state.authModalTab !== 'login';
 
 		bodyEl.innerHTML = `
-			<p class="ym-auth-lead">閲覧・投稿は登録なしでも使えます。メールアドレス不要・10秒で作成できます。</p>
+			<p class="ym-auth-lead">見る・探す・投稿は登録不要です。いいね・保存・複数端末での管理にはニックネーム登録（10秒・メール不要）が必要です。</p>
 			${buildAuthEditPermissionHtml()}
 			<div class="ym-auth-tabs">
 				<button type="button" class="ym-auth-tab-btn ${isSignup ? 'active' : ''}" data-auth-tab="signup">新規作成（ニックネームだけ）</button>
@@ -7156,6 +7162,36 @@
 
 		authBody.addEventListener('submit', async e => {
 			e.preventDefault();
+			const claimGuestDataAfterAuth = async () => {
+				try {
+					const rawCodes = loadSavedJson(STORAGE_KEYS.guestShioriCodes, []);
+					const guestToken = getOrCreateGuestToken();
+					const guestPlans = Array.isArray(rawCodes)
+						? rawCodes.map(c => (typeof c === 'string' ? { share_code: c, guest_token: guestToken } : c)).filter(item => item && item.share_code)
+						: [];
+					const guestSpotIds = loadSavedJson(STORAGE_KEYS.guestWishlist, []).map(Number).filter(n => n > 0);
+					if (!guestPlans.length && !guestSpotIds.length) return;
+					const claimRes = await apiFetch('/auth/claim-guest-data', {
+						method: 'POST',
+						body: JSON.stringify({ guest_plans: guestPlans, guest_spot_ids: guestSpotIds })
+					});
+					if (claimRes) {
+						saveJson(STORAGE_KEYS.guestShioriCodes, []);
+						saveJson(STORAGE_KEYS.guestWishlist, []);
+						if (claimRes.mypage) applyMypageDataToState(claimRes.mypage);
+						refreshMainMapPins();
+						syncAllSpotActionButtonsUi();
+						renderActivePanel();
+						const cp = Number(claimRes.claimed_plans_count || 0);
+						const cs = Number(claimRes.claimed_spots_count || 0);
+						if (cp > 0 || cs > 0) {
+							showToast(`ログイン前のデータをアカウントに引き継ぎました（しおり ${cp}件 / しおり候補 ${cs}件）`);
+						}
+					}
+				} catch (claimErr) {
+					// 引き継ぎ失敗時もログイン自体は継続
+				}
+			};
 			const submitBtn = e.target.querySelector('button[type="submit"]');
 			if (e.target.id === 'ym-register-form') {
 				const nickname = document.getElementById('ym-reg-nickname').value.trim();
@@ -7171,6 +7207,7 @@
 								username: res.generated_username,
 								password: res.generated_password
 							};
+							await claimGuestDataAfterAuth();
 							renderAuthModalContent();
 							renderActivePanel();
 						}
@@ -7190,6 +7227,7 @@
 						if (res && res.token) {
 							saveAuth({ token: res.token, user: res.user });
 							applyMypageDataToState(res);
+							await claimGuestDataAfterAuth();
 							document.getElementById('ym-auth-modal').classList.remove('open');
 							if (new URLSearchParams(window.location.search).get('view') === 'mypage') {
 								await enterMypageView(false);

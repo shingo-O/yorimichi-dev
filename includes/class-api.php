@@ -291,6 +291,16 @@ class YM_API {
 
 		register_rest_route(
 			$ns,
+			'/auth/claim-guest-data',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'auth_claim_guest_data' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			$ns,
 			'/auth/profile',
 			array(
 				'methods'             => 'POST',
@@ -845,7 +855,7 @@ class YM_API {
 			return new WP_Error( 'auth_required', 'ステータスの変更にはログインが必要です。', array( 'status' => 401 ) );
 		}
 
-		if ( ! self::is_record_owned_by_user( $q, $actor['user'], false ) ) {
+		if ( ! self::is_record_owned_by_user( $q, $actor['user'], true ) ) {
 			return new WP_Error( 'forbidden', 'ステータスの変更は作成者本人のみ可能です。', array( 'status' => 403 ) );
 		}
 
@@ -1310,36 +1320,30 @@ class YM_API {
 		$t_likes = $wpdb->prefix . 'ym_likes';
 
 		$spot_row = $wpdb->get_row(
-			$wpdb->prepare( "SELECT id, user_id, guest_token_hash FROM {$wpdb->prefix}ym_spots WHERE id = %d AND is_hidden = 0", $sid ),
+			$wpdb->prepare( "SELECT id FROM {$wpdb->prefix}ym_spots WHERE id = %d AND is_hidden = 0", $sid ),
 			ARRAY_A
 		);
 		if ( ! $spot_row ) {
 			return new WP_Error( 'not_found', '対象のスポットが見つかりませんでした。', array( 'status' => 404 ) );
 		}
 
-		// スポット登録者本人は追加コメント不可（スポットの編集から内容を変更する）
-		$is_spot_owner = ( (int) $actor['user_id'] > 0 && (int) $spot_row['user_id'] === (int) $actor['user_id'] )
-			|| ( '' !== (string) $actor['guest_token_hash'] && (string) $spot_row['guest_token_hash'] === (string) $actor['guest_token_hash'] );
-		if ( $is_spot_owner ) {
-			return new WP_Error(
-				'owner_cannot_report',
-				'登録者本人は追加コメントを投稿できません。スポットの編集から内容を変更してください。',
-				array( 'status' => 403 )
-			);
-		}
-
+		$match_types = ( 'spot_saved' === $target_type ) ? array( 'spot_saved', 'wishlist' ) : array( $target_type );
+		$placeholders = implode( ',', array_fill( 0, count( $match_types ), '%s' ) );
 		$exists = (int) $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT id FROM {$t_likes} WHERE user_id = %d AND target_type = %s AND target_id = %d",
-				$uid,
-				$target_type,
-				$sid
+				"SELECT COUNT(*) FROM {$t_likes} WHERE user_id = %d AND target_type IN ({$placeholders}) AND target_id = %d",
+				array_merge( array( $uid ), $match_types, array( $sid ) )
 			)
 		);
 
 		$active = false;
 		if ( $exists > 0 ) {
-			$wpdb->delete( $t_likes, array( 'id' => $exists ), array( '%d' ) );
+			$wpdb->query(
+				$wpdb->prepare(
+					"DELETE FROM {$t_likes} WHERE user_id = %d AND target_type IN ({$placeholders}) AND target_id = %d",
+					array_merge( array( $uid ), $match_types, array( $sid ) )
+				)
+			);
 			$active = false;
 		} else {
 			$wpdb->query(
@@ -1354,17 +1358,29 @@ class YM_API {
 			$active = true;
 		}
 
+		$saved_ids = array_map(
+			'intval',
+			(array) $wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT DISTINCT target_id FROM {$t_likes} WHERE user_id = %d AND target_type IN ('spot_saved', 'wishlist')",
+					$uid
+				)
+			)
+		);
+
 		return rest_ensure_response(
 			array(
-				'spot_id' => $sid,
-				'active'  => $active,
-				'type'    => $target_type,
+				'spot_id'        => $sid,
+				'active'         => $active,
+				'saved'          => $active,
+				'saved_spot_ids' => $saved_ids,
+				'type'           => $target_type,
 			)
 		);
 	}
 
 	public static function bookmark_spot( WP_REST_Request $request ) {
-		return self::toggle_user_spot_mark( $request, 'wishlist' );
+		return self::toggle_user_spot_mark( $request, 'spot_saved' );
 	}
 
 	public static function visit_spot( WP_REST_Request $request ) {
@@ -2126,8 +2142,9 @@ class YM_API {
 				"SELECT s.id, s.venue_id, s.place_name, s.category
 				 FROM {$p}ym_likes l
 				 INNER JOIN {$p}ym_spots s ON s.id = l.target_id
-				 WHERE l.user_id = %d AND l.target_type = 'wishlist' AND s.is_hidden = 0
-				 ORDER BY l.id DESC LIMIT 200",
+				 WHERE l.user_id = %d AND l.target_type IN ('spot_saved', 'wishlist') AND s.is_hidden = 0
+				 GROUP BY s.id
+				 ORDER BY MAX(l.id) DESC LIMIT 200",
 				$uid
 			),
 			ARRAY_A
@@ -2189,6 +2206,7 @@ class YM_API {
 			'saved_questions'      => $saved_questions,
 			'liked_spot_ids'       => array_map( static fn( array $r ): int => (int) $r['id'], $liked_spots ),
 			'wishlist_spot_ids'    => array_map( static fn( array $r ): int => (int) $r['id'], $wishlist_spots ),
+			'saved_spot_ids'       => array_map( static fn( array $r ): int => (int) $r['id'], $wishlist_spots ),
 			'visited_spot_ids'     => array_map( static fn( array $r ): int => (int) $r['id'], $visited_spots ),
 			'liked_plan_ids'       => $liked_plan_ids,
 			'helpful_question_ids' => $helpful_question_ids,
@@ -2305,6 +2323,130 @@ class YM_API {
 			return new WP_Error( 'unauthorized', 'ログインが必要です。', array( 'status' => 401 ) );
 		}
 		return rest_ensure_response( self::build_user_mypage_data( $user ) );
+	}
+
+	/**
+	 * 未ログイン時のゲストしおり＆しおり候補をログインアカウントへ安全に自動引き継ぎ
+	 * guest_token_hash の厳密一致（hash_equals）かつ user_id = 0 のゲスト所有レコードのみ昇格を許可
+	 */
+	public static function auth_claim_guest_data( WP_REST_Request $request ) {
+		global $wpdb;
+		$user = YM_Security::get_current_user_row( $request );
+		if ( ! $user ) {
+			return new WP_Error( 'unauthorized', 'ログインが必要です。', array( 'status' => 401 ) );
+		}
+
+		$uid             = (int) $user['id'];
+		$uname           = (string) $user['username'];
+		$params          = $request->get_json_params() ?: array();
+		$header_gtoken   = YM_Security::extract_guest_token( $request );
+		$raw_guest_plans = isset( $params['guest_plans'] ) && is_array( $params['guest_plans'] ) ? array_slice( $params['guest_plans'], 0, 50 ) : array();
+		$raw_spot_ids    = isset( $params['guest_spot_ids'] ) && is_array( $params['guest_spot_ids'] ) ? array_slice( $params['guest_spot_ids'], 0, 100 ) : array();
+
+		$p       = $wpdb->prefix;
+		$t_plans = $p . 'ym_plans';
+		$t_spots = $p . 'ym_spots';
+		$t_likes = $p . 'ym_likes';
+
+		$claimed_plans_count = 0;
+		$claimed_spots_count = 0;
+
+		if ( ! empty( $raw_guest_plans ) ) {
+			$wpdb->query( 'START TRANSACTION' );
+			$tx_ok = true;
+			foreach ( $raw_guest_plans as $gp ) {
+				if ( is_string( $gp ) ) {
+					$code  = sanitize_text_field( $gp );
+					$token = $header_gtoken;
+				} elseif ( is_array( $gp ) ) {
+					$code  = sanitize_text_field( (string) ( $gp['share_code'] ?? '' ) );
+					$token = trim( (string) ( $gp['guest_token'] ?? $header_gtoken ) );
+				} else {
+					continue;
+				}
+				if ( '' === $code || '' === $token ) {
+					continue;
+				}
+				$plan_row = $wpdb->get_row(
+					$wpdb->prepare(
+						"SELECT id, guest_token_hash FROM {$t_plans}
+						 WHERE share_code = %s AND user_id = 0 AND owner_user_id = 0 AND is_guest = 1 AND is_hidden = 0",
+						$code
+					),
+					ARRAY_A
+				);
+				if ( ! $plan_row || '' === (string) ( $plan_row['guest_token_hash'] ?? '' ) ) {
+					continue;
+				}
+				if ( ! YM_Security::verify_guest_token( $token, (string) $plan_row['guest_token_hash'] ) ) {
+					continue;
+				}
+				$upd = $wpdb->update(
+					$t_plans,
+					array(
+						'user_id'          => $uid,
+						'owner_user_id'    => $uid,
+						'owner_username'   => $uname,
+						'is_guest'         => 0,
+						'guest_token_hash' => '',
+					),
+					array( 'id' => (int) $plan_row['id'] ),
+					array( '%d', '%d', '%s', '%d', '%s' ),
+					array( '%d' )
+				);
+				if ( false === $upd ) {
+					$tx_ok = false;
+					break;
+				}
+				$claimed_plans_count++;
+			}
+			if ( $tx_ok ) {
+				$wpdb->query( 'COMMIT' );
+			} else {
+				$wpdb->query( 'ROLLBACK' );
+				$claimed_plans_count = 0;
+			}
+		}
+
+		$clean_spot_ids = array_values( array_unique( array_filter( array_map( 'absint', $raw_spot_ids ) ) ) );
+		if ( ! empty( $clean_spot_ids ) ) {
+			$in_sql    = implode( ',', array_fill( 0, count( $clean_spot_ids ), '%d' ) );
+			$valid_ids = array_map(
+				'intval',
+				(array) $wpdb->get_col(
+					$wpdb->prepare(
+						"SELECT id FROM {$t_spots} WHERE id IN ({$in_sql}) AND is_hidden = 0",
+						$clean_spot_ids
+					)
+				)
+			);
+			$now_mysql = current_time( 'mysql' );
+			foreach ( $valid_ids as $sid ) {
+				$ins = $wpdb->query(
+					$wpdb->prepare(
+						"INSERT IGNORE INTO {$t_likes} (user_id, target_type, target_id, created_at) VALUES (%d, 'spot_saved', %d, %s)",
+						$uid,
+						$sid,
+						$now_mysql
+					)
+				);
+				if ( $ins > 0 ) {
+					$claimed_spots_count++;
+				}
+			}
+		}
+
+		if ( $claimed_plans_count > 0 ) {
+			self::rebuild_snapshot_json();
+		}
+
+		return rest_ensure_response(
+			array(
+				'claimed_plans_count' => $claimed_plans_count,
+				'claimed_spots_count' => $claimed_spots_count,
+				'mypage'              => self::build_user_mypage_data( $user ),
+			)
+		);
 	}
 
 	public static function auth_update_profile( WP_REST_Request $request ) {
@@ -2491,7 +2633,15 @@ class YM_API {
 				'report'   => $wpdb->prefix . 'ym_spot_reports',
 				'plan'     => $wpdb->prefix . 'ym_plans',
 			);
-			$wpdb->update( $table_map[ $target_type ], array( 'is_hidden' => 1 ), array( 'id' => $target_id ) );
+			$target_table = $table_map[ $target_type ];
+			$label_col    = 'spot' === $target_type ? 'place_name' : ( 'report' === $target_type ? 'comment' : 'title' );
+			$before_row   = $wpdb->get_row(
+				$wpdb->prepare( "SELECT is_hidden, {$label_col} AS item_label FROM {$target_table} WHERE id = %d", $target_id ),
+				ARRAY_A
+			);
+			$was_visible  = is_array( $before_row ) && 0 === (int) ( $before_row['is_hidden'] ?? 0 );
+
+			$wpdb->update( $target_table, array( 'is_hidden' => 1 ), array( 'id' => $target_id ) );
 			if ( 'plan' === $target_type ) {
 				$code = (string) $wpdb->get_var( $wpdb->prepare( "SELECT share_code FROM {$table_map['plan']} WHERE id = %d", $target_id ) );
 				if ( '' !== $code ) {
@@ -2500,6 +2650,11 @@ class YM_API {
 			}
 			$hidden = true;
 			self::rebuild_snapshot_json();
+
+			if ( $was_visible ) {
+				$item_label = mb_substr( trim( (string) ( $before_row['item_label'] ?? '' ) ), 0, 80 );
+				self::send_abuse_auto_hide_email( $target_type, $target_id, $item_label, $reason );
+			}
 		}
 
 		return rest_ensure_response(
@@ -2508,6 +2663,44 @@ class YM_API {
 				'hidden'   => $hidden,
 			)
 		);
+	}
+
+	/**
+	 * 通報による自動一時非表示発動時の通知メール送信（ym_abuse_notify_email 未設定時は送信しない）
+	 */
+	private static function send_abuse_auto_hide_email( string $target_type, int $target_id, string $item_label, string $reason ): void {
+		$to = sanitize_email( (string) get_option( 'ym_abuse_notify_email', '' ) );
+		if ( '' === $to || ! is_email( $to ) ) {
+			return;
+		}
+		$type_labels = array(
+			'question' => 'お助け募集',
+			'spot'     => 'おすすめスポット',
+			'report'   => 'コメント・回答',
+			'plan'     => '旅のしおり',
+		);
+		$type_label = $type_labels[ $target_type ] ?? $target_type;
+		$site_title = trim( (string) get_option( 'ym_site_title', 'アピクラ 寄り道お助けマップ' ) );
+		$subject    = sprintf( '[%s] 通報により自動一時非表示が発生しました（%s #%d）', $site_title, $type_label, $target_id );
+		$admin_url  = admin_url( 'options-general.php?page=ym-settings&ym_tab=abuse#ym-all-posts' );
+		$now_str    = wp_date( 'Y-m-d H:i:s T' );
+
+		$lines = array(
+			'通報数が閾値に達したため、以下の投稿を自動で一時非表示にしました。',
+			'',
+			'対象種別: ' . $type_label,
+			'対象ID: #' . $target_id,
+			'タイトル／内容: ' . ( '' !== $item_label ? $item_label : '（取得なし）' ),
+			'通報理由: ' . ( '' !== $reason ? $reason : '（未入力）' ),
+			'発生日時: ' . $now_str,
+			'',
+			'管理画面で確認・復旧する:',
+			$admin_url,
+		);
+		$sent = wp_mail( $to, $subject, implode( "\n", $lines ) );
+		if ( ! $sent ) {
+			error_log( sprintf( '[yorimichi-map] Failed to send abuse auto-hide notification email for %s #%d.', $target_type, $target_id ) );
+		}
 	}
 
 	public static function get_abuse_reports_summary(): array {
@@ -3323,7 +3516,7 @@ class YM_API {
 	/**
 	 * お助け募集のデフォルト締切判定（対象会場の初回公演日の前日 23:59:59 wp_timezone() 基準）
 	 */
-	public static function is_question_deadline_passed( int $venue_id ): bool {
+	public static function is_question_deadline_passed( int $venue_id, bool $is_urgent = false ): bool {
 		if ( $venue_id <= 0 ) {
 			return false;
 		}
@@ -3344,9 +3537,14 @@ class YM_API {
 		sort( $valid );
 		$tz = wp_timezone();
 		try {
-			$first_live = new DateTimeImmutable( $valid[0] . ' 00:00:00', $tz );
-			$deadline   = $first_live->modify( '-1 second' ); // 前日 23:59:59
-			$now        = new DateTimeImmutable( 'now', $tz );
+			if ( $is_urgent ) {
+				$last_live = $valid[ count( $valid ) - 1 ];
+				$deadline  = new DateTimeImmutable( $last_live . ' 23:59:59', $tz ); // 当日急募は最終公演日 23:59:59 まで
+			} else {
+				$first_live = new DateTimeImmutable( $valid[0] . ' 00:00:00', $tz );
+				$deadline   = $first_live->modify( '-1 second' ); // 通常は前日 23:59:59 まで
+			}
+			$now = new DateTimeImmutable( 'now', $tz );
 			return $now > $deadline;
 		} catch ( Exception $e ) {
 			return false;

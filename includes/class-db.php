@@ -5,7 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class YM_DB {
 
-	public const DB_VERSION     = '2.0.8';
+	public const DB_VERSION     = '2.0.9';
 	public const CRON_PENDING   = 'ym_process_pending_spots';
 	public const CRON_CLEANUP   = 'ym_daily_cleanup';
 
@@ -45,6 +45,9 @@ class YM_DB {
 			}
 			if ( version_compare( $installed, '2.0.8', '<' ) ) {
 				self::backfill_user_ids_v208();
+			}
+			if ( version_compare( $installed, '2.0.9', '<' ) ) {
+				self::migrate_site_title_v209();
 			}
 			update_option( 'ym_db_version', self::DB_VERSION );
 		}
@@ -233,6 +236,23 @@ class YM_DB {
 				);
 			}
 		}
+	}
+
+	/**
+	 * v2.0.9 非破壊マイグレーション:
+	 * 旧サイトタイトル「アピクラ 寄り道お助け隊」が未変更のまま残っている場合のみ新名称へ自動移行
+	 */
+	public static function migrate_site_title_v209(): bool {
+		$current = trim( (string) get_option( 'ym_site_title', '' ) );
+		if ( 'アピクラ 寄り道お助け隊' !== $current ) {
+			return false;
+		}
+		update_option( 'ym_site_title', 'アピクラ 寄り道お助けマップ' );
+		update_option( 'ym_snapshot_version', (string) time() );
+		if ( class_exists( 'YM_Snapshot_Cache' ) ) {
+			YM_Snapshot_Cache::rebuild();
+		}
+		return true;
 	}
 
 	public static function schedule_cron_events() {

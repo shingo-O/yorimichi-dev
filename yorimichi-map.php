@@ -515,7 +515,28 @@ function ym_register_settings(): void {
 	register_setting( 'ym_settings_group', 'ym_admin_x_id', 'sanitize_text_field' );
 	register_setting( 'ym_settings_group', 'ym_main_blog_url', 'ym_sanitize_url_http' );
 	register_setting( 'ym_settings_group', 'ym_hashtag', 'sanitize_text_field' );
+	register_setting( 'ym_settings_group', 'ym_abuse_notify_email', 'sanitize_email' );
 	register_setting( 'ym_settings_group', 'ym_ng_words', 'sanitize_textarea_field' );
+}
+
+/**
+ * テスト用種まきデータ投入・削除の許可環境判定（本番環境では常に false）
+ */
+function ym_is_test_seeding_allowed(): bool {
+	if ( defined( 'YM_ALLOW_TEST_SEED' ) && true === YM_ALLOW_TEST_SEED ) {
+		return true;
+	}
+	if ( function_exists( 'wp_get_environment_type' ) && in_array( wp_get_environment_type(), array( 'local', 'development', 'staging' ), true ) ) {
+		return true;
+	}
+	$host = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
+	if ( '' === $host ) {
+		return false;
+	}
+	if ( in_array( $host, array( 'localhost', '127.0.0.1' ), true ) ) {
+		return true;
+	}
+	return str_ends_with( $host, '.dev' ) || str_starts_with( $host, 'dev.' ) || str_contains( $host, '.dev.' );
 }
 
 function ym_enqueue_admin_assets( string $hook_suffix ): void {
@@ -589,7 +610,35 @@ function ym_handle_admin_post_action(): void {
 			}
 			break;
 
+		case 'send_test_abuse_email':
+			$to = sanitize_email( (string) get_option( 'ym_abuse_notify_email', '' ) );
+			if ( '' === $to || ! is_email( $to ) ) {
+				ym_set_admin_notice( 'error', '通報通知先メールアドレスが未設定または不正です。先に設定を保存してください。' );
+				break;
+			}
+			$site_title = trim( (string) get_option( 'ym_site_title', 'アピクラ 寄り道お助けマップ' ) );
+			$subject    = sprintf( '[%s] 通報通知メール テスト送信', $site_title );
+			$body       = implode(
+				"\n",
+				array(
+					'これは通報自動一時非表示通知の疎通確認テストメールです。',
+					'送信日時: ' . wp_date( 'Y-m-d H:i:s T' ),
+					'管理画面: ' . admin_url( 'options-general.php?page=ym-settings&ym_tab=abuse#ym-all-posts' ),
+				)
+			);
+			$sent = wp_mail( $to, $subject, $body );
+			if ( $sent ) {
+				ym_set_admin_notice( 'success', 'テストメールを送信しました（宛先: ' . $to . '）。' );
+			} else {
+				error_log( '[yorimichi-map] Failed to send test abuse notification email.' );
+				ym_set_admin_notice( 'error', 'テストメールの送信に失敗しました。サーバーのメール送信設定をご確認ください。' );
+			}
+			break;
+
 		case 'seed_test_chains':
+			if ( ! ym_is_test_seeding_allowed() ) {
+				wp_die( '本番環境のためテスト用データ機能は無効化されています。', 403 );
+			}
 			if ( method_exists( 'YM_DB', 'seed_test_chain_spots' ) ) {
 				$count = (int) YM_DB::seed_test_chain_spots();
 				ym_rebuild_snapshot();
@@ -600,6 +649,9 @@ function ym_handle_admin_post_action(): void {
 			break;
 
 		case 'delete_test_chains':
+			if ( ! ym_is_test_seeding_allowed() ) {
+				wp_die( '本番環境のためテスト用データ機能は無効化されています。', 403 );
+			}
 			if ( method_exists( 'YM_DB', 'delete_test_chain_spots' ) ) {
 				$deleted = (int) YM_DB::delete_test_chain_spots();
 				ym_rebuild_snapshot();
@@ -964,6 +1016,89 @@ function ym_render_settings_page(): void {
 			</div>
 		<?php endif; ?>
 
+		<?php
+		$today_date     = wp_date( 'Y-m-d' );
+		$daily_limit    = max( 1, (int) get_option( 'ym_daily_api_limit', 300 ) );
+		$usage_rows     = (array) $wpdb->get_results(
+			$wpdb->prepare( "SELECT bucket, used_count FROM {$p}ym_api_usage WHERE usage_date = %s ORDER BY bucket ASC", $today_date ),
+			ARRAY_A
+		);
+		$usage_by_bucket = array();
+		foreach ( $usage_rows as $ur ) {
+			$usage_by_bucket[ (string) $ur['bucket'] ] = (int) $ur['used_count'];
+		}
+		if ( empty( $usage_by_bucket ) ) {
+			$usage_by_bucket['places_total'] = 0;
+		}
+		$pending_spots = (array) $wpdb->get_results(
+			"SELECT id, venue_id, place_name, status, created_at
+			 FROM {$p}ym_spots
+			 WHERE status = 'pending' AND is_hidden = 0
+			 ORDER BY id DESC
+			 LIMIT 100",
+			ARRAY_A
+		);
+		$venue_title_map = array();
+		foreach ( $venues as $v_obj ) {
+			$venue_title_map[ (int) $v_obj->ID ] = (string) $v_obj->post_title;
+		}
+		$next_cron_ts = wp_next_scheduled( 'ym_process_pending_spots' );
+		?>
+
+		<h2>API 利用状況・補完待ち仮登録スポット</h2>
+		<div class="ym-admin-card" style="margin-bottom:16px;">
+			<h3 style="margin-top:0;">本日の API 日次消費状況（<?php echo esc_html( $today_date ); ?>）</h3>
+			<?php foreach ( $usage_by_bucket as $bucket_name => $used_cnt ) :
+				$pct        = min( 100, (int) round( ( $used_cnt / $daily_limit ) * 100 ) );
+				$bar_color  = $pct >= 100 ? '#b91c1c' : ( $pct >= 80 ? '#92400e' : '#333333' );
+				$status_txt = $pct >= 100 ? '（上限到達）' : ( $pct >= 80 ? '（注意：80%以上）' : '' );
+			?>
+				<div style="margin-bottom:10px;">
+					<div style="display:flex; justify-content:space-between; font-size:12.5px; margin-bottom:4px;">
+						<strong><?php echo esc_html( $bucket_name ); ?></strong>
+						<span><?php echo esc_html( $used_cnt . ' / ' . $daily_limit . ' 回（' . $pct . '%）' . $status_txt ); ?></span>
+					</div>
+					<div style="height:10px; background:#e9e9e9; border-radius:999px; overflow:hidden;">
+						<div style="height:100%; width:<?php echo esc_attr( (string) $pct ); ?>%; background:<?php echo esc_attr( $bar_color ); ?>;"></div>
+					</div>
+				</div>
+			<?php endforeach; ?>
+
+			<hr class="ym-admin-sep">
+
+			<h3>API 上限時の仮登録（pending）スポット一覧（<?php echo esc_html( (string) count( $pending_spots ) ); ?>件）</h3>
+			<p class="description">
+				補完 Cron（<code>ym_process_pending_spots</code>）次回実行予定：
+				<strong><?php echo $next_cron_ts ? esc_html( wp_date( 'Y-m-d H:i:s T', (int) $next_cron_ts ) ) : '未スケジュール'; ?></strong>
+			</p>
+			<?php if ( empty( $pending_spots ) ) : ?>
+				<p style="color:#666666;">現在、補完待ちの仮登録スポットはありません。</p>
+			<?php else : ?>
+				<table class="widefat striped" style="margin-top:8px;">
+					<thead>
+						<tr>
+							<th>ID</th>
+							<th>店名・スポット名</th>
+							<th>会場名</th>
+							<th>ステータス</th>
+							<th>登録日時</th>
+						</tr>
+					</thead>
+					<tbody>
+						<?php foreach ( $pending_spots as $ps ) : ?>
+							<tr>
+								<td>#<?php echo esc_html( (string) $ps['id'] ); ?></td>
+								<td><?php echo esc_html( (string) $ps['place_name'] ); ?></td>
+								<td><?php echo esc_html( $venue_title_map[ (int) $ps['venue_id'] ] ?? '不明' ); ?></td>
+								<td><code><?php echo esc_html( (string) $ps['status'] ); ?></code></td>
+								<td><?php echo esc_html( (string) $ps['created_at'] ); ?></td>
+							</tr>
+						<?php endforeach; ?>
+					</tbody>
+				</table>
+			<?php endif; ?>
+		</div>
+
 		<form method="post" action="options.php">
 			<?php settings_fields( 'ym_settings_group' ); ?>
 			<h2>基本設定・APIキー分離・NGワード設定</h2>
@@ -1022,6 +1157,13 @@ function ym_render_settings_page(): void {
 					<td><input type="text" name="ym_hashtag" value="<?php echo esc_attr( (string) get_option( 'ym_hashtag', '#ずとまよ #寄り道お助けマップ' ) ); ?>" class="regular-text"></td>
 				</tr>
 				<tr>
+					<th>通報通知先メールアドレス</th>
+					<td>
+						<input type="email" name="ym_abuse_notify_email" value="<?php echo esc_attr( (string) get_option( 'ym_abuse_notify_email', '' ) ); ?>" class="regular-text" placeholder="例：admin@example.com" autocomplete="email">
+						<p class="description">通報により自動一時非表示が発動した瞬間にメール通知します。未入力（空欄）の場合は自動通知を行いません（WordPress管理者アドレスへは自動送信しません）。</p>
+					</td>
+				</tr>
+				<tr>
 					<th>NGワード設定</th>
 					<td>
 						<textarea name="ym_ng_words" rows="4" class="large-text" placeholder="1行に1ワード、またはカンマ区切りで入力してください"><?php echo esc_textarea( (string) get_option( 'ym_ng_words', '' ) ); ?></textarea>
@@ -1030,6 +1172,11 @@ function ym_render_settings_page(): void {
 				</tr>
 			</table>
 			<?php submit_button( '設定を保存する' ); ?>
+		</form>
+
+		<form method="post" action="<?php echo esc_url( $admin_post_url ); ?>" style="margin:8px 0 16px;">
+			<?php ym_render_hidden_action_fields( 'send_test_abuse_email', $active_tab, $filter, $paged ); ?>
+			<button type="submit" class="button button-secondary">保存済みの通報通知先へテストメールを送信</button>
 		</form>
 
 		<hr>
@@ -1046,17 +1193,21 @@ function ym_render_settings_page(): void {
 			<hr class="ym-admin-sep">
 
 			<h3>B. テスト用チェーン店・ファストフード一括投入 / 削除</h3>
-			<p class="description">APIキー不要でテスト用チェーン店を一括登録・削除します。</p>
-			<div class="ym-admin-action-row">
-				<form method="post" action="<?php echo esc_url( $admin_post_url ); ?>">
-					<?php ym_render_hidden_action_fields( 'seed_test_chains', $active_tab, $filter, $paged ); ?>
-					<button type="submit" class="button button-primary">テスト用チェーン店を一括登録する</button>
-				</form>
-				<form method="post" action="<?php echo esc_url( $admin_post_url ); ?>">
-					<?php ym_render_hidden_action_fields( 'delete_test_chains', $active_tab, $filter, $paged ); ?>
-					<button type="submit" class="button ym-admin-btn-danger" data-ym-confirm="投稿者が「テスト遠征民」のスポットを一括削除しますか？">テスト用チェーン店を一括削除する</button>
-				</form>
-			</div>
+			<?php if ( ym_is_test_seeding_allowed() ) : ?>
+				<p class="description">APIキー不要でテスト用チェーン店を一括登録・削除します（開発環境のみ表示）。</p>
+				<div class="ym-admin-action-row">
+					<form method="post" action="<?php echo esc_url( $admin_post_url ); ?>">
+						<?php ym_render_hidden_action_fields( 'seed_test_chains', $active_tab, $filter, $paged ); ?>
+						<button type="submit" class="button button-primary">テスト用チェーン店を一括登録する</button>
+					</form>
+					<form method="post" action="<?php echo esc_url( $admin_post_url ); ?>">
+						<?php ym_render_hidden_action_fields( 'delete_test_chains', $active_tab, $filter, $paged ); ?>
+						<button type="submit" class="button ym-admin-btn-danger" data-ym-confirm="投稿者が「テスト遠征民」のスポットを一括削除しますか？">テスト用チェーン店を一括削除する</button>
+					</form>
+				</div>
+			<?php else : ?>
+				<p class="description">本番環境のためテスト用データ機能は無効化されています。</p>
+			<?php endif; ?>
 
 			<hr class="ym-admin-sep">
 
