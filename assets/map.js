@@ -6101,12 +6101,14 @@
 							const v = getVenueById(pl.venue_id);
 							const rowKey = `plan:${pl.id}`;
 							const isExp = expandedKey === rowKey;
+							const daysCnt = Math.max(1, Number(pl.days_count || 1));
+							const daysAccent = daysCnt >= 3 ? '3plus' : String(daysCnt);
 							return `
 								<article class="ym-mp-flat-row ${isExp ? 'is-expanded' : ''}" data-mypage-toggle-expand="${rowKey}">
 									<div class="ym-mp-flat-row-head">
 										<div class="ym-mypage-item-main">
-											<span class="ym-mypage-item-title">${escapeHtml(pl.title)}</span>
-											<span class="ym-mypage-item-meta">${v ? escapeHtml(getVenueTitle(v)) + ' / ' : ''}${pl.days_count || 1}日間 / ${pl.is_public ? '公開中' : '非公開'}</span>
+											<span class="ym-mypage-item-title ym-plan-flat-title" data-days-accent="${daysAccent}">${escapeHtml(pl.title)}</span>
+											<span class="ym-mypage-item-meta">${v ? escapeHtml(getVenueTitle(v)) + ' / ' : ''}${daysCnt}日間 / ${pl.is_public ? '公開中' : '非公開'}</span>
 										</div>
 										<div class="ym-mp-flat-actions" data-stop-card-click="1">
 											<button type="button" class="ym-btn-secondary ym-mypage-public-btn ${pl.is_public ? 'is-public' : ''}" data-mypage-toggle-public="${escapeHtml(pl.share_code)}" data-stop-card-click="1">${pl.is_public ? '公開中' : '非公開'}</button>
@@ -6122,7 +6124,18 @@
 				</div>
 			`;
 		} else if (state.mypageTab === 'wishlist') {
-			const savedQuestions = (mp && Array.isArray(mp.saved_questions)) ? mp.saved_questions : [];
+			const savedQuestions = (mp && Array.isArray(mp.saved_questions)) ? mp.saved_questions.slice().sort((a, b) => {
+				const fullA = (state.snapshot && Array.isArray(state.snapshot.questions))
+					? (state.snapshot.questions.find(item => Number(item.id) === Number(a.id)) || a)
+					: a;
+				const fullB = (state.snapshot && Array.isArray(state.snapshot.questions))
+					? (state.snapshot.questions.find(item => Number(item.id) === Number(b.id)) || b)
+					: b;
+				const closedA = (Number(a.is_closed) === 1 || isQuestionDeadlinePassed(fullA)) ? 1 : 0;
+				const closedB = (Number(b.is_closed) === 1 || isQuestionDeadlinePassed(fullB)) ? 1 : 0;
+				if (closedA !== closedB) return closedA - closedB;
+				return Number(b.id) - Number(a.id);
+			}) : [];
 			tabBodyHtml = `
 				<h3 class="ym-mypage-subhead">しおり候補（${wishlistList.length}件）</h3>
 				<div class="ym-mp-flat-list">
@@ -6242,6 +6255,17 @@
 						: q;
 					const isClosed = Number(q.is_closed) === 1 || isQuestionDeadlinePassed(fullQ);
 					return mpQFilter === 'closed' ? isClosed : !isClosed;
+				}).slice().sort((a, b) => {
+					const fullA = (state.snapshot && Array.isArray(state.snapshot.questions))
+						? (state.snapshot.questions.find(item => Number(item.id) === Number(a.id)) || a)
+						: a;
+					const fullB = (state.snapshot && Array.isArray(state.snapshot.questions))
+						? (state.snapshot.questions.find(item => Number(item.id) === Number(b.id)) || b)
+						: b;
+					const closedA = (Number(a.is_closed) === 1 || isQuestionDeadlinePassed(fullA)) ? 1 : 0;
+					const closedB = (Number(b.is_closed) === 1 || isQuestionDeadlinePassed(fullB)) ? 1 : 0;
+					if (closedA !== closedB) return closedA - closedB;
+					return Number(b.id) - Number(a.id);
 				});
 				rowsHtml = filteredMyQ.length
 					? filteredMyQ.map(q => {

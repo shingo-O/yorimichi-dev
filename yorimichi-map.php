@@ -1395,7 +1395,7 @@ function ym_render_settings_page(): void {
 			$where = ( 'hidden' === $filter ) ? 'WHERE is_hidden = 1' : '';
 			$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$p}ym_questions {$where}" );
 			$rows  = (array) $wpdb->get_results(
-				$wpdb->prepare( "SELECT * FROM {$p}ym_questions {$where} ORDER BY id DESC LIMIT %d OFFSET %d", $per_page, $offset ),
+				$wpdb->prepare( "SELECT * FROM {$p}ym_questions {$where} ORDER BY is_closed ASC, id DESC LIMIT %d OFFSET %d", $per_page, $offset ),
 				ARRAY_A
 			);
 			foreach ( $rows as $q ) :
