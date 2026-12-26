@@ -2899,35 +2899,44 @@ body.ym-fullscreen-body #wpadminbar {
 }
 
 .ym-plans-subtabs {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 6px;
-	margin-bottom: 10px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 24px;
+	margin: 0 0 10px;
+	border-bottom: 1px solid #dddddd;
 }
 
 .ym-plans-subtab-btn {
-	border: 1px solid var(--ym-color-border-strong);
-	background: var(--ym-color-btn-normal);
-	color: var(--ym-color-text);
-	border-radius: var(--ym-radius-md);
-	padding: 7px 10px;
-	font-size: 12px;
-	font-weight: 700;
+	background: transparent;
+	border: none;
+	border-radius: 0;
+	box-shadow: none;
+	border-bottom: 2px solid transparent;
+	padding: 8px 4px;
+	margin-bottom: -1px;
+	min-height: 36px;
+	color: #666666;
+	font-size: 13px;
+	font-weight: 600;
 	cursor: pointer;
 	text-align: center;
 	white-space: nowrap;
 	-webkit-tap-highlight-color: transparent;
-	transition: background 0.15s, color 0.15s, border-color 0.15s;
+	transition: color 0.15s, border-color 0.15s;
 }
 
 .ym-plans-subtab-btn:hover {
-	background: var(--ym-color-btn-hover);
+	background: transparent;
+	color: #333333;
 }
 
-.ym-plans-subtab-btn.active {
-	background: var(--ym-active-bg);
-	color: var(--ym-active-text);
-	border-color: var(--ym-active-bg);
+.ym-plans-subtab-btn.active,
+.ym-plans-subtab-btn.is-active {
+	background: transparent;
+	color: #333333;
+	font-weight: 700;
+	border-bottom-color: #333333;
 }
 
 .ym-plan-flat-list {
@@ -4067,13 +4076,26 @@ body.ym-fullscreen-body #wpadminbar {
 	flex-shrink: 0;
 }
 
-.ym-flat-action-btn[data-like-spot].is-active {
+.ym-flat-action-btn[data-helpful-question] {
 	background: transparent;
+	border: none;
+	border-radius: 0;
+	box-shadow: none;
+}
+
+.ym-flat-action-btn[data-like-spot].is-active,
+.ym-flat-action-btn[data-helpful-question].is-active {
+	background: transparent;
+	border: none;
+	border-radius: 0;
+	box-shadow: none;
 	color: var(--ym-color-text);
 }
 
 .ym-flat-action-btn[data-like-spot].is-active svg,
-.ym-flat-action-btn[data-like-spot].is-active svg path {
+.ym-flat-action-btn[data-like-spot].is-active svg path,
+.ym-flat-action-btn[data-helpful-question].is-active svg,
+.ym-flat-action-btn[data-helpful-question].is-active svg path {
 	fill: #dc2626;
 	stroke: #b91c1c;
 }

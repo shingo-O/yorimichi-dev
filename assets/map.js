@@ -3112,10 +3112,7 @@
 							${!isEffectivelyClosed
 								? `<button type="button" class="ym-btn-secondary" style="padding:7px 12px; font-size:12px;" data-answer-question="${q.id}">お店を教える</button>`
 								: '<span style="font-size:11.5px; color:var(--ym-color-text-muted);">回答受付は終了しました</span>'}
-							<button type="button" class="ym-btn-secondary ym-q-action-icon-btn ${isQuestionHelpful(q.id) ? 'is-active' : ''}" style="padding:5px 9px; font-size:11.5px; display:inline-flex; align-items:center; gap:4px; -webkit-tap-highlight-color:transparent;" data-helpful-question="${q.id}" aria-label="参考になった" title="参考になった">
-								<svg viewBox="0 0 24 24" width="14" height="14" fill="${isQuestionHelpful(q.id) ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>
-								<span>参考になった${Number(q.helpful_count || 0) > 0 ? ' ' + Number(q.helpful_count) : ''}</span>
-							</button>
+							<button type="button" class="ym-flat-action-btn ${isQuestionHelpful(q.id) ? 'is-active' : ''}" style="min-width:36px; min-height:36px; justify-content:center; -webkit-tap-highlight-color:transparent;" data-helpful-question="${q.id}" aria-label="いいね" title="いいね" aria-pressed="${isQuestionHelpful(q.id) ? 'true' : 'false'}">${isQuestionHelpful(q.id) ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${Number(q.helpful_count || 0)}</span></button>
 							<button type="button" class="ym-flat-action-btn ${isQuestionSaved(q.id) ? 'is-active' : ''}" style="min-width:36px; min-height:36px; justify-content:center; -webkit-tap-highlight-color:transparent;" data-save-question="${q.id}" aria-label="${isQuestionSaved(q.id) ? '保存解除' : '募集を保存'}" title="${isQuestionSaved(q.id) ? '保存解除' : '募集を保存'}">${isQuestionSaved(q.id) ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG}</button>
 							<details class="ym-more-menu" data-stop-card-click="1">
 								<summary aria-label="その他の操作">⋯</summary>
