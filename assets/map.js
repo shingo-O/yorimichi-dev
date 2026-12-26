@@ -116,7 +116,8 @@
 		guestWishlist: 'ym_guest_wishlist_v1',
 		guestVisited: 'ym_guest_visited_v1',
 		welcomeSeen: 'ym_welcome_seen',
-		gcalExported: 'ym_shiori_gcal_exported_v1'
+		gcalExported: 'ym_shiori_gcal_exported_v1',
+		gcalItemAdded: 'ym_shiori_gcal_item_added_v1'
 	};
 
 	const MY_LOCATION_SVG = `
@@ -2542,6 +2543,72 @@
 		return (store && typeof store === 'object' && store[shareCode]) ? store[shareCode] : null;
 	}
 
+	const CAL_CHECK_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M9 16l2 2 4-4"/></svg>';
+	const CAL_UPDATE_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="12" y1="14" x2="12" y2="17"/><circle cx="12" cy="19" r="0.6" fill="currentColor"/></svg>';
+
+	function loadGcalItemAddedMap(shareCode) {
+		const store = loadSavedJson(STORAGE_KEYS.gcalItemAdded, {});
+		return (store && typeof store === 'object' && store[shareCode] && typeof store[shareCode] === 'object') ? store[shareCode] : {};
+	}
+
+	function markGcalItemAdded(shareCode, stableKey, hash) {
+		if (!shareCode || !stableKey) return;
+		const store = loadSavedJson(STORAGE_KEYS.gcalItemAdded, {});
+		const nextStore = (store && typeof store === 'object') ? store : {};
+		if (!nextStore[shareCode] || typeof nextStore[shareCode] !== 'object') nextStore[shareCode] = {};
+		nextStore[shareCode][stableKey] = { hash: String(hash || ''), addedAt: Date.now() };
+		saveJson(STORAGE_KEYS.gcalItemAdded, nextStore);
+	}
+
+	function markGcalItemsAddedBulk(shareCode, events) {
+		if (!shareCode || !Array.isArray(events) || !events.length) return;
+		const store = loadSavedJson(STORAGE_KEYS.gcalItemAdded, {});
+		const nextStore = (store && typeof store === 'object') ? store : {};
+		if (!nextStore[shareCode] || typeof nextStore[shareCode] !== 'object') nextStore[shareCode] = {};
+		const now = Date.now();
+		events.forEach(ev => {
+			if (ev && ev.stableKey) {
+				nextStore[shareCode][ev.stableKey] = { hash: String(ev.hash || ''), addedAt: now };
+			}
+		});
+		saveJson(STORAGE_KEYS.gcalItemAdded, nextStore);
+	}
+
+	function getShioriItemGcalStatus(plan, it, spotOverride = null) {
+		if (!plan || !it || !it.custom_time) return 'none';
+		const shareCode = String(plan.share_code || plan.id || 'plan');
+		const ev = resolveShioriItemCalendarData(plan, it, spotOverride);
+		const map = loadGcalItemAddedMap(shareCode);
+		const rec = map[ev.stableKey];
+		if (!rec) return 'none';
+		return rec.hash === ev.hash ? 'added' : 'changed';
+	}
+
+	function buildGcalStatusBadgeHtml(status) {
+		if (status === 'added') {
+			return `<span class="ym-gcal-status-icon is-added" title="Googleカレンダー追加済み" aria-label="Googleカレンダー追加済み">${CAL_CHECK_SVG}</span>`;
+		}
+		if (status === 'changed') {
+			return `<span class="ym-gcal-status-icon is-changed" title="予定変更あり・カレンダー再追加推奨" aria-label="予定変更あり・カレンダー再追加推奨">${CAL_UPDATE_SVG}</span>`;
+		}
+		return '';
+	}
+
+	function buildGcalItemLinkHtml(plan, it, spotOverride = null, isCompact = false) {
+		const gcalUrl = buildGoogleCalendarTemplateUrl(plan, it, spotOverride);
+		if (!gcalUrl) return '';
+		const shareCode = String(plan.share_code || plan.id || 'plan');
+		const ev = resolveShioriItemCalendarData(plan, it, spotOverride);
+		const status = getShioriItemGcalStatus(plan, it, spotOverride);
+		const labelHtml = status === 'added'
+			? `${CAL_CHECK_SVG}<span>カレンダー追加済</span>`
+			: (status === 'changed'
+				? `${CAL_UPDATE_SVG}<span>カレンダー再追加（変更あり）</span>`
+				: '<span>Googleカレンダーへ追加 ↗</span>');
+		const padStyle = isCompact ? 'padding:3px 8px; font-size:11px;' : 'padding:5px 10px; font-size:11.5px;';
+		return `<a href="${gcalUrl}" target="_blank" rel="noopener noreferrer" class="ym-btn-secondary ym-gcal-item-link is-${status}" data-gcal-add-share="${escapeHtml(shareCode)}" data-gcal-add-key="${escapeHtml(ev.stableKey)}" data-gcal-add-hash="${escapeHtml(ev.hash)}" style="${padStyle}">${labelHtml}</a>`;
+	}
+
 	function saveGcalExportHistory(shareCode, events, sequence) {
 		const store = loadSavedJson(STORAGE_KEYS.gcalExported, {});
 		const nextStore = (store && typeof store === 'object') ? store : {};
@@ -2562,6 +2629,7 @@
 		});
 		nextStore[shareCode] = { lastExportedAt, sequence, items: itemsMap };
 		saveJson(STORAGE_KEYS.gcalExported, nextStore);
+		markGcalItemsAddedBulk(shareCode, events);
 	}
 
 	async function openGcalExportModal(plan) {
@@ -4489,7 +4557,7 @@
 							<div style="display:flex; gap:6px; flex-wrap:wrap;">
 								${placeUrl ? `<a href="${placeUrl}" target="_blank" rel="noopener noreferrer" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;">Googleマップ ↗</a>` : ''}
 								${routeUrl ? `<a href="${routeUrl}" target="_blank" rel="noopener noreferrer" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;">経路 ↗</a>` : ''}
-								${(() => { const gcalUrl = buildGoogleCalendarTemplateUrl(plan, it, spot); return gcalUrl ? `<a href="${gcalUrl}" target="_blank" rel="noopener noreferrer" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;">Googleカレンダーへ追加</a>` : ''; })()}
+								${buildGcalItemLinkHtml(plan, it, spot, false)}
 							</div>
 							<button type="button" class="ym-btn-secondary" style="padding:4px 9px; font-size:11px;" ${closeAttr}>閉じる</button>
 						</div>
@@ -4514,7 +4582,7 @@
 							<div class="ym-shiori-tl-main">
 								<div class="ym-cal-event-head">
 									<strong class="ym-shiori-tl-title">${escapeHtml(title)}</strong>
-									<span class="ym-shiori-tl-toggle">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span>
+									<span class="ym-shiori-tl-head-right">${buildGcalStatusBadgeHtml(getShioriItemGcalStatus(plan, it, spot))}<span class="ym-shiori-tl-toggle">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span></span>
 								</div>
 								${(!isOpen && memoText) ? `<div class="ym-cal-event-memo-preview">${escapeHtml(memoText)}</div>` : ''}
 								${detailBoxHtml}
@@ -4532,7 +4600,7 @@
 							<div class="ym-shiori-tl-main">
 								<div class="ym-cal-event-head">
 									<strong class="ym-shiori-tl-title">${escapeHtml(title)}</strong>
-									<span class="ym-shiori-tl-toggle">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span>
+									<span class="ym-shiori-tl-head-right">${buildGcalStatusBadgeHtml(getShioriItemGcalStatus(plan, it, spot))}<span class="ym-shiori-tl-toggle">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span></span>
 								</div>
 								${(!isOpen && memoText) ? `<div class="ym-cal-event-memo-preview">${escapeHtml(memoText)}</div>` : ''}
 								${detailBoxHtml}
@@ -5257,7 +5325,7 @@
 								<div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
 									${placeUrl ? `<a href="${placeUrl}" target="_blank" rel="noopener noreferrer" class="ym-shiori-route-link" style="margin:0;">Googleマップ ↗</a>` : ''}
 									${routeUrl ? `<a href="${routeUrl}" target="_blank" rel="noopener noreferrer" class="ym-shiori-route-link" style="margin:0;">経路 ↗</a>` : ''}
-									${(() => { const gcalUrl = buildGoogleCalendarTemplateUrl(plan, it, spot); return gcalUrl ? `<a href="${gcalUrl}" target="_blank" rel="noopener noreferrer" class="ym-shiori-route-link" style="margin:0;">Googleカレンダーへ追加</a>` : ''; })()}
+									${buildGcalItemLinkHtml(plan, it, spot, true)}
 									${(owner && !isProtected) ? `<button type="button" class="ym-shiori-cancel-item-btn" data-cancel-shiori-item-key="${escapeHtml(itemKey)}">${(sid > 0 || isGoods) ? '候補に戻す' : '予定を削除'}</button>` : ''}
 								</div>
 							</div>
@@ -5383,6 +5451,7 @@
 							? `<input type="text" class="ym-cal-inline-title-input" maxlength="80" value="${escapeHtml(first.it.custom_title || '')}" placeholder="予定内容（空欄で場所名）" data-slot-title-idx="${first.idx}">`
 							: `<span class="ym-cal-event-head-title">${headerLabel}</span>`}
 						<div class="ym-cal-event-head-actions">
+							${buildGcalStatusBadgeHtml(getShioriItemGcalStatus(plan, first.it, firstSpot))}
 							${(isEditMode && g.items.length === 1)
 								? `<button type="button" class="${isOpen ? 'ym-btn-primary' : 'ym-btn-secondary'} ym-cal-event-edit-btn" data-edit-shiori-item-key="${escapeHtml(first.key)}" data-edit-slot-key="${escapeHtml(g.key)}">${isOpen ? '閉じる' : '編集'}</button>`
 								: `<span class="ym-cal-event-detail-toggle">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span>`}
@@ -7646,6 +7715,20 @@
 		});
 
 		document.body.addEventListener('click', e => {
+			const gcalAddLink = e.target.closest('[data-gcal-add-key]');
+			if (gcalAddLink) {
+				e.stopPropagation();
+				markGcalItemAdded(
+					gcalAddLink.dataset.gcalAddShare || '',
+					gcalAddLink.dataset.gcalAddKey || '',
+					gcalAddLink.dataset.gcalAddHash || ''
+				);
+				setTimeout(() => {
+					if (state.viewMode === 'mypage') renderMypageView();
+					else renderActivePanel();
+				}, 0);
+				return;
+			}
 			const openGcalBtn = e.target.closest('[data-open-gcal-export]');
 			if (openGcalBtn) {
 				e.preventDefault();
@@ -7667,6 +7750,8 @@
 				saveGcalExportHistory(ctx.shareCode, ctx.events, ctx.nextSeq);
 				const gm = document.getElementById('ym-gcal-export-modal');
 				if (gm) gm.classList.remove('open');
+				if (state.viewMode === 'mypage') renderMypageView();
+				else renderActivePanel();
 				showToast(`カレンダーファイル（${targetEvents.length}件）を保存しました`);
 				return;
 			}
