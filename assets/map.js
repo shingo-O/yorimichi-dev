@@ -115,7 +115,8 @@
 		poiCache: 'ym_poi_cache_v1',
 		guestWishlist: 'ym_guest_wishlist_v1',
 		guestVisited: 'ym_guest_visited_v1',
-		welcomeSeen: 'ym_welcome_seen'
+		welcomeSeen: 'ym_welcome_seen',
+		gcalExported: 'ym_shiori_gcal_exported_v1'
 	};
 
 	const MY_LOCATION_SVG = `
@@ -2344,6 +2345,7 @@
 					<div class="ym-modal-header ym-share-modal-header ym-no-print">
 						<h2 class="ym-modal-title">しおり共有・印刷プレビュー</h2>
 						<div class="ym-share-modal-actions">
+							<button type="button" id="ym-share-gcal-export-btn" class="ym-btn-secondary" data-open-gcal-export="1">カレンダー保存 (.ics)</button>
 							<button type="button" id="ym-share-copy-text-btn" class="ym-btn-secondary">テキストコピー</button>
 							<button type="button" id="ym-share-print-btn" class="ym-btn-secondary">印刷 / PDF保存</button>
 							<button type="button" class="ym-close-btn" data-close-modal="ym-shiori-share-modal" aria-label="閉じる">×</button>
@@ -2367,7 +2369,344 @@
 					</div>
 				</div>
 			</div>
+
+			<!-- 12. コンパクトミニヘルプモーダル -->
+			<div id="ym-mini-help-modal" class="ym-modal-backdrop">
+				<div class="ym-modal ym-mini-help-modal-box">
+					<div class="ym-modal-header">
+						<h2 id="ym-mini-help-title" class="ym-modal-title">ヒント</h2>
+						<button type="button" class="ym-close-btn" data-close-modal="ym-mini-help-modal" aria-label="閉じる">×</button>
+					</div>
+					<div id="ym-mini-help-body" class="ym-mini-help-body"></div>
+					<div class="ym-mini-help-footer">
+						<button type="button" id="ym-mini-help-open-guide-btn" class="ym-mini-help-guide-link">詳しい全体ガイドを見る</button>
+						<button type="button" class="ym-btn-secondary" data-close-modal="ym-mini-help-modal" style="padding:7px 14px; font-size:12.5px;">閉じる</button>
+					</div>
+				</div>
+			</div>
+
+			<!-- 13. カレンダー保存 (.ics) モーダル -->
+			<div id="ym-gcal-export-modal" class="ym-modal-backdrop">
+				<div class="ym-modal ym-gcal-modal-box">
+					<div class="ym-modal-header">
+						<h2 class="ym-modal-title">カレンダー保存 (.ics)</h2>
+						<button type="button" class="ym-close-btn" data-close-modal="ym-gcal-export-modal" aria-label="閉じる">×</button>
+					</div>
+					<div id="ym-gcal-export-body"></div>
+				</div>
+			</div>
 		`;
+	}
+
+	function formatIcsDateTimeLocal(isoDate, hhmm) {
+		const dMatch = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+		const tMatch = String(hhmm || '').match(/^(\d{1,2}):(\d{2})$/);
+		if (!dMatch || !tMatch) return '';
+		const d = new Date(Number(dMatch[1]), Number(dMatch[2]) - 1, Number(dMatch[3]), Number(tMatch[1]), Number(tMatch[2]), 0);
+		if (Number.isNaN(d.getTime())) return '';
+		const pad = n => String(n).padStart(2, '0');
+		return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
+	}
+
+	function escapeIcsText(str) {
+		return String(str || '')
+			.replace(/\\/g, '\\\\')
+			.replace(/\r\n|\r|\n/g, '\\n')
+			.replace(/,/g, '\\,')
+			.replace(/;/g, '\\;');
+	}
+
+	function resolveShioriItemCalendarData(plan, it, spotOverride = null) {
+		const spot = spotOverride || resolveShioriItemSpot(it);
+		const dayNum = Number(it.day_number || 1);
+		const dateIso = getPlanDayIso(plan, dayNum) || getTodayJstIso();
+		const startHm = String(it.custom_time || '').trim();
+		const isGoods = it.item_type === 'goods' || String(it.custom_title || '').trim() === 'グッズ受け取り';
+		const defaultDur = isGoods ? 15 : 60;
+		const endHm = (it.end_time && /^\d{1,2}:\d{2}$/.test(String(it.end_time).trim()))
+			? String(it.end_time).trim()
+			: computeEndTime(startHm, Number(it.duration_minutes || 0) > 0 ? Number(it.duration_minutes) : defaultDur);
+		const title = String(it.custom_title || '').trim() || (spot ? spot.place_name : '予定');
+		const isProtected = isProtectedLiveScheduleItem(it);
+		const sid = Number(it.spot_id || 0);
+		const hasPrivatePlace = sid === 0 && Boolean(it.place && it.place.place_name);
+		let location = '';
+		if (spot && spot.place_name) {
+			location = spot.address ? `${spot.place_name} ${spot.address}` : spot.place_name;
+		} else if (hasPrivatePlace) {
+			location = String(it.place.place_name || '').trim();
+		} else if (isProtected) {
+			const v = getVenueById(plan.venue_id);
+			if (v) location = getVenueTitle(v);
+		}
+		const detailsParts = [];
+		if (it.memo && String(it.memo).trim()) detailsParts.push(String(it.memo).trim());
+		if (spot && spot.business_hours && String(spot.business_hours).trim()) {
+			detailsParts.push(`営業時間: ${String(spot.business_hours).trim()}`);
+		}
+		const details = detailsParts.join('\n');
+		const stableKey = String(getShioriItemKey(it) || `${dayNum}_${startHm}_${title}`).replace(/[^A-Za-z0-9_-]/g, '_');
+		return {
+			stableKey,
+			dayNum,
+			dateIso,
+			startHm,
+			endHm,
+			title,
+			location,
+			details,
+			hash: JSON.stringify({ title, dateIso, startHm, endHm, location, details })
+		};
+	}
+
+	function buildGoogleCalendarTemplateUrl(plan, it, spotOverride = null) {
+		if (!plan || !it || !it.custom_time) return '';
+		const ev = resolveShioriItemCalendarData(plan, it, spotOverride);
+		const dtStart = formatIcsDateTimeLocal(ev.dateIso, ev.startHm);
+		const dtEnd = formatIcsDateTimeLocal(ev.dateIso, ev.endHm);
+		if (!dtStart || !dtEnd) return '';
+		const q = new URLSearchParams();
+		q.set('action', 'TEMPLATE');
+		q.set('text', ev.title);
+		q.set('dates', `${dtStart}/${dtEnd}`);
+		q.set('ctz', 'Asia/Tokyo');
+		if (ev.location) q.set('location', ev.location);
+		if (ev.details) q.set('details', ev.details);
+		return `https://calendar.google.com/calendar/render?${q.toString()}`;
+	}
+
+	function collectScheduledPlanEvents(plan) {
+		if (!plan || !Array.isArray(plan.items)) return [];
+		return plan.items
+			.filter(it => it && !isShioriItemCandidate(it) && String(it.custom_time || '').trim() !== '')
+			.map(it => resolveShioriItemCalendarData(plan, it))
+			.sort((a, b) => (a.dateIso + a.startHm).localeCompare(b.dateIso + b.startHm));
+	}
+
+	function buildIcsContent(plan, events, sequence) {
+		const shareCode = String(plan.share_code || plan.id || 'plan').replace(/[^A-Za-z0-9_-]/g, '_');
+		const now = new Date();
+		const pad = n => String(n).padStart(2, '0');
+		const dtstamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}Z`;
+		const lines = [
+			'BEGIN:VCALENDAR',
+			'VERSION:2.0',
+			'PRODID:-//YorimichiMap//Shiori//JP',
+			'CALSCALE:GREGORIAN',
+			'METHOD:PUBLISH',
+			`X-WR-CALNAME:${escapeIcsText(plan.title || '旅のしおり')}`,
+			'X-WR-TIMEZONE:Asia/Tokyo',
+			'BEGIN:VTIMEZONE',
+			'TZID:Asia/Tokyo',
+			'BEGIN:STANDARD',
+			'DTSTART:19700101T000000',
+			'TZOFFSETFROM:+0900',
+			'TZOFFSETTO:+0900',
+			'TZNAME:JST',
+			'END:STANDARD',
+			'END:VTIMEZONE'
+		];
+		events.forEach(ev => {
+			const dtStart = formatIcsDateTimeLocal(ev.dateIso, ev.startHm);
+			const dtEnd = formatIcsDateTimeLocal(ev.dateIso, ev.endHm);
+			if (!dtStart || !dtEnd) return;
+			lines.push('BEGIN:VEVENT');
+			lines.push(`UID:ym-${shareCode}-${ev.stableKey}@yorimichi-map`);
+			lines.push(`DTSTAMP:${dtstamp}`);
+			lines.push(`SEQUENCE:${Number(sequence || 0)}`);
+			lines.push(`DTSTART;TZID=Asia/Tokyo:${dtStart}`);
+			lines.push(`DTEND;TZID=Asia/Tokyo:${dtEnd}`);
+			lines.push(`SUMMARY:${escapeIcsText(ev.title)}`);
+			if (ev.location) lines.push(`LOCATION:${escapeIcsText(ev.location)}`);
+			if (ev.details) lines.push(`DESCRIPTION:${escapeIcsText(ev.details)}`);
+			lines.push('END:VEVENT');
+		});
+		lines.push('END:VCALENDAR');
+		return lines.join('\r\n') + '\r\n';
+	}
+
+	function downloadIcsFile(filename, icsText) {
+		const blob = new Blob([icsText], { type: 'text/calendar;charset=utf-8' });
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement('a');
+		a.href = url;
+		a.download = filename;
+		document.body.appendChild(a);
+		a.click();
+		a.remove();
+		setTimeout(() => URL.revokeObjectURL(url), 1000);
+	}
+
+	function loadGcalExportHistory(shareCode) {
+		const store = loadSavedJson(STORAGE_KEYS.gcalExported, {});
+		return (store && typeof store === 'object' && store[shareCode]) ? store[shareCode] : null;
+	}
+
+	function saveGcalExportHistory(shareCode, events, sequence) {
+		const store = loadSavedJson(STORAGE_KEYS.gcalExported, {});
+		const nextStore = (store && typeof store === 'object') ? store : {};
+		const now = new Date();
+		const pad = n => String(n).padStart(2, '0');
+		const lastExportedAt = `${now.getFullYear()}/${pad(now.getMonth() + 1)}/${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+		const itemsMap = {};
+		events.forEach(ev => {
+			itemsMap[ev.stableKey] = {
+				title: ev.title,
+				date: ev.dateIso,
+				start: ev.startHm,
+				end: ev.endHm,
+				location: ev.location,
+				memo: ev.details,
+				hash: ev.hash
+			};
+		});
+		nextStore[shareCode] = { lastExportedAt, sequence, items: itemsMap };
+		saveJson(STORAGE_KEYS.gcalExported, nextStore);
+	}
+
+	async function openGcalExportModal(plan) {
+		if (!plan) return;
+		if (state.shioriMode === 'edit') {
+			const rootEl = state.viewMode === 'mypage'
+				? document.getElementById('ym-mypage-view')
+				: document.getElementById('ym-tab-panel');
+			if (rootEl) await flushActiveShioriEdits(rootEl);
+		}
+		const events = collectScheduledPlanEvents(plan);
+		if (!events.length) {
+			showToast('配置済みの予定がありません', true);
+			return;
+		}
+		const shareCode = String(plan.share_code || plan.id || 'plan');
+		const prev = loadGcalExportHistory(shareCode);
+		const modal = document.getElementById('ym-gcal-export-modal');
+		const bodyEl = document.getElementById('ym-gcal-export-body');
+		if (!modal || !bodyEl) return;
+
+		let added = [];
+		let updated = [];
+		let removed = [];
+		if (prev && prev.items && typeof prev.items === 'object') {
+			const currentMap = new Map(events.map(ev => [ev.stableKey, ev]));
+			events.forEach(ev => {
+				const old = prev.items[ev.stableKey];
+				if (!old) added.push(ev);
+				else if (old.hash !== ev.hash) updated.push(ev);
+			});
+			Object.entries(prev.items).forEach(([k, old]) => {
+				if (!currentMap.has(k)) removed.push(old);
+			});
+		}
+
+		const guideHtml = `
+			<div class="ym-gcal-guide-box">
+				<ul class="ym-gcal-guide-list">
+					<li><strong>iPhone / Mac（標準カレンダー）：</strong>.ics を開くだけで全予定をまとめて追加できます。</li>
+					<li><strong>Googleカレンダーアプリ：</strong>各予定の詳細にある「Googleカレンダーへ追加」から1タップ登録、または .ics をPC版Googleカレンダー（設定 ＞ インポート）から一括取り込みできます。</li>
+					<li><strong>2回目以降の更新：</strong>変更・追加分だけを書き出して上書きできます（削除した予定はカレンダー側で手動削除）。</li>
+				</ul>
+			</div>
+		`;
+
+		const removedHtml = removed.length
+			? `
+				<div class="ym-gcal-removed-box">
+					<strong>削除された予定（${removed.length}件）</strong>
+					<ul class="ym-gcal-removed-list">
+						${removed.map(r => `<li>${escapeHtml(r.date || '')} ${escapeHtml(r.start || '')} ${escapeHtml(r.title || '予定')}</li>`).join('')}
+					</ul>
+					<p class="ym-gcal-removed-note">※カレンダーアプリ側からの自動削除はできないため、不要な予定はカレンダー上で手動削除してください。</p>
+				</div>
+			`
+			: '';
+
+		let summaryHtml = '';
+		let actionsHtml = '';
+		if (!prev) {
+			summaryHtml = `<p class="ym-gcal-summary">配置済み予定 <strong>${events.length}件</strong> をカレンダーファイル（.ics）として保存します。</p>`;
+			actionsHtml = `
+				<div class="ym-gcal-actions">
+					<button type="button" class="ym-btn-primary" data-exec-gcal-export="all" style="width:100%;">カレンダー保存 (.ics)（${events.length}件）</button>
+					<button type="button" class="ym-btn-secondary" data-close-modal="ym-gcal-export-modal" style="width:100%;">閉じる</button>
+				</div>
+			`;
+		} else {
+			const diffCount = added.length + updated.length;
+			summaryHtml = `
+				<div class="ym-gcal-summary-box">
+					<div style="font-size:12px; color:#666666;">前回書き出し：${escapeHtml(prev.lastExportedAt || '')}</div>
+					<div style="font-size:13px; font-weight:700; margin-top:4px;">新規追加 ${added.length}件・変更 ${updated.length}件・削除 ${removed.length}件</div>
+				</div>
+			`;
+			if (diffCount > 0) {
+				actionsHtml = `
+					<div class="ym-gcal-actions">
+						<button type="button" class="ym-btn-primary" data-exec-gcal-export="diff" style="width:100%;">差分のみ保存 (.ics)（${diffCount}件）</button>
+						<button type="button" class="ym-btn-secondary" data-exec-gcal-export="all" style="width:100%;">全件まとめて保存 (.ics)（${events.length}件）</button>
+						<button type="button" class="ym-btn-secondary" data-close-modal="ym-gcal-export-modal" style="width:100%;">閉じる</button>
+					</div>
+				`;
+			} else {
+				summaryHtml += '<p class="ym-gcal-summary" style="margin-top:8px;">前回から予定の変更はありません。</p>';
+				actionsHtml = `
+					<div class="ym-gcal-actions">
+						<button type="button" class="ym-btn-secondary" data-exec-gcal-export="all" style="width:100%;">全件もう一度保存 (.ics)（${events.length}件）</button>
+						<button type="button" class="ym-btn-secondary" data-close-modal="ym-gcal-export-modal" style="width:100%;">閉じる</button>
+					</div>
+				`;
+			}
+		}
+
+		bodyEl.innerHTML = summaryHtml + removedHtml + guideHtml + actionsHtml;
+		state._gcalExportCtx = { plan, shareCode, events, diffEvents: [...added, ...updated], nextSeq: prev ? (Number(prev.sequence || 0) + 1) : 0 };
+		modal.classList.add('open');
+	}
+
+	const MINI_HELP_CONTENTS = {
+		map: {
+			title: '地図とスポットの見かた',
+			lines: [
+				'ミント色のピンが会場、赤色のピンがおすすめ店、アンバー色がしおり候補です。',
+				'各お店のハートで「いいね」、しおりマークで「しおり候補」へ保存できます。'
+			]
+		},
+		questions: {
+			title: 'お助け募集の使い方',
+			lines: [
+				'「開演前に1人で入れるお店は？」など、地元勢や遠征経験者に質問できます。',
+				'回答は地図タップで15秒ほどで登録可能。参考になった募集にはサムズアップや保存も使えます。'
+			]
+		},
+		shiori: {
+			title: 'しおりの組みかた',
+			lines: [
+				'候補の「配置」を押してタイムラインの空き枠をタップすると、時間割へすぐ入ります。',
+				'配置済みの予定は「編集」で時間やメモを変更でき、「×」で候補へ戻せます。',
+				'「カレンダー保存 (.ics)」や各予定の「Googleカレンダーへ追加」でスマホのカレンダーへ登録できます。'
+			]
+		},
+		mypage: {
+			title: 'アカウントと匿名設定',
+			lines: [
+				'メールアドレス不要のため、再ログイン用にログインIDとパスワードを控えておいてください。',
+				'「匿名で投稿する」をONにすると、公開画面には「名無しの遠征民」として表示されます。'
+			]
+		}
+	};
+
+	function buildMiniHelpBtn(key) {
+		return `<button type="button" class="ym-mini-help-btn" data-mini-help="${escapeHtml(key)}" aria-label="ヒントを表示" title="ヒントを表示">${getHelpIconSvg(15)}</button>`;
+	}
+
+	function openMiniHelpModal(key) {
+		const item = MINI_HELP_CONTENTS[key];
+		const modal = document.getElementById('ym-mini-help-modal');
+		const titleEl = document.getElementById('ym-mini-help-title');
+		const bodyEl = document.getElementById('ym-mini-help-body');
+		if (!item || !modal || !titleEl || !bodyEl) return;
+		titleEl.textContent = item.title;
+		bodyEl.innerHTML = item.lines.map(line => `<p>${escapeHtml(line)}</p>`).join('');
+		modal.classList.add('open');
 	}
 
 	function populateVenueSelects() {
@@ -3112,7 +3451,7 @@
 							${!isEffectivelyClosed
 								? `<button type="button" class="ym-btn-secondary" style="padding:7px 12px; font-size:12px;" data-answer-question="${q.id}">お店を教える</button>`
 								: '<span style="font-size:11.5px; color:var(--ym-color-text-muted);">回答受付は終了しました</span>'}
-							<button type="button" class="ym-flat-action-btn ${isQuestionHelpful(q.id) ? 'is-active' : ''}" style="min-width:36px; min-height:36px; justify-content:center; -webkit-tap-highlight-color:transparent;" data-helpful-question="${q.id}" aria-label="いいね" title="いいね" aria-pressed="${isQuestionHelpful(q.id) ? 'true' : 'false'}">${isQuestionHelpful(q.id) ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${Number(q.helpful_count || 0)}</span></button>
+							<button type="button" class="ym-flat-action-btn ${isQuestionHelpful(q.id) ? 'is-active' : ''}" style="min-width:36px; min-height:36px; justify-content:center; -webkit-tap-highlight-color:transparent;" data-helpful-question="${q.id}" aria-label="参考になった" title="参考になった" aria-pressed="${isQuestionHelpful(q.id) ? 'true' : 'false'}"><svg viewBox="0 0 24 24" width="18" height="18" fill="${isQuestionHelpful(q.id) ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg> <span>${Number(q.helpful_count || 0)}</span></button>
 							<button type="button" class="ym-flat-action-btn ${isQuestionSaved(q.id) ? 'is-active' : ''}" style="min-width:36px; min-height:36px; justify-content:center; -webkit-tap-highlight-color:transparent;" data-save-question="${q.id}" aria-label="${isQuestionSaved(q.id) ? '保存解除' : '募集を保存'}" title="${isQuestionSaved(q.id) ? '保存解除' : '募集を保存'}">${isQuestionSaved(q.id) ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG}</button>
 							<details class="ym-more-menu" data-stop-card-click="1">
 								<summary aria-label="その他の操作">⋯</summary>
@@ -3142,7 +3481,7 @@
 		return `
 			<p class="ym-q-encourage-note">地元の方・遠征経験者の方、推し店の回答お待ちしています！1行メモだけでも大歓迎です</p>
 			<div class="ym-toolbar-row ym-q-toolbar-row">
-				<span class="ym-count-label">募集 ${list.length}件</span>
+				<span class="ym-count-label ym-count-with-help">募集 ${list.length}件 ${buildMiniHelpBtn('questions')}</span>
 				<div class="ym-q-toolbar-controls">
 					${showMyToggle ? `<button type="button" id="ym-toggle-my-questions-btn" class="ym-btn-secondary ym-toggle-btn ${state.onlyMyQuestions ? 'is-active' : ''}" aria-pressed="${state.onlyMyQuestions ? 'true' : 'false'}">自分の募集のみ</button>` : ''}
 					<select id="ym-filter-q-status" class="ym-sort-select" aria-label="募集状況">
@@ -3923,7 +4262,7 @@
 		panel.innerHTML = `
 			${picksBannerHtml}
 			<div class="ym-toolbar-row">
-				<span class="ym-count-label">スポット ${list.length}件</span>
+				<span class="ym-count-label ym-count-with-help">スポット ${list.length}件 ${buildMiniHelpBtn('map')}</span>
 				<div class="ym-spots-toolbar-actions">
 					<button type="button" id="ym-toggle-open-now-btn" class="ym-filter-chip ${state.onlyOpenNow ? 'active' : ''}">営業中のみ</button>
 					<button type="button" id="ym-live-day-open-toggle" class="ym-filter-chip ${state.onlyLiveDayOpen ? 'active' : ''}">ライブ日営業のみ</button>
@@ -4150,6 +4489,7 @@
 							<div style="display:flex; gap:6px; flex-wrap:wrap;">
 								${placeUrl ? `<a href="${placeUrl}" target="_blank" rel="noopener noreferrer" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;">Googleマップ ↗</a>` : ''}
 								${routeUrl ? `<a href="${routeUrl}" target="_blank" rel="noopener noreferrer" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;">経路 ↗</a>` : ''}
+								${(() => { const gcalUrl = buildGoogleCalendarTemplateUrl(plan, it, spot); return gcalUrl ? `<a href="${gcalUrl}" target="_blank" rel="noopener noreferrer" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;">Googleカレンダーへ追加</a>` : ''; })()}
 							</div>
 							<button type="button" class="ym-btn-secondary" style="padding:4px 9px; font-size:11px;" ${closeAttr}>閉じる</button>
 						</div>
@@ -4917,6 +5257,7 @@
 								<div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
 									${placeUrl ? `<a href="${placeUrl}" target="_blank" rel="noopener noreferrer" class="ym-shiori-route-link" style="margin:0;">Googleマップ ↗</a>` : ''}
 									${routeUrl ? `<a href="${routeUrl}" target="_blank" rel="noopener noreferrer" class="ym-shiori-route-link" style="margin:0;">経路 ↗</a>` : ''}
+									${(() => { const gcalUrl = buildGoogleCalendarTemplateUrl(plan, it, spot); return gcalUrl ? `<a href="${gcalUrl}" target="_blank" rel="noopener noreferrer" class="ym-shiori-route-link" style="margin:0;">Googleカレンダーへ追加</a>` : ''; })()}
 									${(owner && !isProtected) ? `<button type="button" class="ym-shiori-cancel-item-btn" data-cancel-shiori-item-key="${escapeHtml(itemKey)}">${(sid > 0 || isGoods) ? '候補に戻す' : '予定を削除'}</button>` : ''}
 								</div>
 							</div>
@@ -5110,7 +5451,7 @@
 						<div class="ym-candidate-list">${candidatesHtml}</div>
 					</div>
 					<div class="ym-shiori-zoom-bar">
-						<span style="font-size:11.5px; color:var(--ym-color-text-muted);">時間軸表示:</span>
+						<span class="ym-count-with-help" style="font-size:11.5px; color:var(--ym-color-text-muted);">時間軸表示: ${buildMiniHelpBtn('shiori')}</span>
 						<div class="ym-shiori-zoom-group">
 							<button type="button" class="ym-shiori-zoom-btn ${state.shioriZoom === 60 ? 'active' : ''}" data-shiori-zoom="60">1時間</button>
 							<button type="button" class="ym-shiori-zoom-btn ${state.shioriZoom === 30 ? 'active' : ''}" data-shiori-zoom="30">30分</button>
@@ -5140,6 +5481,7 @@
 								<div class="ym-shiori-top-actions-main">
 									${isMypageFs ? '<button type="button" id="ym-mypage-shiori-back-btn" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;">← マイページ一覧へ戻る</button>' : ''}
 									<button type="button" id="ym-shiori-share-preview-btn" class="ym-icon-btn ym-icon-btn-sm" aria-label="共有" title="共有・印刷表示">${SHARE_SVG}</button>
+									<button type="button" class="ym-btn-secondary" data-open-gcal-export="1" style="padding:6px 10px; font-size:12px;">カレンダー保存 (.ics)</button>
 									<button type="button" class="ym-btn-primary ym-shiori-save-btn" style="padding:6px 12px; font-size:12px;" data-finish-shiori-edit="1">編集を終える</button>
 									${saveBadgeHtml}
 								</div>
@@ -5155,6 +5497,7 @@
 							<div class="ym-shiori-top-actions">
 								<div class="ym-shiori-top-actions-main">
 									<button type="button" id="ym-shiori-share-preview-btn" class="ym-icon-btn ym-icon-btn-sm" aria-label="共有" title="共有・印刷表示">${SHARE_SVG}</button>
+									<button type="button" class="ym-btn-secondary" data-open-gcal-export="1" style="padding:6px 10px; font-size:12px;">カレンダー保存 (.ics)</button>
 									${!owner ? `<button type="button" class="ym-icon-btn ${state.likedPlanIds.has(Number(plan.id)) ? 'is-active' : ''}" data-like-shiori-code="${escapeHtml(plan.share_code)}" aria-label="いいね">${state.likedPlanIds.has(Number(plan.id)) ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${plan.likes_count || 0}</span></button>` : ''}
 									${!owner ? `<button type="button" class="ym-btn-primary" style="padding:7px 12px; font-size:12px;" data-clone-shiori-code="${escapeHtml(plan.share_code)}">コピーして使う</button>` : ''}
 									${owner ? `<button type="button" class="ym-btn-primary ym-shiori-save-btn" style="padding:7px 12px; font-size:12px;" data-enter-shiori-edit="1">編集する</button>` : ''}
@@ -6226,7 +6569,7 @@
 								</ul>
 							</div>
 							<div class="ym-welcome-tips-box">
-								<p><strong>しおり作成：</strong>気になるお店のしおりマークを押してキープし、「旅のしおり」タブから時間割へ並べるだけで完成します。</p>
+								<p><strong>しおり作成：</strong>気になるお店のしおりマークを押してキープし、「旅のしおり」タブから時間割へ並べるだけで完成します。完成したしおりは「カレンダー保存 (.ics)」や各予定の「Googleカレンダーへ追加」でスマホへ登録できます。</p>
 								<p><strong>地図検索・絞込：</strong>上部の会場セレクタ横の「絞込」「地図」ボタンでフィルターや地図を開閉できます。</p>
 								<p><strong>マイページ：</strong>ログイン後はヘッダーのユーザー名ボタンから自分のしおり・投稿・いいね履歴をまとめて管理できます。</p>
 								<p class="ym-welcome-unofficial-note">※ 本ツールは『ずっと真夜中でいいのに。』ファンによる非公式・個人運営の遠征共有ツールです。公式・関係各所とは一切関係ありません。</p>
@@ -6664,7 +7007,7 @@
 
 			<details class="ym-mypage-account-details">
 				<summary class="ym-mypage-account-summary">
-					<span>アカウント設定・ID/PW管理（ID: ${escapeHtml(u.username)}）</span>
+					<span class="ym-count-with-help">アカウント設定・ID/PW管理（ID: ${escapeHtml(u.username)}） ${buildMiniHelpBtn('mypage')}</span>
 					<span style="font-size:11px; color:var(--ym-color-text-muted);">開く ▾</span>
 				</summary>
 				<div class="ym-mypage-account-body">
@@ -7303,6 +7646,51 @@
 		});
 
 		document.body.addEventListener('click', e => {
+			const openGcalBtn = e.target.closest('[data-open-gcal-export]');
+			if (openGcalBtn) {
+				e.preventDefault();
+				e.stopPropagation();
+				if (state.activeShiori) openGcalExportModal(state.activeShiori);
+				return;
+			}
+			const execGcalBtn = e.target.closest('[data-exec-gcal-export]');
+			if (execGcalBtn) {
+				e.preventDefault();
+				e.stopPropagation();
+				const ctx = state._gcalExportCtx;
+				if (!ctx) return;
+				const mode = execGcalBtn.dataset.execGcalExport;
+				const targetEvents = (mode === 'diff' && ctx.diffEvents.length) ? ctx.diffEvents : ctx.events;
+				const icsText = buildIcsContent(ctx.plan, targetEvents, ctx.nextSeq);
+				const safeTitle = String(ctx.plan.title || 'shiori').replace(/[\\/:*?"<>|]/g, '_').slice(0, 40);
+				downloadIcsFile(`${safeTitle}${mode === 'diff' ? '_diff' : ''}.ics`, icsText);
+				saveGcalExportHistory(ctx.shareCode, ctx.events, ctx.nextSeq);
+				const gm = document.getElementById('ym-gcal-export-modal');
+				if (gm) gm.classList.remove('open');
+				showToast(`カレンダーファイル（${targetEvents.length}件）を保存しました`);
+				return;
+			}
+			if (e.target && e.target.id === 'ym-gcal-export-modal') {
+				e.target.classList.remove('open');
+				return;
+			}
+			const miniHelpBtn = e.target.closest('[data-mini-help]');
+			if (miniHelpBtn) {
+				e.preventDefault();
+				e.stopPropagation();
+				openMiniHelpModal(miniHelpBtn.dataset.miniHelp);
+				return;
+			}
+			if (e.target && e.target.id === 'ym-mini-help-modal') {
+				e.target.classList.remove('open');
+				return;
+			}
+			if (e.target && e.target.id === 'ym-mini-help-open-guide-btn') {
+				const mh = document.getElementById('ym-mini-help-modal');
+				if (mh) mh.classList.remove('open');
+				enterWelcomeView(true);
+				return;
+			}
 			const closeBtn = e.target.closest('[data-close-modal]');
 			if (closeBtn) {
 				const modalId = closeBtn.dataset.closeModal;
@@ -7327,6 +7715,15 @@
 					return;
 				}
 				document.getElementById(modalId).classList.remove('open');
+			}
+		});
+
+		document.addEventListener('keydown', e => {
+			if (e.key === 'Escape') {
+				const mh = document.getElementById('ym-mini-help-modal');
+				if (mh && mh.classList.contains('open')) {
+					mh.classList.remove('open');
+				}
 			}
 		});
 

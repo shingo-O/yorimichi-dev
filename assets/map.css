@@ -1558,6 +1558,161 @@ body.ym-fullscreen-body #wpadminbar {
 	}
 }
 
+/* ==========================================================================
+   コンパクトヘルプボタン＆軽量ミニ解説モーダル
+   ========================================================================== */
+.ym-count-with-help {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.ym-mini-help-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 32px;
+	min-height: 32px;
+	padding: 0;
+	margin: -4px 0;
+	border: none;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+	color: #666666;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+	transition: color 0.15s;
+}
+
+.ym-mini-help-btn:hover {
+	color: #333333;
+}
+
+.ym-mini-help-btn svg {
+	width: 15px;
+	height: 15px;
+	display: block;
+}
+
+.ym-mini-help-modal-box {
+	max-width: 380px !important;
+}
+
+.ym-mini-help-body {
+	font-size: 13px;
+	line-height: 1.65;
+	color: #333333;
+	margin: 4px 0 14px;
+}
+
+.ym-mini-help-body p {
+	margin: 0 0 8px;
+}
+
+.ym-mini-help-body p:last-child {
+	margin-bottom: 0;
+}
+
+.ym-mini-help-footer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding-top: 10px;
+	border-top: 1px solid #dddddd;
+}
+
+.ym-mini-help-guide-link {
+	background: transparent;
+	border: none;
+	padding: 6px 2px;
+	font-size: 12.5px;
+	color: #666666;
+	text-decoration: underline;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.ym-mini-help-guide-link:hover {
+	color: #333333;
+}
+
+/* ==========================================================================
+   カレンダー保存 (.ics) モーダル
+   ========================================================================== */
+.ym-gcal-modal-box {
+	max-width: 440px !important;
+}
+
+.ym-gcal-summary {
+	margin: 0 0 12px;
+	font-size: 13px;
+	line-height: 1.55;
+	color: #333333;
+}
+
+.ym-gcal-summary-box {
+	background: #fafafa;
+	border: 1px solid #dddddd;
+	border-radius: 6px;
+	padding: 10px 12px;
+	margin-bottom: 12px;
+}
+
+.ym-gcal-removed-box {
+	background: #fafafa;
+	border: 1px solid #cccccc;
+	border-radius: 6px;
+	padding: 10px 12px;
+	margin-bottom: 12px;
+	font-size: 12.5px;
+	color: #333333;
+}
+
+.ym-gcal-removed-list {
+	margin: 6px 0 6px;
+	padding-left: 18px;
+	line-height: 1.5;
+}
+
+.ym-gcal-removed-note {
+	margin: 0;
+	font-size: 11.5px;
+	color: #666666;
+	line-height: 1.5;
+}
+
+.ym-gcal-guide-box {
+	background: #f7f7f7;
+	border: 1px solid #dddddd;
+	border-radius: 6px;
+	padding: 10px 12px;
+	margin-bottom: 14px;
+}
+
+.ym-gcal-guide-list {
+	margin: 0;
+	padding-left: 18px;
+	font-size: 12px;
+	line-height: 1.6;
+	color: #333333;
+}
+
+.ym-gcal-guide-list li {
+	margin-bottom: 5px;
+}
+
+.ym-gcal-guide-list li:last-child {
+	margin-bottom: 0;
+}
+
+.ym-gcal-actions {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
 .ym-cred-mono-block {
 	background: #fafafa;
 	border: 1px solid #cccccc;
@@ -4083,21 +4238,29 @@ body.ym-fullscreen-body #wpadminbar {
 	box-shadow: none;
 }
 
-.ym-flat-action-btn[data-like-spot].is-active,
+.ym-flat-action-btn[data-like-spot].is-active {
+	background: transparent;
+	color: var(--ym-color-text);
+}
+
+.ym-flat-action-btn[data-like-spot].is-active svg,
+.ym-flat-action-btn[data-like-spot].is-active svg path {
+	fill: #dc2626;
+	stroke: #b91c1c;
+}
+
 .ym-flat-action-btn[data-helpful-question].is-active {
 	background: transparent;
 	border: none;
 	border-radius: 0;
 	box-shadow: none;
-	color: var(--ym-color-text);
+	color: #333333;
 }
 
-.ym-flat-action-btn[data-like-spot].is-active svg,
-.ym-flat-action-btn[data-like-spot].is-active svg path,
 .ym-flat-action-btn[data-helpful-question].is-active svg,
 .ym-flat-action-btn[data-helpful-question].is-active svg path {
-	fill: #dc2626;
-	stroke: #b91c1c;
+	fill: #eab308;
+	stroke: #b45309;
 }
 
 .ym-flat-action-btn[data-toggle-bookmark-spot].is-active {
@@ -4793,6 +4956,161 @@ body.ym-fullscreen-body #wpadminbar {
 	.ym-welcome-compare-table {
 		font-size: 12px;
 	}
+}
+
+/* ==========================================================================
+   コンパクトヘルプボタン＆軽量ミニ解説モーダル
+   ========================================================================== */
+.ym-count-with-help {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.ym-mini-help-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 32px;
+	min-height: 32px;
+	padding: 0;
+	margin: -4px 0;
+	border: none;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+	color: #666666;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+	transition: color 0.15s;
+}
+
+.ym-mini-help-btn:hover {
+	color: #333333;
+}
+
+.ym-mini-help-btn svg {
+	width: 15px;
+	height: 15px;
+	display: block;
+}
+
+.ym-mini-help-modal-box {
+	max-width: 380px !important;
+}
+
+.ym-mini-help-body {
+	font-size: 13px;
+	line-height: 1.65;
+	color: #333333;
+	margin: 4px 0 14px;
+}
+
+.ym-mini-help-body p {
+	margin: 0 0 8px;
+}
+
+.ym-mini-help-body p:last-child {
+	margin-bottom: 0;
+}
+
+.ym-mini-help-footer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding-top: 10px;
+	border-top: 1px solid #dddddd;
+}
+
+.ym-mini-help-guide-link {
+	background: transparent;
+	border: none;
+	padding: 6px 2px;
+	font-size: 12.5px;
+	color: #666666;
+	text-decoration: underline;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.ym-mini-help-guide-link:hover {
+	color: #333333;
+}
+
+/* ==========================================================================
+   カレンダー保存 (.ics) モーダル
+   ========================================================================== */
+.ym-gcal-modal-box {
+	max-width: 440px !important;
+}
+
+.ym-gcal-summary {
+	margin: 0 0 12px;
+	font-size: 13px;
+	line-height: 1.55;
+	color: #333333;
+}
+
+.ym-gcal-summary-box {
+	background: #fafafa;
+	border: 1px solid #dddddd;
+	border-radius: 6px;
+	padding: 10px 12px;
+	margin-bottom: 12px;
+}
+
+.ym-gcal-removed-box {
+	background: #fafafa;
+	border: 1px solid #cccccc;
+	border-radius: 6px;
+	padding: 10px 12px;
+	margin-bottom: 12px;
+	font-size: 12.5px;
+	color: #333333;
+}
+
+.ym-gcal-removed-list {
+	margin: 6px 0 6px;
+	padding-left: 18px;
+	line-height: 1.5;
+}
+
+.ym-gcal-removed-note {
+	margin: 0;
+	font-size: 11.5px;
+	color: #666666;
+	line-height: 1.5;
+}
+
+.ym-gcal-guide-box {
+	background: #f7f7f7;
+	border: 1px solid #dddddd;
+	border-radius: 6px;
+	padding: 10px 12px;
+	margin-bottom: 14px;
+}
+
+.ym-gcal-guide-list {
+	margin: 0;
+	padding-left: 18px;
+	font-size: 12px;
+	line-height: 1.6;
+	color: #333333;
+}
+
+.ym-gcal-guide-list li {
+	margin-bottom: 5px;
+}
+
+.ym-gcal-guide-list li:last-child {
+	margin-bottom: 0;
+}
+
+.ym-gcal-actions {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
 }
 
 .ym-cred-mono-block {
