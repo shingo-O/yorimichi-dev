@@ -517,6 +517,8 @@ function ym_register_settings(): void {
 	register_setting( 'ym_settings_group', 'ym_hashtag', 'sanitize_text_field' );
 	register_setting( 'ym_settings_group', 'ym_abuse_notify_email', 'sanitize_email' );
 	register_setting( 'ym_settings_group', 'ym_ng_words', 'sanitize_textarea_field' );
+	register_setting( 'ym_settings_group', 'ym_turnstile_site_key', 'sanitize_text_field' );
+	register_setting( 'ym_settings_group', 'ym_turnstile_secret_key', 'sanitize_text_field' );
 }
 
 /**
@@ -1180,6 +1182,19 @@ function ym_render_settings_page(): void {
 						<p class="description">ここに登録した単語を含む投稿は送信時に自動ブロックされます。</p>
 					</td>
 				</tr>
+				<tr>
+					<th>Cloudflare Turnstile サイトキー</th>
+					<td>
+						<input type="text" name="ym_turnstile_site_key" value="<?php echo esc_attr( trim( (string) get_option( 'ym_turnstile_site_key', '' ) ) ); ?>" class="regular-text" autocomplete="off" placeholder="例：0x4AAAAAAA...">
+					</td>
+				</tr>
+				<tr>
+					<th>Cloudflare Turnstile シークレットキー</th>
+					<td>
+						<input type="password" name="ym_turnstile_secret_key" value="<?php echo esc_attr( trim( (string) get_option( 'ym_turnstile_secret_key', '' ) ) ); ?>" class="regular-text" autocomplete="new-password">
+						<p class="description">両方入力すると新規作成・ログイン画面で Turnstile が有効になります。空欄のままだと自前ガードのみで動作します。</p>
+					</td>
+				</tr>
 			</table>
 			<?php submit_button( '設定を保存する' ); ?>
 		</form>
@@ -1675,25 +1690,29 @@ function ym_render_map_shortcode(): string {
 
 	if ( class_exists( 'YM_Config' ) && method_exists( 'YM_Config', 'to_frontend_config' ) ) {
 		$config = YM_Config::to_frontend_config( $cache_info );
-		// サーバー用キーを万一にもフロントへ渡さない保険
-		unset( $config['serverApiKey'] );
+		// サーバー用キー・シークレットキーを万一にもフロントへ渡さない保険
+		unset( $config['serverApiKey'], $config['turnstileSecretKey'] );
 		$config['nonce'] = wp_create_nonce( 'wp_rest' );
 	} else {
+		$turnstile_site_key = ( class_exists( 'YM_Security' ) && method_exists( 'YM_Security', 'is_turnstile_enabled' ) && YM_Security::is_turnstile_enabled() )
+			? trim( (string) get_option( 'ym_turnstile_site_key', '' ) )
+			: '';
 		$config = array(
-			'siteTitle'   => (string) get_option( 'ym_site_title', '寄り道お助けマップ' ),
-			'restUrl'     => esc_url_raw( rest_url( 'yorimichi/v1/' ) ),
-			'snapshotUrl' => $cache_info['snapshot_url'] ?? '',
-			'cacheDirUrl' => $cache_info['cache_dir_url'] ?? '',
-			'nonce'       => wp_create_nonce( 'wp_rest' ),
-			'hasApiKey'   => '' !== $browser_key,
-			'mapId'       => trim( (string) get_option( 'ym_google_maps_map_id', '' ) ),
-			'isAdmin'     => current_user_can( 'manage_options' ),
-			'isDebug'     => ( defined( 'WP_DEBUG' ) && WP_DEBUG ),
-			'adminXId'    => (string) get_option( 'ym_admin_x_id', '' ),
-			'mainBlogUrl' => (string) get_option( 'ym_main_blog_url', home_url( '/' ) ),
-			'hashtag'     => (string) get_option( 'ym_hashtag', '#ずとまよ #寄り道お助けマップ' ),
-			'pageUrl'     => (string) get_permalink(),
-			'serverToday' => wp_date( 'Y-m-d' ),
+			'siteTitle'        => (string) get_option( 'ym_site_title', '寄り道お助けマップ' ),
+			'restUrl'          => esc_url_raw( rest_url( 'yorimichi/v1/' ) ),
+			'snapshotUrl'      => $cache_info['snapshot_url'] ?? '',
+			'cacheDirUrl'      => $cache_info['cache_dir_url'] ?? '',
+			'nonce'            => wp_create_nonce( 'wp_rest' ),
+			'hasApiKey'        => '' !== $browser_key,
+			'mapId'            => trim( (string) get_option( 'ym_google_maps_map_id', '' ) ),
+			'turnstileSiteKey' => $turnstile_site_key,
+			'isAdmin'          => current_user_can( 'manage_options' ),
+			'isDebug'          => ( defined( 'WP_DEBUG' ) && WP_DEBUG ),
+			'adminXId'         => (string) get_option( 'ym_admin_x_id', '' ),
+			'mainBlogUrl'      => (string) get_option( 'ym_main_blog_url', home_url( '/' ) ),
+			'hashtag'          => (string) get_option( 'ym_hashtag', '#ずとまよ #寄り道お助けマップ' ),
+			'pageUrl'          => (string) get_permalink(),
+			'serverToday'      => wp_date( 'Y-m-d' ),
 		);
 	}
 

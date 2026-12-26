@@ -114,7 +114,8 @@
 		fabPos: 'ym_fab_pos_v1',
 		poiCache: 'ym_poi_cache_v1',
 		guestWishlist: 'ym_guest_wishlist_v1',
-		guestVisited: 'ym_guest_visited_v1'
+		guestVisited: 'ym_guest_visited_v1',
+		welcomeSeen: 'ym_welcome_seen'
 	};
 
 	const MY_LOCATION_SVG = `
@@ -1770,6 +1771,8 @@
 			} else {
 				openAuthModal('login');
 			}
+		} else if (shouldShowInitialWelcome(params)) {
+			enterWelcomeView(false);
 		} else if (!state.mapCollapsed) {
 			initMainGoogleMap();
 		}
@@ -1842,6 +1845,7 @@
 
 		container.innerHTML = `
 			<div class="ym-app-shell">
+				<div id="ym-welcome-view" class="ym-welcome-page" style="display:none;"></div>
 				<div id="ym-mypage-view" class="ym-mypage-page" style="display:none;"></div>
 				<div id="ym-map-view" class="ym-scroll-body">
 					<header class="ym-brand-header">
@@ -5660,6 +5664,78 @@
 		`;
 	}
 
+	let turnstileScriptPromise = null;
+	let turnstileWidgetId = null;
+	let turnstileToken = '';
+
+	function getTurnstileSiteKey() {
+		return (ymConfig && typeof ymConfig.turnstileSiteKey === 'string') ? ymConfig.turnstileSiteKey.trim() : '';
+	}
+
+	function loadTurnstileScript() {
+		if (!getTurnstileSiteKey()) return Promise.resolve(false);
+		if (window.turnstile && typeof window.turnstile.render === 'function') return Promise.resolve(true);
+		if (turnstileScriptPromise) return turnstileScriptPromise;
+		turnstileScriptPromise = new Promise(resolve => {
+			const existing = document.querySelector('script[data-ym-turnstile="1"]');
+			if (existing) {
+				existing.addEventListener('load', () => resolve(Boolean(window.turnstile && typeof window.turnstile.render === 'function')), { once: true });
+				existing.addEventListener('error', () => { turnstileScriptPromise = null; resolve(false); }, { once: true });
+				return;
+			}
+			const s = document.createElement('script');
+			s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+			s.async = true;
+			s.defer = true;
+			s.dataset.ymTurnstile = '1';
+			s.onload = () => resolve(Boolean(window.turnstile && typeof window.turnstile.render === 'function'));
+			s.onerror = () => { turnstileScriptPromise = null; resolve(false); };
+			document.head.appendChild(s);
+		});
+		return turnstileScriptPromise;
+	}
+
+	function resetTurnstileWidget() {
+		turnstileToken = '';
+		if (turnstileWidgetId !== null && window.turnstile && typeof window.turnstile.reset === 'function') {
+			try {
+				window.turnstile.reset(turnstileWidgetId);
+			} catch (e) {}
+		}
+	}
+
+	async function mountTurnstileInAuthModal() {
+		const siteKey = getTurnstileSiteKey();
+		if (!siteKey) return;
+		const container = document.getElementById('ym-turnstile-container');
+		if (!container) return;
+		turnstileToken = '';
+		turnstileWidgetId = null;
+		const loaded = await loadTurnstileScript();
+		const target = document.getElementById('ym-turnstile-container');
+		if (!loaded || !window.turnstile || typeof window.turnstile.render !== 'function' || !target) return;
+		target.innerHTML = '';
+		try {
+			turnstileWidgetId = window.turnstile.render(target, {
+				sitekey: siteKey,
+				theme: 'light',
+				callback: token => { turnstileToken = String(token || ''); },
+				'expired-callback': () => { turnstileToken = ''; },
+				'error-callback': () => { turnstileToken = ''; }
+			});
+		} catch (e) {
+			turnstileWidgetId = null;
+			turnstileToken = '';
+		}
+	}
+
+	function buildPasswordToggleIconSvg(isVisible) {
+		if (isVisible) {
+			return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+		}
+		return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+	}
+
 	function renderAuthModalContent() {
 		const titleEl = document.getElementById('ym-auth-modal-title');
 		const bodyEl = document.getElementById('ym-auth-modal-body');
@@ -5750,14 +5826,15 @@
 		}
 
 		titleEl.textContent = 'ログイン / 新規作成';
-		const isSignup = state.authModalTab !== 'login';
+		const isSignup = state.authModalTab === 'signup' || state.authModalTab === 'register';
+		const hasTurnstile = Boolean(getTurnstileSiteKey());
 
 		bodyEl.innerHTML = `
-			<p class="ym-auth-lead">見る・探す・投稿は登録不要です。いいね・保存・複数端末での管理にはニックネーム登録（10秒・メール不要）が必要です。</p>
+			<p class="ym-auth-lead">閲覧・投稿は登録なしでも使えます。メールアドレス不要・10秒で作成できます。</p>
 			${buildAuthEditPermissionHtml()}
 			<div class="ym-auth-tabs">
-				<button type="button" class="ym-auth-tab-btn ${isSignup ? 'active' : ''}" data-auth-tab="signup">新規作成（ニックネームだけ）</button>
 				<button type="button" class="ym-auth-tab-btn ${!isSignup ? 'active' : ''}" data-auth-tab="login">ログイン（ID・パスワード）</button>
+				<button type="button" class="ym-auth-tab-btn ${isSignup ? 'active' : ''}" data-auth-tab="signup">新規作成（ニックネームだけ）</button>
 			</div>
 			${isSignup
 				? `
@@ -5767,6 +5844,7 @@
 							<label class="ym-label">ニックネーム（あとで変更可・匿名投稿OK）<span class="ym-required-mark" aria-hidden="true">*</span></label>
 							<input type="text" id="ym-reg-nickname" class="ym-input" maxlength="30" autocomplete="nickname" placeholder="例：アピクラ遠征民" required>
 						</div>
+						${hasTurnstile ? '<div id="ym-turnstile-container" class="ym-turnstile-wrap"></div>' : ''}
 						<button type="submit" class="ym-submit-btn">アカウントを作成する</button>
 					</form>
 				`
@@ -5781,19 +5859,24 @@
 							<label class="ym-label">パスワード<span class="ym-required-mark" aria-hidden="true">*</span></label>
 							<div class="ym-pw-field-wrap">
 								<input type="password" id="ym-login-password" class="ym-input ym-pw-input" maxlength="32" autocomplete="current-password" required>
-								<button type="button" class="ym-btn-secondary ym-pw-toggle-btn" data-toggle-pw-visibility="ym-login-password" aria-label="パスワードを表示">表示</button>
+								<button type="button" class="ym-btn-secondary ym-pw-toggle-btn" data-toggle-pw-visibility="ym-login-password" aria-label="パスワードを表示" aria-pressed="false">${buildPasswordToggleIconSvg(false)}</button>
 							</div>
 						</div>
+						${hasTurnstile ? '<div id="ym-turnstile-container" class="ym-turnstile-wrap"></div>' : ''}
 						<button type="submit" class="ym-submit-btn">ログイン</button>
 					</form>
 				`
 			}
 		`;
+		if (hasTurnstile) {
+			mountTurnstileInAuthModal();
+		}
 	}
 
-	async function openAuthModal(tab = 'signup') {
-		state.authModalTab = tab;
+	async function openAuthModal(initialTab = 'login') {
+		state.authModalTab = (initialTab === 'register' || initialTab === 'signup') ? 'signup' : 'login';
 		state.pendingCredentials = null;
+		state.pendingCredentialsCopied = false;
 		if (state.auth && state.auth.token) {
 			try {
 				const me = await apiFetch('/auth/me', { method: 'GET' });
@@ -5972,7 +6055,198 @@
 		if (state.viewMode === 'mypage') renderMypageView();
 	}
 
+	function shouldShowInitialWelcome(params) {
+		if (state.auth && state.auth.token) return false;
+		try {
+			if (localStorage.getItem(STORAGE_KEYS.welcomeSeen) === '1') return false;
+		} catch (e) {}
+		if (params.get('view') === 'mypage') return false;
+		if (params.get('shiori') || params.get('q') || params.get('picks')) return false;
+		return true;
+	}
+
+	function markWelcomeSeen() {
+		try {
+			localStorage.setItem(STORAGE_KEYS.welcomeSeen, '1');
+		} catch (e) {}
+	}
+
+	function enterWelcomeView(fromMap = false) {
+		state.welcomeOpenedFromMap = Boolean(fromMap);
+		state.viewMode = 'welcome';
+		closeMainSpotDrawer();
+		const welcomeView = document.getElementById('ym-welcome-view');
+		const mapView = document.getElementById('ym-map-view');
+		const mypageView = document.getElementById('ym-mypage-view');
+		const fabStack = document.getElementById('ym-fab-stack');
+		const dockWrap = document.getElementById('ym-active-shiori-dock-wrap');
+		if (mapView) mapView.style.display = 'none';
+		if (mypageView) mypageView.style.display = 'none';
+		if (fabStack) fabStack.style.display = 'none';
+		if (dockWrap) dockWrap.style.display = 'none';
+		if (welcomeView) {
+			welcomeView.style.display = 'block';
+			renderWelcomeView();
+		}
+		window.scrollTo({ top: 0, behavior: 'auto' });
+	}
+
+	async function exitWelcomeView() {
+		markWelcomeSeen();
+		state.viewMode = 'map';
+		state.welcomeOpenedFromMap = false;
+		const welcomeView = document.getElementById('ym-welcome-view');
+		const mapView = document.getElementById('ym-map-view');
+		const fabStack = document.getElementById('ym-fab-stack');
+		const dockWrap = document.getElementById('ym-active-shiori-dock-wrap');
+		if (welcomeView) welcomeView.style.display = 'none';
+		if (mapView) mapView.style.display = 'block';
+		if (fabStack) fabStack.style.display = 'flex';
+		if (dockWrap) dockWrap.style.display = 'block';
+		renderActivePanel();
+		renderActiveShioriDock();
+		if (!state.mapCollapsed && !state.mainMap) {
+			await initMainGoogleMap();
+		}
+	}
+
+	function renderWelcomeView() {
+		const container = document.getElementById('ym-welcome-view');
+		if (!container) return;
+		const isLoggedIn = Boolean(state.auth && state.auth.token);
+		const fromMap = Boolean(state.welcomeOpenedFromMap);
+
+		const iconQuestion = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+		const iconMapPin = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>';
+		const iconShiori = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="8" y1="7" x2="16" y2="7"/><line x1="8" y1="11" x2="14" y2="11"/></svg>';
+		const iconMoreDots = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+
+		const buildCtaGroup = (isBottom = false) => {
+			if (isLoggedIn) {
+				return `
+					<div class="ym-welcome-cta-group">
+						<button type="button" class="ym-btn-primary ym-welcome-btn-main" data-welcome-action="enter-map">マップへ戻る</button>
+						${!isBottom ? '<button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="open-mypage">マイページを開く</button>' : ''}
+					</div>
+				`;
+			}
+			return `
+				<div class="ym-welcome-cta-group">
+					<button type="button" class="ym-btn-primary ym-welcome-btn-main" data-welcome-action="register">10秒で新規作成（メアド不要）</button>
+					<div class="ym-welcome-cta-row">
+						<button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="login">ログイン</button>
+						<button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="enter-map">${fromMap ? 'マップへ戻る' : '登録なしでマップを開く'}</button>
+					</div>
+				</div>
+			`;
+		};
+
+		container.innerHTML = `
+			<div class="ym-welcome-inner">
+				${fromMap ? `
+					<div class="ym-welcome-topbar">
+						<button type="button" class="ym-btn-secondary ym-welcome-back-btn" data-welcome-action="enter-map">← マップへ戻る</button>
+					</div>
+				` : ''}
+
+				<section class="ym-welcome-hero">
+					<h1 class="ym-welcome-title">${escapeHtml(ymConfig.siteTitle)}</h1>
+					<p class="ym-welcome-catch">ずとまよ『アピクラ電機』非公式｜登録不要・見るだけOK！お店を聞く・教える・旅のしおりが作れます</p>
+					${buildCtaGroup(false)}
+					<a href="#ym-welcome-features" class="ym-welcome-scroll-hint">↓ できること・ログインのメリットを見る</a>
+				</section>
+
+				<section id="ym-welcome-features" class="ym-welcome-section">
+					<h2 class="ym-welcome-h2">できること（3つの使い方）</h2>
+					<div class="ym-welcome-feature-list">
+						<div class="ym-welcome-feature-item">
+							<div class="ym-welcome-feature-icon">${iconQuestion}</div>
+							<div class="ym-welcome-feature-body">
+								<h3 class="ym-welcome-h3">お助け募集</h3>
+								<p>地元の人や遠征経験者に「開演前に1人で入れる店ある？」と質問・回答できます。</p>
+							</div>
+						</div>
+						<div class="ym-welcome-feature-item">
+							<div class="ym-welcome-feature-icon">${iconMapPin}</div>
+							<div class="ym-welcome-feature-body">
+								<h3 class="ym-welcome-h3">みんなの寄り道</h3>
+								<p>会場ピン（<span class="ym-welcome-mint-dot" aria-hidden="true"></span>）と周辺のお店ピンを地図で一覧。営業時間や1行レポを確認・追記できます。</p>
+							</div>
+						</div>
+						<div class="ym-welcome-feature-item">
+							<div class="ym-welcome-feature-icon">${iconShiori}</div>
+							<div class="ym-welcome-feature-body">
+								<h3 class="ym-welcome-h3">旅のしおり</h3>
+								<p>気になったお店をキープして1日の時間割に並べるだけ。公開しおりの参考や共有もOKです。</p>
+							</div>
+						</div>
+					</div>
+				</section>
+
+				<section class="ym-welcome-section">
+					<h2 class="ym-welcome-h2">登録なし vs ログイン（10秒作成）</h2>
+					<div class="ym-welcome-table-wrap">
+						<table class="ym-welcome-compare-table">
+							<thead>
+								<tr>
+									<th>できること</th>
+									<th>登録なし</th>
+									<th>ログイン</th>
+								</tr>
+							</thead>
+							<tbody>
+								<tr><td>地図・お店・公開しおりを見る</td><td>○</td><td>○</td></tr>
+								<tr><td>お助け募集・回答・お店の投稿</td><td>○</td><td>○</td></tr>
+								<tr><td>しおり候補・募集の保存（別端末同期）</td><td>端末内のみ</td><td>○</td></tr>
+								<tr><td>いいね・参考になったを押す</td><td>閲覧のみ</td><td>○</td></tr>
+								<tr><td>自分のしおりをマイページで管理</td><td>簡易のみ</td><td>○</td></tr>
+								<tr><td>自分の募集の編集・削除・解決済み</td><td>×</td><td>○</td></tr>
+							</tbody>
+						</table>
+					</div>
+					<ul class="ym-welcome-reassure-list">
+						<li>メールアドレス不要・ニックネームだけで10秒作成</li>
+						<li>投稿時はいつでも「匿名（名無しの遠征民）」に切替OK</li>
+						<li>発行されるログインIDとパスワードを控えるだけ（防犯配慮でホテル付近は最寄り駅等へ自動ぼかし）</li>
+					</ul>
+				</section>
+
+				<section class="ym-welcome-section">
+					<details class="ym-welcome-accordion">
+						<summary class="ym-welcome-accordion-summary">アイコン凡例・詳しい操作のコツを見る</summary>
+						<div class="ym-welcome-accordion-body">
+							<div class="ym-legend-box">
+								<strong style="font-size:13px;">ピン・カードアイコンの意味</strong>
+								<ul class="ym-legend-list">
+									<li class="ym-legend-item"><span class="ym-legend-pin-badge is-venue">${BEE_LEGEND_SVG}</span><span><strong>ミント会場ピン：</strong>ライブ会場（タップで日程・開場時間）</span></li>
+									<li class="ym-legend-item"><span class="ym-legend-dot is-spot"></span><span><strong>赤ピン：</strong>登録・回答されたおすすめスポット</span></li>
+									<li class="ym-legend-item"><span class="ym-legend-pin-badge is-bookmarked">${BOOKMARK_FILLED_SVG}</span><span><strong>しおりピン：</strong>「行きたい」保存・しおり追加済みスポット</span></li>
+									<li class="ym-legend-item"><span class="ym-card-meta-badge">${HEART_FILLED_SVG}</span><span><strong>♡ いいね：</strong>共感・応援（タップで解除も可能）</span></li>
+									<li class="ym-legend-item"><span class="ym-card-meta-badge">${BOOKMARK_FILLED_SVG}</span><span><strong>しおりマーク：</strong>「行きたい」保存・しおり候補へ追加</span></li>
+									<li class="ym-legend-item"><span class="ym-card-meta-badge">${MAP_LINK_SVG}</span><span><strong>Googleマップ：</strong>お店の詳細・ルートをGoogleマップで開く</span></li>
+									<li class="ym-legend-item"><span class="ym-card-meta-badge">${SHARE_SVG}</span><span><strong>共有：</strong>お店のリンクをXやLINE等へシェア・コピー</span></li>
+									<li class="ym-legend-item"><span class="ym-card-meta-badge">${iconMoreDots}</span><span><strong>⋯ メニュー：</strong>編集・削除・通報などの補助操作</span></li>
+								</ul>
+							</div>
+							<div class="ym-welcome-tips-box">
+								<p><strong>しおり作成：</strong>気になるお店のしおりマークを押してキープし、「旅のしおり」タブから時間割へ並べるだけで完成します。</p>
+								<p><strong>地図検索・絞込：</strong>上部の会場セレクタ横の「絞込」「地図」ボタンでフィルターや地図を開閉できます。</p>
+								<p><strong>マイページ：</strong>ログイン後はヘッダーのユーザー名ボタンから自分のしおり・投稿・いいね履歴をまとめて管理できます。</p>
+								<p class="ym-welcome-unofficial-note">※ 本ツールは『ずっと真夜中でいいのに。』ファンによる非公式・個人運営の遠征共有ツールです。公式・関係各所とは一切関係ありません。</p>
+							</div>
+						</div>
+					</details>
+				</section>
+
+				<section class="ym-welcome-closing">
+					${buildCtaGroup(true)}
+				</section>
+			</div>
+		`;
+	}
+
 	async function enterMypageView(pushHistory = true) {
+		markWelcomeSeen();
 		state.viewMode = 'mypage';
 		closeMainSpotDrawer();
 		if (pushHistory) {
@@ -5980,10 +6254,12 @@
 			url.searchParams.set('view', 'mypage');
 			window.history.pushState({ ymView: 'mypage' }, '', url.toString());
 		}
+		const welcomeView = document.getElementById('ym-welcome-view');
 		const mapView = document.getElementById('ym-map-view');
 		const mypageView = document.getElementById('ym-mypage-view');
 		const fabStack = document.getElementById('ym-fab-stack');
 		const dockWrap = document.getElementById('ym-active-shiori-dock-wrap');
+		if (welcomeView) welcomeView.style.display = 'none';
 		if (mapView) mapView.style.display = 'none';
 		if (fabStack) fabStack.style.display = 'none';
 		if (dockWrap) dockWrap.style.display = 'none';
@@ -6888,8 +7164,25 @@
 		});
 
 		document.getElementById('ym-open-help-btn').addEventListener('click', () => {
-			document.getElementById('ym-help-modal').classList.add('open');
+			enterWelcomeView(true);
 		});
+		const welcomeEl = document.getElementById('ym-welcome-view');
+		if (welcomeEl) {
+			welcomeEl.addEventListener('click', async e => {
+				const actionBtn = e.target.closest('[data-welcome-action]');
+				if (!actionBtn) return;
+				const act = actionBtn.dataset.welcomeAction;
+				if (act === 'register') {
+					openAuthModal('register');
+				} else if (act === 'login') {
+					openAuthModal('login');
+				} else if (act === 'enter-map') {
+					await exitWelcomeView();
+				} else if (act === 'open-mypage') {
+					await enterMypageView(true);
+				}
+			});
+		}
 		const fallbackOpenBtn = document.getElementById('ym-map-fallback-open-btn');
 		if (fallbackOpenBtn) {
 			fallbackOpenBtn.addEventListener('click', async () => {
@@ -6904,7 +7197,7 @@
 			if (state.auth && state.auth.token) {
 				enterMypageView(true);
 			} else {
-				openAuthModal('signup');
+				openAuthModal('login');
 			}
 		});
 		window.addEventListener('popstate', () => {
@@ -7016,6 +7309,26 @@
 			const closeBtn = e.target.closest('[data-close-modal]');
 			if (closeBtn) {
 				const modalId = closeBtn.dataset.closeModal;
+				if (modalId === 'ym-auth-modal' && state.pendingCredentials) {
+					const finishCredsClose = async () => {
+						state.pendingCredentials = null;
+						state.pendingCredentialsCopied = false;
+						document.getElementById('ym-auth-modal').classList.remove('open');
+						await enterMypageView(true);
+						renderActivePanel();
+					};
+					if (!state.pendingCredentialsCopied) {
+						openConfirmModal({
+							title: '保管の確認',
+							message: 'IDとパスワードを控えましたか？<br>この画面を閉じるとパスワードは再表示できません。',
+							okLabel: '控えたので閉じる',
+							onConfirm: finishCredsClose
+						});
+						return;
+					}
+					finishCredsClose();
+					return;
+				}
 				document.getElementById(modalId).classList.remove('open');
 			}
 		});
@@ -7136,6 +7449,7 @@
 		authBody.addEventListener('click', async e => {
 			const tabBtn = e.target.closest('[data-auth-tab]');
 			if (tabBtn) {
+				resetTurnstileWidget();
 				state.authModalTab = tabBtn.dataset.authTab;
 				renderAuthModalContent();
 				return;
@@ -7144,7 +7458,13 @@
 			if (copyBtn) {
 				try {
 					await navigator.clipboard.writeText(copyBtn.dataset.copyText);
-					showToast('コピーしました');
+					if (copyBtn.id === 'ym-cred-copy-all-btn') {
+						state.pendingCredentialsCopied = true;
+						copyBtn.textContent = 'コピーしました';
+						showToast('ID・パスワードをコピーしました');
+					} else {
+						showToast('コピーしました');
+					}
 				} catch (err) {}
 				return;
 			}
@@ -7155,8 +7475,9 @@
 				if (targetInput) {
 					const isHidden = targetInput.type === 'password';
 					targetInput.type = isHidden ? 'text' : 'password';
-					pwToggleBtn.textContent = isHidden ? '隠す' : '表示';
+					pwToggleBtn.innerHTML = buildPasswordToggleIconSvg(isHidden);
 					pwToggleBtn.setAttribute('aria-label', isHidden ? 'パスワードを隠す' : 'パスワードを表示');
+					pwToggleBtn.setAttribute('aria-pressed', isHidden ? 'true' : 'false');
 				}
 				return;
 			}
@@ -7264,48 +7585,69 @@
 			const submitBtn = e.target.querySelector('button[type="submit"]');
 			if (e.target.id === 'ym-register-form') {
 				const nickname = document.getElementById('ym-reg-nickname').value.trim();
+				const hasTurnstile = Boolean(getTurnstileSiteKey());
+				if (hasTurnstile && !turnstileToken) {
+					showToast('ボット対策の確認を完了してから送信してください。', true);
+					return;
+				}
 				await withSubmitLock(submitBtn, async () => {
 					try {
+						const payload = { nickname };
+						if (hasTurnstile) payload.turnstile_token = turnstileToken;
 						const res = await apiFetch('/auth/register', {
 							method: 'POST',
-							body: JSON.stringify({ nickname })
+							body: JSON.stringify(payload)
 						});
 						if (res && res.token) {
 							saveAuth({ token: res.token, user: res.user });
 							state.pendingCredentials = {
 								username: res.generated_username,
-								password: res.generated_password
+								password: res.generated_password,
+								display_name: (res.user && res.user.display_name) || nickname
 							};
+							state.pendingCredentialsCopied = false;
 							await claimGuestDataAfterAuth();
 							renderAuthModalContent();
 							renderActivePanel();
 						}
 					} catch (err) {
+						resetTurnstileWidget();
 						showToast(err.message, true);
 					}
 				});
 			} else if (e.target.id === 'ym-login-form') {
 				const username = document.getElementById('ym-login-username').value.trim();
 				const password = document.getElementById('ym-login-password').value;
+				const hasTurnstile = Boolean(getTurnstileSiteKey());
+				if (hasTurnstile && !turnstileToken) {
+					showToast('ボット対策の確認を完了してから送信してください。', true);
+					return;
+				}
 				await withSubmitLock(submitBtn, async () => {
 					try {
+						const payload = { username, password };
+						if (hasTurnstile) payload.turnstile_token = turnstileToken;
 						const res = await apiFetch('/auth/login', {
 							method: 'POST',
-							body: JSON.stringify({ username, password })
+							body: JSON.stringify(payload)
 						});
 						if (res && res.token) {
+							markWelcomeSeen();
 							saveAuth({ token: res.token, user: res.user });
 							applyMypageDataToState(res);
 							await claimGuestDataAfterAuth();
 							document.getElementById('ym-auth-modal').classList.remove('open');
 							if (new URLSearchParams(window.location.search).get('view') === 'mypage') {
 								await enterMypageView(false);
+							} else if (state.viewMode === 'welcome') {
+								await exitWelcomeView();
 							} else {
 								renderActivePanel();
 							}
 							showToast('ログインしました');
 						}
 					} catch (err) {
+						resetTurnstileWidget();
 						showToast(err.message, true);
 					}
 				});
@@ -7517,15 +7859,22 @@
 					return;
 				}
 				if (e.target.id === 'ym-logout-btn') {
-					try {
-						await apiFetch('/auth/logout', { method: 'POST', body: JSON.stringify({}) });
-					} catch (err) {}
-					saveAuth(null);
-					await exitMypageView(true);
-					await refreshMainMapPins();
-					syncAllSpotActionButtonsUi();
-					renderActiveShioriDock();
-					showToast('ログアウトしました');
+					openConfirmModal({
+						title: 'ログアウトの確認',
+						message: 'ログアウトしますか？<br>再ログインにはログインIDとパスワードが必要です。',
+						okLabel: 'ログアウトする',
+						onConfirm: async () => {
+							try {
+								await apiFetch('/auth/logout', { method: 'POST', body: JSON.stringify({}) });
+							} catch (err) {}
+							saveAuth(null);
+							await exitMypageView(true);
+							await refreshMainMapPins();
+							syncAllSpotActionButtonsUi();
+							renderActiveShioriDock();
+							showToast('ログアウトしました');
+						}
+					});
 				}
 			});
 			mypageEl.addEventListener('change', e => {

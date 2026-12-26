@@ -2237,6 +2237,15 @@ class YM_API {
 		if ( ! YM_Security::is_rate_limit_ok( 'auth_register', YM_Config::RL_REGISTER_PER_HOUR, HOUR_IN_SECONDS ) ) {
 			return new WP_Error( 'rate_limited', 'アカウント作成の試行回数が上限に達しました。1時間ほど経ってから再度お試しください。', array( 'status' => 429 ) );
 		}
+		if ( YM_Security::is_turnstile_enabled() ) {
+			$turnstile_token = trim( (string) ( $params['turnstile_token'] ?? '' ) );
+			if ( '' === $turnstile_token ) {
+				return new WP_Error( 'turnstile_required', 'ボット対策の確認を完了してから送信してください。', array( 'status' => 400 ) );
+			}
+			if ( ! YM_Security::verify_turnstile_token( $turnstile_token, YM_Security::get_client_ip() ) ) {
+				return new WP_Error( 'turnstile_failed', 'ボット対策の確認に失敗しました。もう一度お試しください。', array( 'status' => 403 ) );
+			}
+		}
 
 		$ng_check = self::check_ng_words( array( $nickname ) );
 		if ( is_wp_error( $ng_check ) ) {
@@ -2303,16 +2312,25 @@ class YM_API {
 		$password = (string) ( $params['password'] ?? '' );
 
 		if ( '' === $username || '' === $password ) {
-			return new WP_Error( 'invalid_auth', 'ユーザーIDとパスワードを入力してください。', array( 'status' => 400 ) );
+			return new WP_Error( 'invalid_auth', 'ログインIDとパスワードを入力してください。', array( 'status' => 400 ) );
 		}
 		if ( ! YM_Security::is_rate_limit_ok( 'auth_login', YM_Config::RL_LOGIN_PER_10MIN, 10 * MINUTE_IN_SECONDS ) ) {
 			return new WP_Error( 'rate_limited', 'ログイン試行回数が上限に達しました。10分ほど待ってから再度お試しください。', array( 'status' => 429 ) );
+		}
+		if ( YM_Security::is_turnstile_enabled() ) {
+			$turnstile_token = trim( (string) ( $params['turnstile_token'] ?? '' ) );
+			if ( '' === $turnstile_token ) {
+				return new WP_Error( 'turnstile_required', 'ボット対策の確認を完了してから送信してください。', array( 'status' => 400 ) );
+			}
+			if ( ! YM_Security::verify_turnstile_token( $turnstile_token, YM_Security::get_client_ip() ) ) {
+				return new WP_Error( 'turnstile_failed', 'ボット対策の確認に失敗しました。もう一度お試しください。', array( 'status' => 403 ) );
+			}
 		}
 
 		$user = self::verify_user( $username, $password );
 		if ( ! $user ) {
 			YM_Security::consume_rate_limit( 'auth_login', 10 * MINUTE_IN_SECONDS );
-			return new WP_Error( 'wrong_credentials', 'ユーザーIDまたはパスワードが正しくありません。', array( 'status' => 401 ) );
+			return new WP_Error( 'wrong_credentials', 'ログインIDまたはパスワードが正しくありません。', array( 'status' => 401 ) );
 		}
 
 		$token = YM_Security::create_session( (int) $user['id'] );

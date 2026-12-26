@@ -232,14 +232,19 @@ class YM_Config {
 		}
 		$api_limit_near = $daily_used >= (int) floor( $daily_limit * 0.9 );
 
+		$turnstile_site_key = ( class_exists( 'YM_Security' ) && method_exists( 'YM_Security', 'is_turnstile_enabled' ) && YM_Security::is_turnstile_enabled() )
+			? trim( (string) get_option( 'ym_turnstile_site_key', '' ) )
+			: '';
+
 		return array(
-			'siteTitle'     => (string) get_option( 'ym_site_title', '寄り道お助けマップ' ),
-			'restUrl'       => esc_url_raw( rest_url( 'yorimichi/v1/' ) ),
-			'snapshotUrl'   => $cache_info['snapshot_url'] ?? '',
-			'cacheDirUrl'   => $cache_info['cache_dir_url'] ?? '',
-			'mapsApiKey'    => $browser_key,
-			'mapId'         => trim( (string) get_option( 'ym_google_maps_map_id', '' ) ),
-			'hasApiKey'     => '' !== $browser_key,
+			'siteTitle'        => (string) get_option( 'ym_site_title', '寄り道お助けマップ' ),
+			'restUrl'          => esc_url_raw( rest_url( 'yorimichi/v1/' ) ),
+			'snapshotUrl'      => $cache_info['snapshot_url'] ?? '',
+			'cacheDirUrl'      => $cache_info['cache_dir_url'] ?? '',
+			'mapsApiKey'       => $browser_key,
+			'mapId'            => trim( (string) get_option( 'ym_google_maps_map_id', '' ) ),
+			'hasApiKey'        => '' !== $browser_key,
+			'turnstileSiteKey' => $turnstile_site_key,
 			'dailyApiLimit' => $daily_limit,
 			'dailyApiUsed'  => $daily_used,
 			'apiLimitNear'  => $api_limit_near,

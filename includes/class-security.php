@@ -324,4 +324,51 @@ class YM_Security {
 		}
 		return (bool) preg_match( '/(.)\1{9,}/u', $normalized );
 	}
+
+	/**
+	 * Cloudflare Turnstile が有効かどうか（サイトキー・シークレットキーの両方が非空の場合のみ有効）
+	 */
+	public static function is_turnstile_enabled(): bool {
+		$site_key   = trim( (string) get_option( 'ym_turnstile_site_key', '' ) );
+		$secret_key = trim( (string) get_option( 'ym_turnstile_secret_key', '' ) );
+		return '' !== $site_key && '' !== $secret_key;
+	}
+
+	/**
+	 * Cloudflare Turnstile トークンをサーバー側で検証（キー未設定時は自動バイパス）
+	 */
+	public static function verify_turnstile_token( string $token, string $remote_ip = '' ): bool {
+		if ( ! self::is_turnstile_enabled() ) {
+			return true;
+		}
+		$token = trim( $token );
+		if ( '' === $token ) {
+			return false;
+		}
+		$secret_key = trim( (string) get_option( 'ym_turnstile_secret_key', '' ) );
+		$body       = array(
+			'secret'   => $secret_key,
+			'response' => $token,
+		);
+		$ip         = '' !== trim( $remote_ip ) ? trim( $remote_ip ) : self::get_client_ip();
+		if ( '' !== $ip && '0.0.0.0' !== $ip && filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+			$body['remoteip'] = $ip;
+		}
+
+		$response = wp_remote_post(
+			'https://challenges.cloudflare.com/turnstile/v0/siteverify',
+			array(
+				'timeout' => 5,
+				'body'    => $body,
+			)
+		);
+		if ( is_wp_error( $response ) ) {
+			return false;
+		}
+		if ( 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
+			return false;
+		}
+		$decoded = json_decode( (string) wp_remote_retrieve_body( $response ), true );
+		return is_array( $decoded ) && isset( $decoded['success'] ) && true === $decoded['success'];
+	}
 }
