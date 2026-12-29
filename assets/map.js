@@ -1659,7 +1659,7 @@
 				applyMypageDataToState(data);
 				state.myPlansError = '';
 			} else {
-				state.myPlansError = '自分のしおりデータの形式が不正でした。';
+				state.myPlansError = 'マイしおりデータの形式が不正でした。';
 			}
 		} catch (err) {
 			if (err && err.status === 401) {
@@ -1860,7 +1860,6 @@
 					<header class="ym-brand-header">
 						<div class="ym-brand-title-group">
 							<h1 class="ym-title">${escapeHtml(ymConfig.siteTitle)}</h1>
-							<p class="ym-unofficial-sub">ずとまよ「アピクラ電機」非公式｜基本機能は登録不要（いいね・保存・マイページ管理は10秒登録）</p>
 						</div>
 						<div class="ym-header-actions">
 							<button type="button" id="ym-open-auth-btn" class="ym-auth-header-btn">ログイン</button>
@@ -2320,6 +2319,7 @@
 						<h2 class="ym-modal-title">使い方</h2>
 						<button type="button" class="ym-close-btn" data-close-modal="ym-help-modal">×</button>
 					</div>
+					<p class="ym-help-lead">ずとまよ「アピクラ電機」非公式｜基本機能は登録不要（いいね・保存・マイページ管理は10秒登録）</p>
 					<div class="ym-legend-box">
 						<strong style="font-size:13.5px;">3つの機能</strong>
 						<ul style="padding-left:18px; font-size:13.5px; line-height:1.65; color:var(--ym-color-text); margin:6px 0 0;">
@@ -4863,11 +4863,11 @@
 			? dedupePlansList(state.mypageData.plans)
 			: [];
 		const isMinePlans = state.plansSubTab === 'mine';
-		const myPlansToggleBtnHtml = `<button type="button" id="ym-toggle-my-plans-btn" class="ym-btn-secondary ym-toggle-btn ${isMinePlans ? 'is-active' : ''}" aria-pressed="${isMinePlans ? 'true' : 'false'}">自分のしおりのみ</button>`;
+		const myPlansToggleBtnHtml = `<button type="button" id="ym-toggle-my-plans-btn" class="ym-btn-secondary ym-toggle-btn ${isMinePlans ? 'is-active' : ''}" aria-pressed="${isMinePlans ? 'true' : 'false'}">マイしおり</button>`;
 
 		if (isMinePlans) {
 			let bodyHtml = '';
-			let countLabel = '自分のしおり';
+			let countLabel = 'マイしおり';
 
 			if (!isLoggedIn) {
 				const guestCodes = loadSavedJson(STORAGE_KEYS.guestShioriCodes, []).map(String).filter(Boolean);
@@ -4949,13 +4949,13 @@
 						return cmpUpdatedDesc(a, b);
 					});
 				countLabel = (qText && myPlans.length !== allMyPlans.length)
-					? `自分のしおり ${myPlans.length}件（全${allMyPlans.length}件）`
-					: `自分のしおり ${myPlans.length}件`;
+					? `マイしおり ${myPlans.length}件（全${allMyPlans.length}件）`
+					: `マイしおり ${myPlans.length}件`;
 				bodyHtml = myPlans.length
 					? `<div class="ym-plan-flat-list">${myPlans.map((pl, idx) => renderPlanCardHtml(pl, true, myPlans.length <= 3 || idx === 0)).join('')}</div>`
 					: (allMyPlans.length > 0 && qText
 						? `<div class="ym-card" style="text-align:center; color:var(--ym-color-text-muted); padding:18px 12px;">
-								<p style="margin:0 0 10px;">検索条件に一致する自分のしおりはありません（全${allMyPlans.length}件）。</p>
+								<p style="margin:0 0 10px;">検索条件に一致するマイしおりはありません（全${allMyPlans.length}件）。</p>
 								<button type="button" class="ym-btn-secondary" data-clear-plan-search="1">絞り込みを解除</button>
 						   </div>`
 						: '<div class="ym-card" style="text-align:center; color:var(--ym-color-text-muted); padding:18px 12px;">作成したしおりはまだありません。</div>');
@@ -4963,7 +4963,7 @@
 
 			const mySortSelectHtml = isLoggedIn
 				? `
-					<select id="ym-sort-my-plans" class="ym-sort-select" aria-label="自分のしおりの並び替え">
+					<select id="ym-sort-my-plans" class="ym-sort-select" aria-label="マイしおりの並び替え">
 						<option value="updated" ${state.sortBy.myPlans === 'updated' ? 'selected' : ''}>更新が新しい順</option>
 						<option value="created" ${state.sortBy.myPlans === 'created' ? 'selected' : ''}>作成が新しい順</option>
 						<option value="title" ${state.sortBy.myPlans === 'title' ? 'selected' : ''}>タイトル順</option>
@@ -6687,7 +6687,7 @@
 				state.activeShiori.items = activeItems.filter(it => !isUnplacedCandidateForSpot(it));
 				schedulePersistActiveShiori();
 			}
-			// しおり一覧（自分のしおり）側のキャッシュ内にある未配置候補も同期除外（配置済み予定は保護）
+			// しおり一覧（マイしおり）側のキャッシュ内にある未配置候補も同期除外（配置済み予定は保護）
 			if (state.mypageData && Array.isArray(state.mypageData.plans)) {
 				state.mypageData.plans.forEach(pl => {
 					if (pl && Array.isArray(pl.items)) {
@@ -6915,7 +6915,7 @@
 								<tr><td>お助け募集・回答・お店の投稿</td><td>○</td><td>○</td></tr>
 								<tr><td>しおり候補・募集の保存（別端末同期）</td><td>端末内のみ</td><td>○</td></tr>
 								<tr><td>いいね・参考になったを押す</td><td>閲覧のみ</td><td>○</td></tr>
-								<tr><td>自分のしおりをマイページで管理</td><td>簡易のみ</td><td>○</td></tr>
+								<tr><td>マイしおりをマイページで管理</td><td>簡易のみ</td><td>○</td></tr>
 								<tr><td>自分の募集の編集・削除・解決済み</td><td>×</td><td>○</td></tr>
 							</tbody>
 						</table>
@@ -6947,7 +6947,7 @@
 							<div class="ym-welcome-tips-box">
 								<p><strong>しおり作成：</strong>気になるお店のしおりマークを押してキープし、「旅のしおり」タブから時間割へ並べるだけで完成します。完成したしおりは「カレンダー保存 (.ics)」や各予定の「Googleカレンダーへ追加」でスマホへ登録できます。</p>
 								<p><strong>地図検索・絞込：</strong>上部の会場セレクタ横の「絞込」「地図」ボタンでフィルターや地図を開閉できます。</p>
-								<p><strong>マイページ：</strong>ログイン後はヘッダーのユーザー名ボタンから自分のしおり・投稿・いいね履歴をまとめて管理できます。</p>
+								<p><strong>マイページ：</strong>ログイン後はヘッダーのユーザー名ボタンからマイしおり・投稿・いいね履歴をまとめて管理できます。</p>
 								<p class="ym-welcome-unofficial-note">※ 本ツールは『ずっと真夜中でいいのに。』ファンによる非公式・個人運営の遠征共有ツールです。公式・関係各所とは一切関係ありません。</p>
 							</div>
 						</div>
@@ -7385,7 +7385,7 @@
 
 			<div class="ym-mypage-main-card">
 				<div class="ym-mypage-tabs">
-					<button type="button" class="ym-mypage-tab-btn ${state.mypageTab === 'plans' ? 'active' : ''}" data-mypage-tab="plans">自分のしおり</button>
+					<button type="button" class="ym-mypage-tab-btn ${state.mypageTab === 'plans' ? 'active' : ''}" data-mypage-tab="plans">マイしおり</button>
 					<button type="button" class="ym-mypage-tab-btn ym-mypage-tab-icon ${state.mypageTab === 'wishlist' ? 'active' : ''}" data-mypage-tab="wishlist" aria-label="しおり候補" title="しおり候補">${state.mypageTab === 'wishlist' ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG}</button>
 					<button type="button" class="ym-mypage-tab-btn ym-mypage-tab-icon ${state.mypageTab === 'liked' ? 'active' : ''}" data-mypage-tab="liked" aria-label="いいね" title="いいね">${state.mypageTab === 'liked' ? HEART_FILLED_SVG : HEART_OUTLINE_SVG}</button>
 					<button type="button" class="ym-mypage-tab-btn ${state.mypageTab === 'activity' ? 'active' : ''}" data-mypage-tab="activity">投稿履歴</button>
