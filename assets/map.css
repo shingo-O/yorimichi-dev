@@ -3433,14 +3433,20 @@ body.ym-fullscreen-body #wpadminbar {
 	border-color: var(--ym-active-bg);
 }
 
+#ym-cred-save-form {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
 .ym-cred-warning-box {
-	background: #f7f7f7;
-	border: 1px solid #cccccc;
-	border-left: 4px solid #333333;
+	background: #fef2f2;
+	border: 1px solid #fca5a5;
+	border-left: 4px solid #dc2626;
 	border-radius: 6px;
 	padding: 10px 12px;
-	margin-bottom: 12px;
-	color: #333333;
+	margin: 0;
+	color: #991b1b;
 }
 
 .ym-cred-warning-head {
@@ -3448,63 +3454,80 @@ body.ym-fullscreen-body #wpadminbar {
 	align-items: center;
 	gap: 8px;
 	font-size: 13.5px;
+	font-weight: 700;
 	line-height: 1.4;
 	margin-bottom: 4px;
+	color: #991b1b;
 }
 
 .ym-cred-warning-icon {
 	flex-shrink: 0;
-	color: #333333;
+	color: #dc2626;
 }
 
 .ym-cred-warning-body {
 	margin: 0;
 	font-size: 12px;
 	line-height: 1.5;
-	color: #555555;
+	color: #7f1d1d;
 }
 
 .ym-cred-box {
-	background: var(--ym-color-bg-base);
-	border: 1px solid #cccccc;
-	border-radius: var(--ym-radius-lg);
-	padding: 10px;
-	margin-bottom: 12px;
+	background: transparent;
+	border: none;
+	border-radius: 0;
+	padding: 0;
+	margin: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+#ym-cred-save-form .ym-cred-mono-block {
+	background: transparent;
+	border: none;
+	border-radius: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
 }
 
 .ym-cred-row {
 	display: flex;
-	align-items: center;
+	align-items: flex-end;
 	justify-content: space-between;
 	gap: 8px;
-	padding: 6px 8px;
-	background: var(--ym-color-bg-card);
-	border: 1px solid var(--ym-color-border);
-	border-radius: var(--ym-radius-sm);
-	margin-top: 6px;
+	padding: 0;
+	background: transparent;
+	border: none;
+	border-radius: 0;
+	margin: 0;
 	font-size: 13px;
 }
 
-.ym-cred-row:first-child {
-	margin-top: 0;
+.ym-cred-row-nick {
+	align-items: center;
+	justify-content: flex-start;
+	gap: 8px;
+	padding: 2px 0 0;
+	font-size: 12.5px;
 }
 
-.ym-cred-row-nick {
-	justify-content: flex-start;
-	gap: 10px;
-	padding: 7px 8px;
+.ym-cred-row-nick .ym-cred-field-label::after {
+	content: '：';
 }
 
 .ym-cred-field {
 	display: flex;
 	flex-direction: column;
-	gap: 2px;
+	gap: 4px;
 	flex: 1;
 	min-width: 0;
 }
 
 .ym-cred-field-label {
-	font-size: 11px;
+	font-size: 11.5px;
 	font-weight: 700;
 	color: #666666;
 	line-height: 1.2;
@@ -3512,30 +3535,35 @@ body.ym-fullscreen-body #wpadminbar {
 
 .ym-cred-mono-input {
 	width: 100%;
-	border: none;
-	background: transparent;
-	padding: 0;
+	box-sizing: border-box;
+	border: 1px solid #cccccc;
+	border-radius: 6px;
+	background: #f7f7f7;
+	padding: 7px 10px;
 	margin: 0;
 	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 	font-size: 14px;
 	font-weight: 700;
 	letter-spacing: 0.03em;
-	color: #333333;
+	color: #222222;
 	outline: none;
 	min-width: 0;
 }
 
 .ym-cred-copy-item-btn {
 	flex-shrink: 0;
-	padding: 4px 10px;
-	font-size: 11px;
+	padding: 7px 10px;
+	font-size: 11.5px;
+	min-height: 34px;
 }
 
 .ym-cred-actions {
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
-	margin-top: 10px;
+	margin: 0;
+	padding-top: 12px;
+	border-top: 1px solid #dddddd;
 }
 
 .ym-cred-save-image-btn {
@@ -3579,11 +3607,11 @@ body.ym-fullscreen-body #wpadminbar {
 	align-items: center;
 	gap: 8px;
 	min-height: 40px;
-	padding: 6px 8px;
-	margin-bottom: 10px;
-	background: #fafafa;
-	border: 1px solid #dddddd;
-	border-radius: 6px;
+	padding: 2px 0;
+	margin: 0;
+	background: transparent;
+	border: none;
+	border-radius: 0;
 	font-size: 12px;
 	line-height: 1.45;
 	color: #333333;
