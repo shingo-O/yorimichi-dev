@@ -7526,6 +7526,76 @@ body.ym-fullscreen-body .ym-cal-inline-detail.ym-shiori-tl-detail {
 	margin: 4px 0 0;
 }
 
+/* 旅のしおりタブ「マイしおり」一覧の編集・削除フラットSVGアイコンボタン */
+body.ym-fullscreen-body .ym-plan-mine-title-row {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+body.ym-fullscreen-body .ym-plan-mine-title-row .ym-plan-flat-title {
+	min-width: 0;
+	flex: 1;
+	word-break: break-word;
+}
+
+body.ym-fullscreen-body .ym-plan-mine-icon-actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-shrink: 0;
+	margin-left: auto;
+}
+
+body.ym-fullscreen-body .ym-plan-mine-action-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 40px;
+	min-height: 40px;
+	padding: 0;
+	border: none;
+	border-radius: 8px;
+	background: transparent;
+	color: #333333;
+	cursor: pointer;
+	flex-shrink: 0;
+	-webkit-tap-highlight-color: transparent;
+	transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+body.ym-fullscreen-body .ym-plan-mine-action-btn svg {
+	width: 18px;
+	height: 18px;
+}
+
+body.ym-fullscreen-body .ym-plan-mine-action-btn.is-edit:hover,
+body.ym-fullscreen-body .ym-plan-mine-action-btn.is-edit:focus-visible {
+	background-color: #e9e9e9;
+}
+
+body.ym-fullscreen-body .ym-plan-mine-action-btn.is-edit:focus-visible {
+	outline: 2px solid #333333;
+	outline-offset: 2px;
+}
+
+body.ym-fullscreen-body .ym-plan-mine-action-btn.is-delete {
+	color: #dc2626;
+	background: transparent;
+}
+
+body.ym-fullscreen-body .ym-plan-mine-action-btn.is-delete:hover,
+body.ym-fullscreen-body .ym-plan-mine-action-btn.is-delete:focus-visible {
+	color: #b91c1c;
+	background-color: #fef2f2;
+}
+
+body.ym-fullscreen-body .ym-plan-mine-action-btn.is-delete:focus-visible {
+	outline: 2px solid #dc2626;
+	outline-offset: 2px;
+}
+
 @media print {
 	body.ym-printing-shiori .ym-app-shell,
 	body.ym-printing-shiori .ym-modal-backdrop:not(#ym-shiori-share-modal),

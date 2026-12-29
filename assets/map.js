@@ -4797,8 +4797,8 @@
 					<div class="ym-plan-mine-title-row">
 						<h3 class="ym-plan-flat-title ym-plan-flat-head" data-days-accent="${daysAccent}" data-toggle-plan-preview="${escapeHtml(code)}" data-plan-is-mine="1" data-plan-default-open="${defaultExpanded ? '1' : '0'}">${escapeHtml(displayTitle)}</h3>
 						<div class="ym-plan-mine-icon-actions">
-							<button type="button" class="ym-icon-btn ym-icon-btn-sm" data-edit-shiori-code="${escapeHtml(code)}" aria-label="編集" title="編集">${EDIT_PEN_SVG}</button>
-							${Number(pl.id) > 0 ? `<button type="button" class="ym-icon-btn ym-icon-btn-sm ym-plan-trash-btn" data-request-delete-shiori="${pl.id}" data-delete-shiori-code="${escapeHtml(code)}" data-delete-shiori-title="${escapeHtml(pl.title)}" aria-label="削除" title="削除">${TRASH_SVG}</button>` : ''}
+							<button type="button" class="ym-plan-mine-action-btn is-edit" data-edit-shiori-code="${escapeHtml(code)}" aria-label="編集" title="編集">${EDIT_PEN_SVG}</button>
+							${Number(pl.id) > 0 ? `<button type="button" class="ym-plan-mine-action-btn is-delete ym-plan-trash-btn" data-request-delete-shiori="${pl.id}" data-delete-shiori-code="${escapeHtml(code)}" data-delete-shiori-title="${escapeHtml(pl.title)}" aria-label="削除" title="削除">${TRASH_SVG}</button>` : ''}
 						</div>
 					</div>
 					<div class="ym-plan-mine-meta-row">
