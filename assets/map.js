@@ -2371,6 +2371,12 @@
 						<button type="button" class="ym-close-btn" data-close-modal="ym-confirm-modal">×</button>
 					</div>
 					<div id="ym-confirm-modal-body" class="ym-confirm-warn-box"></div>
+					<div id="ym-confirm-check-wrap" class="ym-confirm-check-wrap" style="display:none;">
+						<label class="ym-confirm-check-label" for="ym-confirm-check-input">
+							<input type="checkbox" id="ym-confirm-check-input">
+							<span id="ym-confirm-check-text"></span>
+						</label>
+					</div>
 					<div style="display:flex; gap:8px;">
 						<button type="button" id="ym-confirm-cancel-btn" class="ym-btn-secondary" style="flex:1;" data-close-modal="ym-confirm-modal">キャンセル</button>
 						<button type="button" id="ym-confirm-ok-btn" class="ym-btn-primary" style="flex:1;">実行する</button>
@@ -2753,11 +2759,11 @@
 			]
 		},
 		shiori: {
-			title: 'しおりの組みかた',
+			title: '旅のしおりの使い方',
 			lines: [
-				'候補の「配置」を押してタイムラインの空き枠をタップすると、時間割へすぐ入ります。',
-				'配置済みの予定は「編集」で時間やメモを変更でき、「×」で候補へ戻せます。',
-				'「カレンダー保存 (.ics)」や各予定の「Googleカレンダーへ追加」でスマホのカレンダーへ登録できます。'
+				'みんなのしおりを参考にしたり、「マイしおり」で時間軸の予定表を作れます。気になる店はしおりマークで候補に保存できます。',
+				'編集画面では、候補の「配置」から空き枠をタップして時間割へ入れられ、各予定の時間やメモも変更できます。',
+				'「カレンダー保存 (.ics)」や「Googleカレンダーへ追加」でスマホのカレンダーへ登録できます。'
 			]
 		},
 		mypage: {
@@ -3613,7 +3619,7 @@
 
 		return `
 			<div class="ym-toolbar-row ym-q-toolbar-row">
-				<span class="ym-count-label ym-count-with-help">募集 ${list.length}件 ${buildMiniHelpBtn('questions')}</span>
+				<span class="ym-count-label ym-count-with-help">${list.length}件 ${buildMiniHelpBtn('questions')}</span>
 				<div class="ym-q-toolbar-controls">
 					${showMyToggle ? `<button type="button" id="ym-toggle-my-questions-btn" class="ym-btn-secondary ym-toggle-btn ${state.onlyMyQuestions ? 'is-active' : ''}" aria-pressed="${state.onlyMyQuestions ? 'true' : 'false'}">自分の募集のみ</button>` : ''}
 					<select id="ym-filter-q-status" class="ym-sort-select" aria-label="募集状況">
@@ -4432,11 +4438,11 @@
 		panel.innerHTML = `
 			${picksBannerHtml}
 			<div class="ym-toolbar-row">
-				<span class="ym-count-label ym-count-with-help">スポット ${list.length}件 ${buildMiniHelpBtn('map')}</span>
+				<span class="ym-count-label ym-count-with-help">${list.length}件 ${buildMiniHelpBtn('map')}</span>
 				<div class="ym-spots-toolbar-actions">
-					<button type="button" id="ym-toggle-open-now-btn" class="ym-filter-chip ${state.onlyOpenNow ? 'active' : ''}">営業中のみ</button>
-					<button type="button" id="ym-live-day-open-toggle" class="ym-filter-chip ${state.onlyLiveDayOpen ? 'active' : ''}">ライブ日営業のみ</button>
-					<button type="button" id="ym-copy-picks-url-btn" class="ym-btn-secondary">リスト共有</button>
+					<button type="button" id="ym-toggle-open-now-btn" class="ym-btn-secondary ym-toggle-btn ${state.onlyOpenNow ? 'is-active' : ''}" aria-pressed="${state.onlyOpenNow ? 'true' : 'false'}">営業中のみ</button>
+					<button type="button" id="ym-live-day-open-toggle" class="ym-btn-secondary ym-toggle-btn ${state.onlyLiveDayOpen ? 'is-active' : ''}" aria-pressed="${state.onlyLiveDayOpen ? 'true' : 'false'}">ライブ日営業のみ</button>
+					<button type="button" id="ym-copy-picks-url-btn" class="ym-btn-secondary ym-toolbar-icon-btn" aria-label="リストを共有" title="リストを共有"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg></button>
 					<select id="ym-sort-spots" class="ym-sort-select" aria-label="並び替え">
 						<option value="newest" ${state.sortBy.spots === 'newest' ? 'selected' : ''}>新着順</option>
 						<option value="near_venue" ${state.sortBy.spots === 'near_venue' ? 'selected' : ''}>会場が近い順</option>
@@ -4867,10 +4873,11 @@
 
 		if (isMinePlans) {
 			let bodyHtml = '';
-			let countLabel = 'マイしおり';
+			let countLabel = '0件';
 
 			if (!isLoggedIn) {
 				const guestCodes = loadSavedJson(STORAGE_KEYS.guestShioriCodes, []).map(String).filter(Boolean);
+				countLabel = `${guestCodes.length}件`;
 				const guestCardsHtml = guestCodes.length
 					? guestCodes.map(code => `
 						<article class="ym-card">
@@ -4948,9 +4955,7 @@
 						}
 						return cmpUpdatedDesc(a, b);
 					});
-				countLabel = (qText && myPlans.length !== allMyPlans.length)
-					? `マイしおり ${myPlans.length}件（全${allMyPlans.length}件）`
-					: `マイしおり ${myPlans.length}件`;
+				countLabel = `${myPlans.length}件`;
 				bodyHtml = myPlans.length
 					? `<div class="ym-plan-flat-list">${myPlans.map((pl, idx) => renderPlanCardHtml(pl, true, myPlans.length <= 3 || idx === 0)).join('')}</div>`
 					: (allMyPlans.length > 0 && qText
@@ -4975,7 +4980,7 @@
 
 			panel.innerHTML = `
 				<div class="ym-toolbar-row ym-my-plans-toolbar">
-					<span class="ym-count-label">${countLabel}</span>
+					<span class="ym-count-label ym-count-with-help">${countLabel} ${buildMiniHelpBtn('shiori')}</span>
 					<div class="ym-my-plans-toolbar-actions">
 						${myPlansToggleBtnHtml}
 						${mySortSelectHtml}
@@ -5000,7 +5005,7 @@
 
 		panel.innerHTML = `
 			<div class="ym-toolbar-row ym-my-plans-toolbar">
-				<span class="ym-count-label">しおり ${publicFiltered.length}件</span>
+				<span class="ym-count-label ym-count-with-help">${publicFiltered.length}件 ${buildMiniHelpBtn('shiori')}</span>
 				<div class="ym-my-plans-toolbar-actions">
 					${myPlansToggleBtnHtml}
 					<select id="ym-sort-plans" class="ym-sort-select" aria-label="並び替え">
@@ -7398,18 +7403,46 @@
 	}
 
 	let pendingConfirmHandler = null;
+	let pendingConfirmRequiresCheck = false;
 
-	function openConfirmModal({ title = '確認', message = '', okLabel = '実行する', onConfirm = null } = {}) {
+	function resetConfirmModalState() {
+		const checkWrap = document.getElementById('ym-confirm-check-wrap');
+		const checkInput = document.getElementById('ym-confirm-check-input');
+		const okBtn = document.getElementById('ym-confirm-ok-btn');
+		pendingConfirmRequiresCheck = false;
+		if (checkInput) checkInput.checked = false;
+		if (checkWrap) checkWrap.style.display = 'none';
+		if (okBtn) {
+			okBtn.disabled = false;
+			okBtn.classList.remove('is-danger');
+		}
+	}
+
+	function openConfirmModal({ title = '確認', message = '', okLabel = '実行する', requireCheckLabel = '', danger = false, onConfirm = null } = {}) {
 		const modal = document.getElementById('ym-confirm-modal');
 		const titleEl = document.getElementById('ym-confirm-modal-title');
 		const bodyEl = document.getElementById('ym-confirm-modal-body');
 		const okBtn = document.getElementById('ym-confirm-ok-btn');
+		const checkWrap = document.getElementById('ym-confirm-check-wrap');
+		const checkInput = document.getElementById('ym-confirm-check-input');
+		const checkText = document.getElementById('ym-confirm-check-text');
 		if (!modal || !titleEl || !bodyEl || !okBtn) return;
 
+		resetConfirmModalState();
 		titleEl.textContent = title;
 		bodyEl.innerHTML = message;
 		okBtn.textContent = okLabel;
+		okBtn.classList.toggle('is-danger', Boolean(danger));
 		pendingConfirmHandler = onConfirm;
+
+		const hasCheck = Boolean(requireCheckLabel);
+		pendingConfirmRequiresCheck = hasCheck;
+		if (checkWrap && checkInput && checkText) {
+			checkInput.checked = false;
+			checkText.textContent = hasCheck ? String(requireCheckLabel) : '';
+			checkWrap.style.display = hasCheck ? '' : 'none';
+		}
+		okBtn.disabled = hasCheck;
 		modal.classList.add('open');
 	}
 
@@ -8312,8 +8345,10 @@
 			if (e.target.id === 'ym-delete-account-btn') {
 				openConfirmModal({
 					title: 'アカウントの削除',
-					message: 'アカウントを削除しますか？保存したしおり・しおり候補・いいねはすべて削除され、元に戻せません。（公開済みのスポットやコメントは匿名で残ります）',
+					message: 'アカウントを削除しますか？保存したマイしおり・しおり候補・いいねはすべて削除され、元に戻せません。（公開済みのスポットやコメントは匿名で残ります）',
 					okLabel: 'アカウントを削除する',
+					requireCheckLabel: 'マイしおり・いいねがすべて削除され、元に戻せないことを確認しました',
+					danger: true,
 					onConfirm: async () => {
 						if (state.deletingAccount) return;
 						state.deletingAccount = true;
@@ -8763,9 +8798,24 @@
 		}
 
 		// 確認モーダル＆共有プレビューモーダル
+		const confirmCheckInput = document.getElementById('ym-confirm-check-input');
+		if (confirmCheckInput) {
+			confirmCheckInput.addEventListener('change', e => {
+				const okBtn = document.getElementById('ym-confirm-ok-btn');
+				if (okBtn && pendingConfirmRequiresCheck) {
+					okBtn.disabled = !e.target.checked;
+				}
+			});
+		}
+
 		document.getElementById('ym-confirm-ok-btn').addEventListener('click', async e => {
+			const checkInput = document.getElementById('ym-confirm-check-input');
+			if (pendingConfirmRequiresCheck && (!checkInput || !checkInput.checked)) {
+				return;
+			}
 			const fn = pendingConfirmHandler;
 			if (!fn) {
+				resetConfirmModalState();
 				document.getElementById('ym-confirm-modal').classList.remove('open');
 				return;
 			}
@@ -8773,6 +8823,7 @@
 				try {
 					await fn();
 					pendingConfirmHandler = null;
+					resetConfirmModalState();
 					document.getElementById('ym-confirm-modal').classList.remove('open');
 				} catch (err) {
 					showToast(err.message, true);

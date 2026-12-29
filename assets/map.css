@@ -7067,6 +7067,14 @@ body.ym-fullscreen-body .ym-my-plans-toolbar {
 	gap: 8px;
 }
 
+body.ym-fullscreen-body .ym-count-with-help {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	white-space: nowrap;
+	flex-shrink: 0;
+}
+
 body.ym-fullscreen-body .ym-my-plans-toolbar .ym-count-label {
 	white-space: nowrap;
 	flex-shrink: 0;
@@ -7081,14 +7089,41 @@ body.ym-fullscreen-body .ym-my-plans-toolbar-actions {
 }
 
 body.ym-fullscreen-body .ym-toggle-btn,
-body.ym-fullscreen-body #ym-toggle-my-plans-btn {
+body.ym-fullscreen-body #ym-toggle-my-plans-btn,
+body.ym-fullscreen-body #ym-toggle-open-now-btn,
+body.ym-fullscreen-body #ym-live-day-open-toggle {
 	white-space: nowrap;
 	flex-shrink: 0;
 	width: auto;
 	max-width: none;
+	border-radius: 6px;
 	padding: 6px 10px;
 	font-size: 12.5px;
 	line-height: 1.2;
+	-webkit-tap-highlight-color: transparent;
+}
+
+body.ym-fullscreen-body .ym-toolbar-icon-btn,
+body.ym-fullscreen-body #ym-copy-picks-url-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	min-width: 32px;
+	height: 32px;
+	padding: 0;
+	border-radius: 6px;
+	flex-shrink: 0;
+	color: #333333;
+	-webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 480px) {
+	body.ym-fullscreen-body #ym-toggle-open-now-btn,
+	body.ym-fullscreen-body #ym-live-day-open-toggle {
+		padding: 6px 8px;
+		font-size: 11.5px;
+	}
 }
 
 body.ym-fullscreen-body #ym-sort-plans,
@@ -7115,6 +7150,43 @@ body.ym-fullscreen-body #ym-sort-my-plans {
 		font-size: 12px;
 		padding: 6px 22px 6px 8px;
 	}
+}
+
+.ym-confirm-check-wrap {
+	margin: 4px 0 8px;
+}
+
+.ym-confirm-check-label {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 8px 0;
+	font-size: 13px;
+	line-height: 1.5;
+	color: #333333;
+	cursor: pointer;
+	user-select: none;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.ym-confirm-check-label input[type="checkbox"] {
+	flex-shrink: 0;
+	width: 16px;
+	height: 16px;
+	margin: 3px 0 0;
+	accent-color: #b91c1c;
+	cursor: pointer;
+}
+
+body.ym-fullscreen-body #ym-confirm-ok-btn.is-danger {
+	background-color: #b91c1c;
+	border-color: #b91c1c;
+	color: #f7f7f7;
+}
+
+body.ym-fullscreen-body #ym-confirm-ok-btn:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
 }
 
 @media print {
