@@ -3423,24 +3423,30 @@
 				: `<button type="button" class="ym-btn-secondary" data-toggle-close-q="${q.id}" data-reopen="0">解決済みに</button>`)
 			: '';
 
+		const replyArrowSvg = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>';
 		const answersHtml = answers.length
-			? answers.map(({ spot, report }) => {
+			? `<div class="ym-answer-list">${answers.map(({ spot, report }) => {
 				const sCat = getCategoryObj(spot.category);
 				const photoUrl = getSpotPhotoUrl(spot);
 				const mapUrl = buildGoogleMapsPlaceUrl(spot.place_name, spot.google_place_id);
 				const isLiked = state.likedSpotIds.has(Number(spot.id));
 				const isBookmarked = isSpotBookmarkedOrInShiori(spot.id);
+				const catAccent = getCategoryAccentKey(spot.category);
 				return `
-					<div class="ym-answer-item" data-focus-spot-card="${spot.id}">
+					<div class="ym-answer-item" data-focus-spot-card="${spot.id}" data-cat-accent="${catAccent}">
+						<div class="ym-answer-reply-meta">
+							${replyArrowSvg}
+							<span>${escapeHtml(report.nickname || '名無しの遠征民')} さんの回答</span>
+							${sCat.shortLabel ? `<span>・${escapeHtml(sCat.shortLabel)}</span>` : ''}
+						</div>
 						<div class="ym-spot-card-layout">
 							<div class="ym-spot-card-main">
-								<div style="font-size:11px; color:var(--ym-color-text-muted); margin-bottom:2px;">${escapeHtml(sCat.shortLabel)}</div>
 								<div class="ym-title-rating-row" style="margin-bottom:3px;">
-									<strong class="ym-answer-spot-name ym-cat-accent-title" data-cat-accent="${getCategoryAccentKey(spot.category)}" style="font-size:14.5px;">${escapeHtml(spot.place_name)}</strong>
+									<strong class="ym-answer-spot-name ym-cat-accent-title" data-cat-accent="${catAccent}">${escapeHtml(spot.place_name)}</strong>
 									${renderRatingHtml(spot)}
 								</div>
 								${renderBusinessHoursHtml(spot, false)}
-								${report.comment ? `<div class="ym-comment-label">おすすめコメント・${escapeHtml(report.nickname || '名無しの遠征民')}</div><p class="ym-card-body">${escapeHtml(report.comment)}</p>` : ''}
+								${report.comment ? `<p class="ym-card-body">${escapeHtml(report.comment)}</p>` : ''}
 							</div>
 							${photoUrl ? `<div class="ym-spot-card-side"><div class="ym-spot-thumb-wrap"><img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(spot.place_name)}" class="ym-spot-thumb-img" loading="lazy">${getSpotUserPhotos(spot).length > 1 ? `<span class="ym-spot-photo-count">${getSpotUserPhotos(spot).length}枚</span>` : ''}</div></div>` : ''}
 						</div>
@@ -3463,7 +3469,7 @@
 						</div>
 					</div>
 				`;
-			}).join('')
+			}).join('')}</div>`
 			: '<p style="font-size:12.5px; color:var(--ym-color-text-muted); margin:0 0 8px;">まだ回答店舗はありません。最初の助っ人になりませんか？</p>';
 
 		const relatedQs = !hideCloseButton ? getRelatedQuestionsForQuestion(q) : [];
