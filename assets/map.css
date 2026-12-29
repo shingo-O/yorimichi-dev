@@ -7189,6 +7189,71 @@ body.ym-fullscreen-body #ym-confirm-ok-btn:disabled {
 	cursor: not-allowed;
 }
 
+/* マイページヘッダーのフラットアイコンボタン（戻る・設定） */
+body.ym-fullscreen-body .ym-mypage-flat-icon-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 38px;
+	min-height: 38px;
+	padding: 0;
+	background: transparent;
+	border: none;
+	border-radius: 8px;
+	box-shadow: none;
+	color: #333333;
+	cursor: pointer;
+	flex-shrink: 0;
+	-webkit-tap-highlight-color: transparent;
+	transition: background-color 0.15s ease;
+}
+
+body.ym-fullscreen-body .ym-mypage-flat-icon-btn:hover,
+body.ym-fullscreen-body .ym-mypage-flat-icon-btn:active {
+	background-color: #f0f0f0;
+}
+
+/* 旅のしおり候補地リスト：ジャンル別カラーアンダーライン（複数行対応） */
+body.ym-fullscreen-body .ym-candidate-chip-name[data-cat-accent] {
+	display: inline;
+	text-decoration-line: underline;
+	text-decoration-color: var(--ym-accent-bar-color, #d0d0d0);
+	text-decoration-thickness: 1.5px;
+	text-underline-offset: 3px;
+	text-decoration-skip-ink: none;
+	line-height: 1.5;
+}
+
+body.ym-fullscreen-body .ym-candidate-chip-name[data-cat-accent="other"],
+body.ym-fullscreen-body .ym-candidate-chip-name[data-cat-accent="all"],
+body.ym-fullscreen-body .ym-candidate-chip-name[data-cat-accent=""] {
+	text-decoration-color: #d0d0d0;
+}
+
+/* しおり画面の共有フラットアイコンボタン（脱カード） */
+body.ym-fullscreen-body .ym-shiori-flat-icon-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 36px;
+	min-height: 36px;
+	padding: 0 6px;
+	background: transparent;
+	border: none;
+	border-radius: 8px;
+	box-shadow: none;
+	color: #333333;
+	cursor: pointer;
+	flex-shrink: 0;
+	-webkit-tap-highlight-color: transparent;
+	transition: background-color 0.15s ease;
+}
+
+body.ym-fullscreen-body .ym-shiori-flat-icon-btn:hover,
+body.ym-fullscreen-body .ym-shiori-flat-icon-btn:active {
+	background-color: #f0f0f0;
+}
+
 @media print {
 	body.ym-printing-shiori .ym-app-shell,
 	body.ym-printing-shiori .ym-modal-backdrop:not(#ym-shiori-share-modal),

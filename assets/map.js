@@ -4661,13 +4661,12 @@
 						${(isPrivatePlace && it.place && it.place.place_name) ? `<div style="font-size:11.5px; color:var(--ym-color-text); margin-bottom:4px;">場所: <strong>${escapeHtml(it.place.place_name)}</strong> <span style="font-size:10.5px; color:var(--ym-color-text-muted);">（しおり限定）</span></div>` : ''}
 						${hoursHtml}
 						${memoText ? `<div style="font-size:12px; color:var(--ym-color-text); margin:4px 0 6px; white-space:pre-wrap;">${escapeHtml(memoText)}</div>` : ''}
-						<div style="display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-top:4px;">
+						<div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:4px;">
 							<div style="display:flex; gap:6px; flex-wrap:wrap;">
 								${placeUrl ? `<a href="${placeUrl}" target="_blank" rel="noopener noreferrer" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;">Googleマップ ↗</a>` : ''}
 								${routeUrl ? `<a href="${routeUrl}" target="_blank" rel="noopener noreferrer" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;">経路 ↗</a>` : ''}
 								${buildGcalItemLinkHtml(plan, it, spot, false)}
 							</div>
-							<button type="button" class="ym-btn-secondary" style="padding:4px 9px; font-size:11px;" ${closeAttr}>閉じる</button>
 						</div>
 					</div>
 				` : '';
@@ -5284,8 +5283,7 @@
 					<div class="ym-candidate-chip-wrap">
 						<div class="ym-candidate-chip ${isTapSelected ? 'selected-for-tap' : ''} ${isDetailExpanded ? 'is-detail-open' : ''}">
 							<button type="button" class="ym-candidate-chip-label ym-candidate-chip-trigger" data-toggle-candidate-detail="${escapeHtml(key)}" aria-expanded="${isDetailExpanded ? 'true' : 'false'}">
-								<span class="ym-candidate-chip-bar" data-cat-accent="${accent}" aria-hidden="true"></span>
-								<span class="ym-candidate-chip-name">${escapeHtml(label)}</span>
+								<span class="ym-candidate-chip-name" data-cat-accent="${accent}">${escapeHtml(label)}</span>
 								<span class="ym-candidate-chip-genre">${escapeHtml(genreLabel)}</span>
 							</button>
 							<div class="ym-candidate-chip-actions">
@@ -5645,8 +5643,8 @@
 						? `
 							<div class="ym-shiori-top-actions" style="width:100%;">
 								<div class="ym-shiori-top-actions-main">
-									${isMypageFs ? '<button type="button" id="ym-mypage-shiori-back-btn" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;">← マイページ一覧へ戻る</button>' : ''}
-									<button type="button" id="ym-shiori-share-preview-btn" class="ym-icon-btn ym-icon-btn-sm" aria-label="共有" title="共有・印刷表示">${SHARE_SVG}</button>
+									${isMypageFs ? '<button type="button" id="ym-mypage-shiori-back-btn" class="ym-mypage-flat-icon-btn" aria-label="マイページ一覧へ戻る" title="マイページ一覧へ戻る"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button>' : ''}
+									<button type="button" id="ym-shiori-share-preview-btn" class="ym-shiori-flat-icon-btn" aria-label="共有" title="共有・印刷表示">${SHARE_SVG}</button>
 									<button type="button" class="ym-btn-secondary" data-open-gcal-export="1" style="padding:6px 10px; font-size:12px;">カレンダー保存 (.ics)</button>
 									<button type="button" class="ym-btn-primary ym-shiori-save-btn" style="padding:6px 12px; font-size:12px;" data-finish-shiori-edit="1">編集を終える</button>
 									${saveBadgeHtml}
@@ -5657,12 +5655,12 @@
 						: `
 							<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
 								${isMypageFs
-									? '<button type="button" id="ym-mypage-shiori-back-btn" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;">← マイページ一覧へ戻る</button>'
+									? '<button type="button" id="ym-mypage-shiori-back-btn" class="ym-mypage-flat-icon-btn" aria-label="マイページ一覧へ戻る" title="マイページ一覧へ戻る"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button>'
 									: '<button type="button" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;" data-back-to-shiori-list="1">← しおり一覧へ戻る</button>'}
 							</div>
 							<div class="ym-shiori-top-actions">
 								<div class="ym-shiori-top-actions-main">
-									<button type="button" id="ym-shiori-share-preview-btn" class="ym-icon-btn ym-icon-btn-sm" aria-label="共有" title="共有・印刷表示">${SHARE_SVG}</button>
+									<button type="button" id="ym-shiori-share-preview-btn" class="ym-shiori-flat-icon-btn" aria-label="共有" title="共有・印刷表示">${SHARE_SVG}</button>
 									<button type="button" class="ym-btn-secondary" data-open-gcal-export="1" style="padding:6px 10px; font-size:12px;">カレンダー保存 (.ics)</button>
 									${!owner ? `<button type="button" class="ym-icon-btn ${state.likedPlanIds.has(Number(plan.id)) ? 'is-active' : ''}" data-like-shiori-code="${escapeHtml(plan.share_code)}" aria-label="いいね">${state.likedPlanIds.has(Number(plan.id)) ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${plan.likes_count || 0}</span></button>` : ''}
 									${!owner ? `<button type="button" class="ym-btn-primary" style="padding:7px 12px; font-size:12px;" data-clone-shiori-code="${escapeHtml(plan.share_code)}">コピーして使う</button>` : ''}
@@ -7380,12 +7378,13 @@
 			`;
 		}
 
-		const gearIconSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+		const backArrowIconSvg = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>';
+		const gearIconSvg = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
 		container.innerHTML = `
 			<div class="ym-mypage-topbar">
-				<button type="button" id="ym-mypage-back-btn" class="ym-btn-secondary">← マップへ戻る</button>
+				<button type="button" id="ym-mypage-back-btn" class="ym-mypage-flat-icon-btn" aria-label="マップへ戻る" title="マップへ戻る">${backArrowIconSvg}</button>
 				<strong class="ym-mypage-topbar-title">${escapeHtml(u.display_name || u.username)} のマイページ ${buildMiniHelpBtn('mypage')}</strong>
-				<button type="button" id="ym-mypage-settings-btn" class="ym-btn-secondary ym-mypage-settings-btn" aria-label="アカウント設定">${gearIconSvg}<span>設定</span></button>
+				<button type="button" id="ym-mypage-settings-btn" class="ym-mypage-flat-icon-btn" aria-label="アカウント設定" title="アカウント設定">${gearIconSvg}</button>
 			</div>
 
 			<div class="ym-mypage-main-card">
@@ -8557,7 +8556,7 @@
 				}
 			});
 			mypageEl.addEventListener('click', async e => {
-				if (e.target.id === 'ym-mypage-back-btn') {
+				if (e.target.closest('#ym-mypage-back-btn')) {
 					await exitMypageView(true);
 					return;
 				}
@@ -8616,7 +8615,7 @@
 					renderMypageView();
 					return;
 				}
-				if (e.target.id === 'ym-mypage-shiori-back-btn') {
+				if (e.target.closest('#ym-mypage-shiori-back-btn')) {
 					e.stopPropagation();
 					if (isShioriEditing()) {
 						await flushActiveShioriEdits(mypageEl);
@@ -8629,6 +8628,50 @@
 					window.history.replaceState({ ymView: 'mypage' }, '', url.toString());
 					renderMypageView();
 					return;
+				}
+				const mpPreviewTabBtn = e.target.closest('[data-plan-preview-tab]');
+				if (mpPreviewTabBtn) {
+					e.stopPropagation();
+					const code = mpPreviewTabBtn.dataset.planPreviewCode || '';
+					const tabVal = mpPreviewTabBtn.dataset.planPreviewTab || 'all';
+					if (code) {
+						state.planPreviewTabByCode[code] = tabVal;
+						state.planPreviewOpenDetailKey = '';
+						renderMypageView();
+					}
+					return;
+				}
+				const mpClosePreviewBtn = e.target.closest('[data-close-preview-detail]');
+				if (mpClosePreviewBtn) {
+					e.stopPropagation();
+					state.planPreviewOpenDetailKey = '';
+					renderMypageView();
+					return;
+				}
+				const mpOpenPreviewEl = e.target.closest('[data-open-preview-detail]');
+				if (mpOpenPreviewEl && !e.target.closest('button') && !e.target.closest('a') && !e.target.closest('.ym-cal-inline-detail')) {
+					e.stopPropagation();
+					const key = mpOpenPreviewEl.dataset.openPreviewDetail || '';
+					state.planPreviewOpenDetailKey = (state.planPreviewOpenDetailKey === key) ? '' : key;
+					renderMypageView();
+					return;
+				}
+				if (state.mypageShioriFullscreen) {
+					const mpCloseSlotBtn = e.target.closest('[data-close-slot-detail]');
+					if (mpCloseSlotBtn) {
+						e.stopPropagation();
+						state.selectedShioriSlot = '';
+						renderMypageView();
+						return;
+					}
+					const mpOpenSlotEl = e.target.closest('[data-open-slot-detail]');
+					if (mpOpenSlotEl && !e.target.closest('button') && !e.target.closest('a') && !e.target.closest('.ym-cal-inline-detail')) {
+						e.stopPropagation();
+						const slotKey = mpOpenSlotEl.dataset.openSlotDetail || '';
+						state.selectedShioriSlot = (state.selectedShioriSlot === slotKey) ? '' : slotKey;
+						renderMypageView();
+						return;
+					}
 				}
 				const togglePublicBtn = e.target.closest('[data-mypage-toggle-public]');
 				if (togglePublicBtn) {
@@ -10637,7 +10680,7 @@
 				return;
 			}
 
-			if (e.target.id === 'ym-shiori-share-preview-btn' && state.activeShiori) {
+			if (e.target.closest('#ym-shiori-share-preview-btn') && state.activeShiori) {
 				rootEl.querySelectorAll('[data-slot-memo-idx]').forEach(ta => {
 					const idx = Number(ta.dataset.slotMemoIdx);
 					if (state.activeShiori.items && state.activeShiori.items[idx]) {
