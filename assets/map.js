@@ -3621,7 +3621,7 @@
 			<div class="ym-toolbar-row ym-q-toolbar-row">
 				<span class="ym-count-label ym-count-with-help">${list.length}件 ${buildMiniHelpBtn('questions')}</span>
 				<div class="ym-q-toolbar-controls">
-					${showMyToggle ? `<button type="button" id="ym-toggle-my-questions-btn" class="ym-btn-secondary ym-toggle-btn ${state.onlyMyQuestions ? 'is-active' : ''}" aria-pressed="${state.onlyMyQuestions ? 'true' : 'false'}">自分の募集のみ</button>` : ''}
+					${showMyToggle ? `<button type="button" id="ym-toggle-my-questions-btn" class="ym-btn-secondary ym-toggle-btn ${state.onlyMyQuestions ? 'is-active' : ''}" aria-pressed="${state.onlyMyQuestions ? 'true' : 'false'}">自分の募集</button>` : ''}
 					<select id="ym-filter-q-status" class="ym-sort-select" aria-label="募集状況">
 						<option value="all" ${(state.questionStatusFilter || 'all') === 'all' ? 'selected' : ''}>すべて</option>
 						<option value="open" ${state.questionStatusFilter === 'open' ? 'selected' : ''}>募集中</option>
