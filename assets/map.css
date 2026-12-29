@@ -6587,13 +6587,6 @@ body.ym-fullscreen-body .ym-mp-flat-row.is-expanded {
 }
 
 /* 内側の展開詳細エリアは4辺カード枠を付けず区切り線＋控えめな背景差のみ */
-body.ym-fullscreen-body .ym-question-card .ym-q-accordion-panel {
-	border-top: 1px solid #e6e6e6;
-	border-right: none;
-	border-bottom: none;
-	border-radius: 0;
-}
-
 body.ym-fullscreen-body .ym-mp-flat-row .ym-mp-flat-detail,
 body.ym-fullscreen-body .ym-plan-flat-item .ym-plan-flat-preview {
 	border-top: 1px solid #e6e6e6;
@@ -6605,12 +6598,119 @@ body.ym-fullscreen-body .ym-plan-flat-item .ym-plan-flat-preview {
 	padding-top: 8px;
 }
 
+/* ==========================================================================
+   13. お助け募集・回答店舗エリア刷新（案A：帯見出し＋フラットリスト / 案C：コンパクト化）
+   ========================================================================== */
+body.ym-fullscreen-body .ym-q-accordion-panel {
+	border: none;
+	border-left: none;
+	border-radius: 0;
+	background: transparent;
+	margin: 10px -12px 0;
+	padding: 0;
+}
+
+body.ym-fullscreen-body .ym-mp-flat-detail .ym-q-accordion-panel {
+	margin: 0;
+}
+
+body.ym-fullscreen-body .ym-q-accordion-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 8px;
+	background-color: #f2f2f2;
+	border-top: 1px solid #e6e6e6;
+	border-bottom: 1px solid #e6e6e6;
+	padding: 7px 12px;
+	margin: 0;
+}
+
+body.ym-fullscreen-body .ym-q-accordion-head strong {
+	font-size: 12.5px;
+	font-weight: 600;
+	color: #444444;
+	line-height: 1.3;
+}
+
+body.ym-fullscreen-body .ym-q-accordion-head .ym-btn-secondary {
+	padding: 4px 9px;
+	font-size: 11.5px;
+	min-height: 28px;
+	line-height: 1.2;
+}
+
+body.ym-fullscreen-body .ym-q-accordion-panel > p {
+	margin: 0;
+	padding: 10px 12px;
+	font-size: 12.5px;
+	color: #777777;
+}
+
+body.ym-fullscreen-body .ym-answer-item {
+	border: none;
+	border-bottom: 1px solid #eaeaea;
+	border-radius: 0;
+	background: transparent;
+	margin: 0;
+	padding: 10px 12px;
+	box-shadow: none;
+}
+
+body.ym-fullscreen-body .ym-answer-item:hover {
+	background: transparent;
+	border-color: #eaeaea;
+}
+
+body.ym-fullscreen-body .ym-answer-item:last-of-type {
+	border-bottom: none;
+	padding-bottom: 2px;
+}
+
+body.ym-fullscreen-body .ym-answer-item .ym-card-body {
+	margin: 3px 0 4px;
+}
+
+body.ym-fullscreen-body .ym-answer-item .ym-comment-label {
+	margin-top: 4px;
+	margin-bottom: 2px;
+}
+
+body.ym-fullscreen-body .ym-answer-item .ym-spot-bottom-actions {
+	margin-top: 4px;
+	padding-top: 4px;
+	border-top: 1px solid #eeeeee;
+}
+
+body.ym-fullscreen-body .ym-q-accordion-panel .ym-q-related-section {
+	margin-top: 6px;
+	padding: 8px 12px 0;
+}
+
 @media (max-width: 600px) {
 	body.ym-fullscreen-body .ym-spot-card,
 	body.ym-fullscreen-body .ym-question-card,
 	body.ym-fullscreen-body .ym-plan-flat-item,
 	body.ym-fullscreen-body .ym-mp-flat-row {
 		padding: 10px 11px;
+	}
+	body.ym-fullscreen-body .ym-q-accordion-panel {
+		margin: 10px -11px 0;
+	}
+	body.ym-fullscreen-body .ym-mp-flat-detail .ym-q-accordion-panel {
+		margin: 0;
+	}
+	body.ym-fullscreen-body .ym-q-accordion-head {
+		padding: 7px 11px;
+	}
+	body.ym-fullscreen-body .ym-answer-item {
+		padding: 10px 11px;
+	}
+	body.ym-fullscreen-body .ym-q-accordion-panel > p {
+		padding: 10px 11px;
+	}
+	body.ym-fullscreen-body .ym-q-accordion-panel .ym-q-related-section {
+		padding: 8px 11px 0;
 	}
 }
 
