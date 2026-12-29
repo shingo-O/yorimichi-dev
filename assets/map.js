@@ -320,6 +320,8 @@
 		myPlansCollapsedCodes: new Set(),
 		myPlansExpandedCodes: new Set(),
 		mypageShioriFullscreen: false,
+		mypageShioriDefaultExpandAll: false,
+		mypageShioriCollapsedDetailKeys: new Set(),
 		shioriZoom: 60,
 		selectedShioriSlot: '',
 		shioriSaveState: '',
@@ -4599,6 +4601,8 @@
 		}
 
 		const openDetailKey = String(options.openDetailKey || '');
+		const defaultExpandAll = Boolean(options.defaultExpandAll);
+		const collapsedDetailKeys = options.collapsedDetailKeys instanceof Set ? options.collapsedDetailKeys : null;
 		const openAttr = mode === 'workspace' ? 'data-open-slot-detail' : 'data-open-preview-detail';
 		const closeAttr = mode === 'workspace' ? 'data-close-slot-detail="1"' : 'data-close-preview-detail="1"';
 		const keyPrefix = mode === 'workspace' ? 'view' : `prev:${plan.share_code || plan.id}`;
@@ -4647,7 +4651,9 @@
 				const hasRange = Boolean(endHm && endMin !== null && startMin !== null && endMin > startMin);
 
 				const detailKey = `${keyPrefix}:d${dayNum}:${idx}`;
-				const isOpen = openDetailKey === detailKey;
+				const isOpen = defaultExpandAll
+					? !(collapsedDetailKeys && collapsedDetailKeys.has(detailKey))
+					: (openDetailKey === detailKey);
 				const memoText = String(it.memo || '').trim();
 				const routeUrl = resolveItemRouteLink(it, spot, v);
 				const placeUrl = isPrivatePlace ? buildGoogleMapsPlaceUrl(it.place) : '';
@@ -5568,7 +5574,9 @@
 			mode: 'workspace',
 			includeTabs: false,
 			viewTab: state.activeShioriDay,
-			openDetailKey: state.selectedShioriSlot
+			openDetailKey: state.selectedShioriSlot,
+			defaultExpandAll: Boolean(isMypageFs && state.mypageShioriDefaultExpandAll),
+			collapsedDetailKeys: state.mypageShioriCollapsedDetailKeys
 		});
 
 		const privateSpots = (plan.extra && Array.isArray(plan.extra.private_spots)) ? plan.extra.private_spots : [];
@@ -5601,7 +5609,9 @@
 					mode: 'workspace',
 					includeTabs: false,
 					viewTab: 'matrix',
-					openDetailKey: state.selectedShioriSlot
+					openDetailKey: state.selectedShioriSlot,
+					defaultExpandAll: Boolean(isMypageFs && state.mypageShioriDefaultExpandAll),
+					collapsedDetailKeys: state.mypageShioriCollapsedDetailKeys
 				}))
 			: (isEditMode
 				? `
@@ -8632,6 +8642,8 @@
 						await flushActiveShioriEdits(mypageEl);
 					}
 					state.mypageShioriFullscreen = false;
+					state.mypageShioriDefaultExpandAll = false;
+					state.mypageShioriCollapsedDetailKeys = new Set();
 					state.shioriMode = 'view';
 					state.selectedShioriSlot = '';
 					const url = new URL(window.location.href);
@@ -8679,7 +8691,15 @@
 					if (mpOpenSlotEl && !e.target.closest('button') && !e.target.closest('a') && !e.target.closest('.ym-cal-inline-detail')) {
 						e.stopPropagation();
 						const slotKey = mpOpenSlotEl.dataset.openSlotDetail || '';
-						state.selectedShioriSlot = (state.selectedShioriSlot === slotKey) ? '' : slotKey;
+						if (state.mypageShioriDefaultExpandAll && slotKey) {
+							if (state.mypageShioriCollapsedDetailKeys.has(slotKey)) {
+								state.mypageShioriCollapsedDetailKeys.delete(slotKey);
+							} else {
+								state.mypageShioriCollapsedDetailKeys.add(slotKey);
+							}
+						} else {
+							state.selectedShioriSlot = (state.selectedShioriSlot === slotKey) ? '' : slotKey;
+						}
 						renderMypageView();
 						return;
 					}
@@ -8739,6 +8759,8 @@
 							state.shioriViewMode = initView.viewMode;
 							state.shioriMode = 'view';
 							state.selectedShioriSlot = '';
+							state.mypageShioriDefaultExpandAll = true;
+							state.mypageShioriCollapsedDetailKeys = new Set();
 							state.selectedCandidateKey = null;
 		state.expandedCandidateKey = null;
 							state.mypageShioriFullscreen = true;
