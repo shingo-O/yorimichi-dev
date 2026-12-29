@@ -5638,27 +5638,25 @@
 
 		panel.innerHTML = `
 			<div class="ym-shiori-workspace">
-				<div class="ym-shiori-top-nav">
+				<div class="ym-shiori-top-nav ${isMypageFs ? 'is-mypage-fs' : ''}">
 					${isEditMode
 						? `
-							<div class="ym-shiori-top-actions" style="width:100%;">
+							<div class="ym-shiori-top-actions ym-shiori-top-row-single" style="width:100%;">
+								${isMypageFs ? '<button type="button" id="ym-mypage-shiori-back-btn" class="ym-mypage-flat-icon-btn" aria-label="マイページ一覧へ戻る" title="マイページ一覧へ戻る"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button>' : ''}
 								<div class="ym-shiori-top-actions-main">
-									${isMypageFs ? '<button type="button" id="ym-mypage-shiori-back-btn" class="ym-mypage-flat-icon-btn" aria-label="マイページ一覧へ戻る" title="マイページ一覧へ戻る"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button>' : ''}
 									<button type="button" id="ym-shiori-share-preview-btn" class="ym-shiori-flat-icon-btn" aria-label="共有" title="共有・印刷表示">${SHARE_SVG}</button>
 									<button type="button" class="ym-btn-secondary" data-open-gcal-export="1" style="padding:6px 10px; font-size:12px;">カレンダー保存 (.ics)</button>
 									<button type="button" class="ym-btn-primary ym-shiori-save-btn" style="padding:6px 12px; font-size:12px;" data-finish-shiori-edit="1">編集を終える</button>
 									${saveBadgeHtml}
+									${Number(plan.id) > 0 ? `<button type="button" class="ym-icon-btn ym-icon-btn-sm ym-plan-trash-btn ym-shiori-delete-icon-btn" data-request-delete-shiori="${plan.id}" data-delete-shiori-code="${escapeHtml(plan.share_code || '')}" data-delete-shiori-title="${escapeHtml(plan.title)}" aria-label="しおりを削除" title="しおりを削除">${TRASH_SVG}</button>` : ''}
 								</div>
-								${Number(plan.id) > 0 ? `<button type="button" class="ym-icon-btn ym-icon-btn-sm ym-plan-trash-btn ym-shiori-delete-icon-btn" data-request-delete-shiori="${plan.id}" data-delete-shiori-code="${escapeHtml(plan.share_code || '')}" data-delete-shiori-title="${escapeHtml(plan.title)}" aria-label="しおりを削除" title="しおりを削除">${TRASH_SVG}</button>` : ''}
 							</div>
 						`
 						: `
-							<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+							<div class="ym-shiori-top-actions ${isMypageFs ? 'ym-shiori-top-row-single' : ''}" style="width:100%;">
 								${isMypageFs
 									? '<button type="button" id="ym-mypage-shiori-back-btn" class="ym-mypage-flat-icon-btn" aria-label="マイページ一覧へ戻る" title="マイページ一覧へ戻る"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button>'
 									: '<button type="button" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;" data-back-to-shiori-list="1">← しおり一覧へ戻る</button>'}
-							</div>
-							<div class="ym-shiori-top-actions">
 								<div class="ym-shiori-top-actions-main">
 									<button type="button" id="ym-shiori-share-preview-btn" class="ym-shiori-flat-icon-btn" aria-label="共有" title="共有・印刷表示">${SHARE_SVG}</button>
 									<button type="button" class="ym-btn-secondary" data-open-gcal-export="1" style="padding:6px 10px; font-size:12px;">カレンダー保存 (.ics)</button>

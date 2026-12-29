@@ -7254,6 +7254,45 @@ body.ym-fullscreen-body .ym-shiori-flat-icon-btn:active {
 	background-color: #f0f0f0;
 }
 
+/* マイページ全面しおり画面の上部ヘッダーバー 1行統一 */
+body.ym-fullscreen-body .ym-shiori-top-nav.is-mypage-fs .ym-shiori-top-row-single {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: nowrap;
+	gap: 6px;
+	width: 100%;
+}
+
+body.ym-fullscreen-body .ym-shiori-top-nav.is-mypage-fs .ym-shiori-top-actions-main {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	flex-wrap: nowrap;
+	gap: 6px;
+	min-width: 0;
+}
+
+body.ym-fullscreen-body .ym-shiori-top-nav.is-mypage-fs button {
+	white-space: nowrap;
+	flex-shrink: 0;
+}
+
+@media (max-width: 480px) {
+	body.ym-fullscreen-body .ym-shiori-top-nav.is-mypage-fs #ym-mypage-shiori-back-btn,
+	body.ym-fullscreen-body .ym-shiori-top-nav.is-mypage-fs #ym-shiori-share-preview-btn {
+		min-width: 34px;
+		min-height: 34px;
+		padding: 0 4px;
+	}
+	body.ym-fullscreen-body .ym-shiori-top-nav.is-mypage-fs .ym-btn-secondary,
+	body.ym-fullscreen-body .ym-shiori-top-nav.is-mypage-fs .ym-btn-primary {
+		font-size: 12px;
+		padding: 6px 9px;
+		line-height: 1.2;
+	}
+}
+
 @media print {
 	body.ym-printing-shiori .ym-app-shell,
 	body.ym-printing-shiori .ym-modal-backdrop:not(#ym-shiori-share-modal),
