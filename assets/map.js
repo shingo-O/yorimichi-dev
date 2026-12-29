@@ -3568,12 +3568,12 @@
 							<span style="font-size:11.5px; font-weight:700; color:var(--ym-color-text); flex-shrink:0;">回答 ${answers.length}件 ${isExpanded ? '▲' : '▼'}</span>
 						</div>
 						<h3 class="ym-card-title ym-cat-accent-title" data-cat-accent="${getCategoryAccentKey(q.category)}">${escapeHtml(q.title)}</h3>
-						${q.body ? `<p class="ym-card-body">${escapeHtml(q.body)}</p>` : ''}
-						${extraTags.length ? `<div class="ym-static-tags-wrap">${extraTags.map(t => `<span class="ym-static-tag">${escapeHtml(t)}</span>`).join('')}</div>` : ''}
-						<div class="ym-card-meta">
-							<span>投稿: ${escapeHtml(q.nickname || '名無しの遠征民')}</span>
+						<div class="ym-card-meta ym-q-author-row">
+							<span class="ym-comment-label">投稿・${escapeHtml(q.nickname || '名無しの遠征民')}</span>
 							<span>${isExpanded ? 'タップで閉じる' : 'タップで回答＆地図'}</span>
 						</div>
+						${q.body ? `<p class="ym-card-body">${escapeHtml(q.body)}</p>` : ''}
+						${extraTags.length ? `<div class="ym-static-tags-wrap">${extraTags.map(t => `<span class="ym-static-tag">${escapeHtml(t)}</span>`).join('')}</div>` : ''}
 						<div class="ym-card-actions">
 							${!isEffectivelyClosed
 								? `<button type="button" class="ym-flat-action-btn ym-answer-action-btn" data-answer-question="${q.id}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>回答する</span></button>`
@@ -4371,9 +4371,9 @@
 								? `<div style="font-size:12px; margin-bottom:6px;">
 									<strong>追記レポ（${reports.length}件）</strong>
 									${reports.slice(0, 5).map(r => `
-										<div style="margin-top:4px; padding:5px 7px; background:var(--ym-color-bg-base); border-radius:4px;">
-											<div>${escapeHtml(r.comment)}</div>
-											<div style="font-size:10.5px; color:var(--ym-color-text-muted); margin-top:2px;">by ${escapeHtml(r.nickname || '名無しの遠征民')}</div>
+										<div style="margin-top:6px; padding:6px 8px; background:var(--ym-color-bg-base); border-radius:4px;">
+											<div class="ym-comment-label" style="margin-top:0;">追記レポ・${escapeHtml(r.nickname || '名無しの遠征民')}</div>
+											<p class="ym-card-body" style="margin:0;">${escapeHtml(r.comment)}</p>
 										</div>
 									`).join('')}
 								   </div>`

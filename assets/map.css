@@ -6753,8 +6753,30 @@ body.ym-fullscreen-body .ym-mypage-item-title[data-days-accent] {
 	padding: 0 0 4px 0;
 	border-bottom: 2px solid var(--ym-accent-bar-color, #d0d0d0);
 	display: inline-block;
+	flex: 0 1 auto;
+	width: fit-content;
 	max-width: 100%;
 	box-sizing: border-box;
+}
+
+body.ym-fullscreen-body .ym-plan-mine-title-row,
+body.ym-fullscreen-body .ym-mp-flat-row-head {
+	justify-content: space-between;
+}
+
+body.ym-fullscreen-body .ym-plan-flat-actions,
+body.ym-fullscreen-body .ym-mp-flat-actions {
+	margin-left: auto;
+	flex-shrink: 0;
+}
+
+body.ym-fullscreen-body .ym-q-author-row {
+	margin-top: 0;
+	margin-bottom: 3px;
+}
+
+body.ym-fullscreen-body .ym-q-author-row .ym-comment-label {
+	margin: 0;
 }
 
 body.ym-fullscreen-body .ym-cat-accent-title[data-cat-accent="other"],
