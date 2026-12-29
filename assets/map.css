@@ -7058,6 +7058,65 @@ body.ym-fullscreen-body .ym-q-accordion-panel .ym-q-related-head {
 	border-bottom: 1px solid #eaeaea;
 }
 
+/* 旅のしおりツールバー 1行固定 ＆ 「マイしおり」ボタン折り返し禁止 */
+body.ym-fullscreen-body .ym-my-plans-toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: nowrap;
+	gap: 8px;
+}
+
+body.ym-fullscreen-body .ym-my-plans-toolbar .ym-count-label {
+	white-space: nowrap;
+	flex-shrink: 0;
+}
+
+body.ym-fullscreen-body .ym-my-plans-toolbar-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: nowrap;
+	gap: 6px;
+	min-width: 0;
+}
+
+body.ym-fullscreen-body .ym-toggle-btn,
+body.ym-fullscreen-body #ym-toggle-my-plans-btn {
+	white-space: nowrap;
+	flex-shrink: 0;
+	width: auto;
+	max-width: none;
+	padding: 6px 10px;
+	font-size: 12.5px;
+	line-height: 1.2;
+}
+
+body.ym-fullscreen-body #ym-sort-plans,
+body.ym-fullscreen-body #ym-sort-my-plans {
+	min-width: 0;
+	max-width: 135px;
+	font-size: 12px;
+	padding: 6px 24px 6px 8px;
+	text-overflow: ellipsis;
+}
+
+@media (max-width: 480px) {
+	body.ym-fullscreen-body .ym-my-plans-toolbar {
+		flex-wrap: nowrap;
+		gap: 6px;
+	}
+	body.ym-fullscreen-body #ym-toggle-my-plans-btn {
+		padding: 6px 9px;
+		font-size: 12px;
+	}
+	body.ym-fullscreen-body #ym-sort-plans,
+	body.ym-fullscreen-body #ym-sort-my-plans {
+		max-width: 124px;
+		font-size: 12px;
+		padding: 6px 22px 6px 8px;
+	}
+}
+
 @media print {
 	body.ym-printing-shiori .ym-app-shell,
 	body.ym-printing-shiori .ym-modal-backdrop:not(#ym-shiori-share-modal),
