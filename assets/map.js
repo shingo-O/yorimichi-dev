@@ -4776,18 +4776,15 @@
 		metaParts.push(`${pl.days_count || 1}日間`);
 		metaParts.push(`予定 ${scheduledCount}件${candidateCount > 0 ? `（候補 ${candidateCount}件）` : ''}`);
 
-		let previewHtml = '';
-		if (isExpanded) {
-			const scheduleHtml = (!hasItemsArr && Number(pl.item_count || 0) > 0)
-				? '<div class="ym-shiori-view-empty">予定を読み込み中...</div>'
-				: renderShioriViewScheduleHtml(pl, {
-					mode: 'preview',
-					includeTabs: true,
-					viewTab: state.planPreviewTabByCode[code],
-					openDetailKey: state.planPreviewOpenDetailKey
-				});
-			previewHtml = `<div class="ym-plan-flat-preview">${scheduleHtml}</div>`;
-		}
+		const scheduleHtml = (!hasItemsArr && Number(pl.item_count || 0) > 0)
+			? '<div class="ym-shiori-view-empty">予定を読み込み中...</div>'
+			: renderShioriViewScheduleHtml(pl, {
+				mode: 'preview',
+				includeTabs: true,
+				viewTab: state.planPreviewTabByCode[code],
+				openDetailKey: state.planPreviewOpenDetailKey
+			});
+		const previewHtml = `<div class="ym-plan-flat-preview">${scheduleHtml}</div>`;
 
 		const daysAccent = getPlanDaysAccentKey(pl.days_count);
 		if (isMine) {
@@ -4795,7 +4792,7 @@
 			return `
 				<section class="ym-plan-flat-item">
 					<div class="ym-plan-mine-title-row">
-						<h3 class="ym-plan-flat-title ym-plan-flat-head" data-days-accent="${daysAccent}" data-toggle-plan-preview="${escapeHtml(code)}" data-plan-is-mine="1" data-plan-default-open="${defaultExpanded ? '1' : '0'}">${escapeHtml(displayTitle)}</h3>
+						<h3 class="ym-plan-flat-title ym-plan-flat-head" data-days-accent="${daysAccent}">${escapeHtml(displayTitle)}</h3>
 						<div class="ym-plan-mine-icon-actions">
 							<button type="button" class="ym-plan-mine-action-btn is-edit" data-edit-shiori-code="${escapeHtml(code)}" aria-label="編集" title="編集">${EDIT_PEN_SVG}</button>
 							${Number(pl.id) > 0 ? `<button type="button" class="ym-plan-mine-action-btn is-delete ym-plan-trash-btn" data-request-delete-shiori="${pl.id}" data-delete-shiori-code="${escapeHtml(code)}" data-delete-shiori-title="${escapeHtml(pl.title)}" aria-label="削除" title="削除">${TRASH_SVG}</button>` : ''}
@@ -4803,7 +4800,6 @@
 					</div>
 					<div class="ym-plan-mine-meta-row">
 						<div class="ym-plan-flat-meta">${escapeHtml(metaParts.join(' / '))}</div>
-						<button type="button" class="ym-btn-secondary ym-plan-toggle-link" data-toggle-plan-preview="${escapeHtml(code)}" data-plan-is-mine="1" data-plan-default-open="${defaultExpanded ? '1' : '0'}">${isExpanded ? '予定を隠す ▴' : '予定を見る ▾'}</button>
 					</div>
 					${previewHtml}
 				</section>
@@ -4820,12 +4816,11 @@
 					<button type="button" class="ym-more-item is-muted" data-abuse-type="plan" data-abuse-id="${pl.id}">通報する</button>
 				</div>
 			</details>
-			<button type="button" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;" data-toggle-plan-preview="${escapeHtml(code)}" data-plan-is-mine="0">${isExpanded ? '予定を隠す ▴' : '予定を見る ▾'}</button>
 		`;
 
 		return `
 			<section class="ym-plan-flat-item">
-				<div class="ym-plan-flat-head" data-toggle-plan-preview="${escapeHtml(code)}" data-plan-is-mine="0" data-plan-default-open="0">
+				<div class="ym-plan-flat-head">
 					<div class="ym-plan-flat-meta">${escapeHtml(metaParts.join(' / '))}</div>
 					<h3 class="ym-plan-flat-title" data-days-accent="${daysAccent}">${escapeHtml(pl.title)}</h3>
 				</div>
@@ -5187,6 +5182,15 @@
 			return Number(item.duration_minutes) > 0 ? Number(item.duration_minutes) : 15;
 		}
 		return getDefaultSlotDurationMinutes(item);
+	}
+
+	const EYE_OPEN_SVG = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+	const EYE_CLOSED_SVG = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10c2.2 3.2 5.2 4.8 9 4.8s6.8-1.6 9-4.8"/><line x1="6" y1="13.5" x2="4.5" y2="16.5"/><line x1="12" y1="14.8" x2="12" y2="18"/><line x1="18" y1="13.5" x2="19.5" y2="16.5"/></svg>';
+
+	function renderPublicStatusEyeIcon(isPublic) {
+		const pub = Boolean(Number(isPublic));
+		const label = pub ? '公開中' : '非公開';
+		return `<span class="ym-public-eye-icon ${pub ? 'is-public' : 'is-private'}" role="img" aria-label="${label}" title="${label}">${pub ? EYE_OPEN_SVG : EYE_CLOSED_SVG}</span>`;
 	}
 
 	function renderShioriWorkspace(panel, plan) {
@@ -5667,10 +5671,15 @@
 						`}
 				</div>
 
-				<div style="margin-bottom:10px;">
-					<h2 style="margin:0 0 2px; font-size:16px; font-weight:700;">${escapeHtml(plan.title)}</h2>
+				<div class="ym-shiori-workspace-head">
+					<div class="ym-shiori-workspace-title-row">
+						<h2 class="ym-shiori-workspace-title">${escapeHtml(plan.title)}</h2>
+						${isEditMode
+							? `<button type="button" id="ym-shiori-toggle-public-btn" class="ym-shiori-public-toggle-btn ${plan.is_public ? 'is-public' : 'is-private'}" aria-pressed="${plan.is_public ? 'true' : 'false'}" aria-label="${plan.is_public ? '公開中（タップで非公開に変更）' : '非公開（タップで公開に変更）'}">${plan.is_public ? EYE_OPEN_SVG : EYE_CLOSED_SVG}<span>${plan.is_public ? '公開中' : '非公開'}</span></button>`
+							: renderPublicStatusEyeIcon(plan.is_public)}
+					</div>
 					<div style="font-size:11px; color:var(--ym-color-text-muted);">
-						${v ? escapeHtml(getVenueTitle(v)) : ''} / 作成: ${escapeHtml(plan.owner_username)} / ${plan.is_public ? '公開中' : '非公開'}
+						${v ? escapeHtml(getVenueTitle(v)) : ''} / 作成: ${escapeHtml(plan.owner_username)}
 					</div>
 				</div>
 
@@ -7096,19 +7105,17 @@
 							const daysCnt = Math.max(1, Number(pl.days_count || 1));
 							const daysAccent = daysCnt >= 3 ? '3plus' : String(daysCnt);
 							return `
-								<article class="ym-mp-flat-row ${isExp ? 'is-expanded' : ''}" data-mypage-toggle-expand="${rowKey}">
+								<article class="ym-mp-flat-row ym-mp-plan-clickable-row" data-mypage-open-shiori="${escapeHtml(pl.share_code)}" role="button" tabindex="0" aria-label="${escapeHtml(pl.title)} を開く">
 									<div class="ym-mp-flat-row-head">
 										<div class="ym-mypage-item-main">
 											<span class="ym-mypage-item-title ym-plan-flat-title" data-days-accent="${daysAccent}">${escapeHtml(pl.title)}</span>
-											<span class="ym-mypage-item-meta">${v ? escapeHtml(getVenueTitle(v)) + ' / ' : ''}${daysCnt}日間 / ${pl.is_public ? '公開中' : '非公開'}</span>
+											<span class="ym-mypage-item-meta">${v ? escapeHtml(getVenueTitle(v)) + ' / ' : ''}${daysCnt}日間</span>
 										</div>
 										<div class="ym-mp-flat-actions" data-stop-card-click="1">
-											<button type="button" class="ym-btn-secondary ym-mypage-public-btn ${pl.is_public ? 'is-public' : ''}" data-mypage-toggle-public="${escapeHtml(pl.share_code)}" data-stop-card-click="1">${pl.is_public ? '公開中' : '非公開'}</button>
-											<button type="button" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;" data-mypage-open-shiori="${escapeHtml(pl.share_code)}" data-stop-card-click="1">開く</button>
+											${renderPublicStatusEyeIcon(pl.is_public)}
 											<button type="button" class="ym-activity-icon-btn is-delete" data-request-delete-shiori="${pl.id}" data-delete-shiori-title="${escapeHtml(pl.title)}" data-stop-card-click="1" aria-label="しおりを削除" title="しおりを削除">${TRASH_SVG}</button>
 										</div>
 									</div>
-									${isExp ? `<div class="ym-mp-flat-detail" data-stop-card-click="1">${renderShioriViewScheduleHtml(pl, { mode: 'preview', includeTabs: false, viewTab: state.planPreviewTabByCode[pl.share_code] || 'matrix', openDetailKey: state.planPreviewOpenDetailKey })}</div>` : ''}
 								</article>
 							`;
 						}).join('')
@@ -8551,6 +8558,14 @@
 					renderMypageView();
 				}
 			});
+			mypageEl.addEventListener('keydown', e => {
+				if (e.key !== 'Enter' && e.key !== ' ') return;
+				const rowEl = e.target.closest('.ym-mp-plan-clickable-row[data-mypage-open-shiori]');
+				if (rowEl && !e.target.closest('button') && !e.target.closest('a')) {
+					e.preventDefault();
+					rowEl.click();
+				}
+			});
 			mypageEl.addEventListener('click', async e => {
 				if (e.target.closest('#ym-mypage-back-btn')) {
 					await exitMypageView(true);
@@ -8712,7 +8727,7 @@
 					return;
 				}
 				const openShioriBtn = e.target.closest('[data-mypage-open-shiori]');
-				if (openShioriBtn) {
+				if (openShioriBtn && !e.target.closest('button') && !e.target.closest('a')) {
 					e.stopPropagation();
 					const code = openShioriBtn.dataset.mypageOpenShiori;
 					try {
@@ -10053,56 +10068,6 @@
 				return;
 			}
 
-			const togglePlanPreviewEl = e.target.closest('[data-toggle-plan-preview]');
-			if (togglePlanPreviewEl) {
-				e.stopPropagation();
-				const code = togglePlanPreviewEl.dataset.togglePlanPreview || '';
-				const isMine = togglePlanPreviewEl.dataset.planIsMine === '1';
-				const defaultOpen = togglePlanPreviewEl.dataset.planDefaultOpen === '1';
-				let isNowOpen = false;
-				if (isMine) {
-					if (defaultOpen) {
-						if (state.myPlansCollapsedCodes.has(code)) {
-							state.myPlansCollapsedCodes.delete(code);
-							isNowOpen = true;
-						} else {
-							state.myPlansCollapsedCodes.add(code);
-							isNowOpen = false;
-						}
-					} else {
-						if (state.myPlansExpandedCodes.has(code)) {
-							state.myPlansExpandedCodes.delete(code);
-							isNowOpen = false;
-						} else {
-							state.myPlansExpandedCodes.add(code);
-							isNowOpen = true;
-						}
-					}
-					if (isNowOpen) state.expandedPublicShioriCode = code;
-				} else {
-					state.expandedPublicShioriCode = (state.expandedPublicShioriCode === code) ? '' : code;
-					isNowOpen = Boolean(state.expandedPublicShioriCode);
-				}
-
-				if (isNowOpen) {
-					const myPlansAll = (state.mypageData && Array.isArray(state.mypageData.plans)) ? state.mypageData.plans : [];
-					const targetPlan = state.publicPlans.find(p => p.share_code === code) || myPlansAll.find(p => p.share_code === code);
-					if (targetPlan && !Array.isArray(targetPlan.items) && Number(targetPlan.item_count || 0) > 0) {
-						renderActivePanel();
-						try {
-							const res = await apiFetch(`/shiori/${encodeURIComponent(code)}`, { method: 'GET' });
-							if (res && res.plan) {
-								upsertMyPlanInState(res.plan);
-							}
-						} catch (err) {}
-					}
-					await ensureMapVisible();
-				}
-				await refreshMainMapPins();
-				renderActivePanel();
-				return;
-			}
-
 			const zoomBtn = e.target.closest('[data-shiori-zoom]');
 			if (zoomBtn) {
 				e.stopPropagation();
@@ -10673,6 +10638,15 @@
 				} catch (err) {
 					showToast('コピーに失敗しました', true);
 				}
+				return;
+			}
+
+			if (e.target.closest('#ym-shiori-toggle-public-btn') && state.activeShiori && isShioriEditing()) {
+				e.stopPropagation();
+				state.activeShiori.is_public = state.activeShiori.is_public ? 0 : 1;
+				rerenderCurrentShioriHost();
+				queueShioriAutoSave();
+				showToast(state.activeShiori.is_public ? 'しおり一覧へ公開しました' : '非公開に変更しました');
 				return;
 			}
 

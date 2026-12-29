@@ -7516,14 +7516,140 @@ body.ym-fullscreen-body .ym-modal:not(.ym-modal-fullscreen) {
 	}
 }
 
-/* 旅のしおりタイムライン詳細エリアの脱カード・フラット化 */
+/* 旅のしおりタイムライン詳細エリアの脱カード・フラット化（全画面共通） */
+.ym-cal-inline-detail.ym-shiori-tl-detail,
+.ym-shiori-workspace .ym-cal-inline-detail.ym-shiori-tl-detail,
+.ym-mypage-page .ym-cal-inline-detail.ym-shiori-tl-detail,
 body.ym-fullscreen-body .ym-cal-inline-detail.ym-shiori-tl-detail {
-	border: none;
-	border-radius: 0;
-	background: transparent;
-	box-shadow: none;
+	border: none !important;
+	border-radius: 0 !important;
+	background: transparent !important;
+	box-shadow: none !important;
 	padding: 6px 0 4px;
 	margin: 4px 0 0;
+}
+
+/* 公開／非公開の目玉SVGアイコン（表示専用） */
+.ym-public-eye-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	line-height: 1;
+	pointer-events: none;
+}
+
+.ym-public-eye-icon.is-public {
+	color: #666666;
+}
+
+.ym-public-eye-icon.is-private {
+	color: #979f9a;
+}
+
+/* マイページ「マイしおり」クリック可能行のフォーカス・レイアウト保護 */
+.ym-mp-plan-clickable-row {
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.ym-mp-plan-clickable-row:focus-visible {
+	outline: 2px solid #333333;
+	outline-offset: 2px;
+}
+
+.ym-mp-plan-clickable-row .ym-mypage-item-main {
+	min-width: 0;
+	flex: 1;
+}
+
+/* しおり閲覧・編集ヘッダーの公開状態表示／手動切替ボタン */
+.ym-shiori-workspace-head {
+	margin-bottom: 10px;
+}
+
+.ym-shiori-workspace-title-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	flex-wrap: wrap;
+	margin-bottom: 2px;
+}
+
+.ym-shiori-workspace-title {
+	margin: 0;
+	font-size: 16px;
+	font-weight: 700;
+	min-width: 0;
+	flex: 1;
+	word-break: break-word;
+}
+
+.ym-shiori-public-toggle-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 5px 10px;
+	min-height: 34px;
+	border: 1px solid #cccccc;
+	border-radius: 6px;
+	background: #f0f0f0;
+	color: #333333;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+	flex-shrink: 0;
+	white-space: nowrap;
+	-webkit-tap-highlight-color: transparent;
+	transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.ym-shiori-public-toggle-btn.is-private {
+	color: #666666;
+	background: #fafafa;
+}
+
+.ym-shiori-public-toggle-btn:hover {
+	background: #e9e9e9;
+}
+
+.ym-shiori-public-toggle-btn:focus-visible {
+	outline: 2px solid #333333;
+	outline-offset: 2px;
+}
+
+/* マイページ内のごみ箱アイコンを常時赤線へ統一 */
+body.ym-fullscreen-body .ym-activity-icon-btn.is-delete,
+.ym-mypage-page .ym-activity-icon-btn.is-delete {
+	color: #dc2626;
+	background: transparent;
+	border: none;
+	min-width: 38px;
+	min-height: 38px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	border-radius: 8px;
+	-webkit-tap-highlight-color: transparent;
+	transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+body.ym-fullscreen-body .ym-activity-icon-btn.is-delete:hover,
+body.ym-fullscreen-body .ym-activity-icon-btn.is-delete:active,
+body.ym-fullscreen-body .ym-activity-icon-btn.is-delete:focus-visible,
+.ym-mypage-page .ym-activity-icon-btn.is-delete:hover,
+.ym-mypage-page .ym-activity-icon-btn.is-delete:active,
+.ym-mypage-page .ym-activity-icon-btn.is-delete:focus-visible {
+	color: #b91c1c;
+	background-color: #fef2f2;
+}
+
+body.ym-fullscreen-body .ym-activity-icon-btn.is-delete:focus-visible,
+.ym-mypage-page .ym-activity-icon-btn.is-delete:focus-visible {
+	outline: 2px solid #dc2626;
+	outline-offset: 2px;
 }
 
 /* 旅のしおりタブ「マイしおり」一覧の編集・削除フラットSVGアイコンボタン */
