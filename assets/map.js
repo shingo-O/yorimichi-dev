@@ -1979,14 +1979,14 @@
 						<div id="ym-helper-place-card" class="ym-helper-place-card"></div>
 
 						<div class="ym-form-group">
-							<label class="ym-label">カテゴリー（ご当地は重複選択可）<span class="ym-required-mark" aria-hidden="true">*</span></label>
+							<label class="ym-label"><span class="ym-label-main">カテゴリー<span class="ym-required-mark" aria-hidden="true">*</span></span><span class="ym-label-sub">ご当地は重複選択可</span></label>
 							<div id="ym-helper-cat-grid" class="ym-push-grid-3">
 								${Object.entries(CATEGORIES).map(([k, v]) => `<button type="button" class="ym-push-btn" data-val="${k}">${v.shortLabel}</button>`).join('')}
 							</div>
 						</div>
 
 						<div class="ym-form-group">
-							<label class="ym-label">おすすめメモ（必須・140字以内）</label>
+							<label class="ym-label"><span class="ym-label-main">おすすめメモ<span class="ym-required-mark" aria-hidden="true">*</span></span><span class="ym-label-sub">140字以内</span></label>
 							<textarea id="ym-helper-comment" class="ym-textarea" rows="2" maxlength="140" placeholder="例：徒歩5分、16時頃でもすぐ入れました！" required></textarea>
 						</div>
 
@@ -2040,7 +2040,7 @@
 							<select id="ym-q-venue" class="ym-select" required></select>
 						</div>
 						<div class="ym-form-group">
-							<label class="ym-label">ジャンル（1つ選択）</label>
+							<label class="ym-label"><span class="ym-label-main">ジャンル</span><span class="ym-label-sub">1つ選択</span></label>
 							<div id="ym-q-cat-grid" class="ym-cat-radio-grid">
 								<label class="ym-cat-radio-card"><input type="radio" name="ym-q-cat" value="" checked><span>指定なし</span></label>
 								<label class="ym-cat-radio-card"><input type="radio" name="ym-q-cat" value="ramen"><span>ラーメン・麺類</span></label>
@@ -2055,7 +2055,7 @@
 							</label>
 						</div>
 						<div class="ym-form-group">
-							<label class="ym-label">条件（時間帯・人数・移動手段）</label>
+							<label class="ym-label"><span class="ym-label-main">条件</span><span class="ym-label-sub">時間帯・人数・移動手段</span></label>
 							<div class="ym-q-cond-grid-3">
 								<select id="ym-q-time" class="ym-select" aria-label="時間帯">
 									${Object.entries(TIME_SLOTS).map(([k, v]) => `<option value="${k}" ${k === 'before_live' ? 'selected' : ''}>${v.shortLabel}</option>`).join('')}
@@ -2069,11 +2069,11 @@
 							</div>
 						</div>
 						<div class="ym-form-group">
-							<label class="ym-label">タイトル（60字以内）<span class="ym-required-mark" aria-hidden="true">*</span></label>
+							<label class="ym-label"><span class="ym-label-main">タイトル<span class="ym-required-mark" aria-hidden="true">*</span></span><span class="ym-label-sub">60字以内</span></label>
 							<input type="text" id="ym-q-title" class="ym-input" maxlength="60" placeholder="例：開演前に1人で入れるラーメン屋教えて！" required>
 						</div>
 						<div class="ym-form-group">
-							<label class="ym-label">希望内容（任意・140字以内）</label>
+							<label class="ym-label"><span class="ym-label-main">希望内容</span><span class="ym-label-sub">任意・140字以内</span></label>
 							<textarea id="ym-q-body" class="ym-textarea" rows="3" maxlength="140" placeholder="例：16時頃に会場近くで食べられるお店を探しています。（空欄でも投稿可）"></textarea>
 						</div>
 						<div class="ym-form-group">
@@ -2082,7 +2082,7 @@
 							</label>
 						</div>
 						<div class="ym-form-group">
-							<label class="ym-label">ニックネーム（任意）</label>
+							<label class="ym-label"><span class="ym-label-main">ニックネーム</span><span class="ym-label-sub">任意</span></label>
 							<input type="text" id="ym-q-nickname" class="ym-input" maxlength="30" placeholder="未入力時は「名無しの遠征民」">
 						</div>
 						<div class="ym-form-group">
@@ -2113,12 +2113,12 @@
 							<select id="ym-shiori-venue" class="ym-select" required></select>
 						</div>
 						<div id="ym-shiori-live-dates-wrap" class="ym-form-group" style="display:none;">
-							<label class="ym-label">参加する公演日（複数選択可）</label>
+							<label class="ym-label"><span class="ym-label-main">参加する公演日</span><span class="ym-label-sub">複数選択可</span></label>
 							<div id="ym-shiori-live-dates-chips" class="ym-live-date-chips"></div>
 							<div style="font-size:11px; color:var(--ym-color-text-muted); margin-top:4px;">※両日選択で自動的に複数日程へ連動します。前泊・後泊は下のチェックから広げられます。</div>
 						</div>
 						<div id="ym-shiori-single-date-wrap" class="ym-form-group">
-							<label class="ym-label">訪問日（開催日を自動セット）</label>
+							<label class="ym-label"><span class="ym-label-main">訪問日</span><span class="ym-label-sub">開催日を自動セット</span></label>
 							<input type="date" id="ym-shiori-visit-date" class="ym-input" required>
 						</div>
 						<div class="ym-form-group">
@@ -2166,12 +2166,12 @@
 						</div>
 
 						<div class="ym-form-group" id="ym-spot-plan-title-wrap" style="display:none;">
-							<label class="ym-label">予定内容（空欄で場所名）</label>
+							<label class="ym-label"><span class="ym-label-main">予定内容</span><span class="ym-label-sub">空欄で場所名</span></label>
 							<input type="text" id="ym-spot-plan-title" class="ym-input" maxlength="80" placeholder="予定内容（空欄で場所名）">
 						</div>
 
 						<div class="ym-form-group" id="ym-spot-time-wrap" style="display:none;">
-							<label class="ym-label">時間（15分刻み・未指定なら候補へ）</label>
+							<label class="ym-label"><span class="ym-label-main">時間</span><span class="ym-label-sub">15分刻み・未指定なら候補へ</span></label>
 							<select id="ym-spot-target-hour" class="ym-select">
 								<option value="">時間未定（候補 / 拠点メモ）</option>
 								${timeSelectOptions}
@@ -2179,7 +2179,7 @@
 						</div>
 
 						<div class="ym-form-group" id="ym-spot-cat-wrap">
-							<label class="ym-label">カテゴリー（1つ選択）</label>
+							<label class="ym-label"><span class="ym-label-main">カテゴリー</span><span class="ym-label-sub">1つ選択</span></label>
 							<div id="ym-spot-cat-grid" class="ym-cat-radio-grid">
 								<label class="ym-cat-radio-card"><input type="radio" name="ym-spot-cat" value="ramen" checked><span>ラーメン・麺類</span></label>
 								<label class="ym-cat-radio-card"><input type="radio" name="ym-spot-cat" value="cafe"><span>喫茶店・カフェ</span></label>
@@ -2208,12 +2208,12 @@
 						</div>
 
 						<div class="ym-form-group" id="ym-spot-comment-wrap">
-							<label class="ym-label">一言メモ（140字以内）</label>
+							<label class="ym-label"><span class="ym-label-main">一言メモ</span><span class="ym-label-sub">140字以内</span></label>
 							<textarea id="ym-spot-comment" class="ym-textarea" rows="2" maxlength="140" placeholder="例：開演前でも入りやすく、電源席がありました"></textarea>
 						</div>
 
 						<div class="ym-form-group" id="ym-spot-image-wrap">
-							<label class="ym-label">写真（任意・位置情報EXIFは自動削除）</label>
+							<label class="ym-label"><span class="ym-label-main">写真</span><span class="ym-label-sub">任意・位置情報EXIFは自動削除</span></label>
 							<input type="file" id="ym-spot-image-file" accept="image/jpeg,image/png,image/webp" class="ym-input">
 						</div>
 
@@ -2234,15 +2234,15 @@
 						<input type="hidden" id="ym-report-spot-id" value="0">
 						<input type="hidden" id="ym-report-question-id" value="0">
 						<div class="ym-form-group">
-							<label class="ym-label">一言レポ（必須・140字以内・URL不可）</label>
+							<label class="ym-label"><span class="ym-label-main">一言レポ<span class="ym-required-mark" aria-hidden="true">*</span></span><span class="ym-label-sub">140字以内・URL不可</span></label>
 							<textarea id="ym-report-comment" class="ym-textarea" rows="3" maxlength="140" placeholder="例：17時時点でも待ちなしで入れました！現金のみ注意。" required></textarea>
 						</div>
 						<div class="ym-form-group">
-							<label class="ym-label">写真（任意・位置情報EXIFは自動削除）</label>
+							<label class="ym-label"><span class="ym-label-main">写真</span><span class="ym-label-sub">任意・位置情報EXIFは自動削除</span></label>
 							<input type="file" id="ym-report-image-file" accept="image/jpeg,image/png,image/webp" class="ym-input">
 						</div>
 						<div class="ym-form-group">
-							<label class="ym-label">ニックネーム（任意）</label>
+							<label class="ym-label"><span class="ym-label-main">ニックネーム</span><span class="ym-label-sub">任意</span></label>
 							<input type="text" id="ym-report-nickname" class="ym-input" maxlength="30" placeholder="未入力時は「名無しの遠征民」">
 						</div>
 						<div class="ym-form-group">
@@ -2275,13 +2275,13 @@
 					</div>
 					<form id="ym-abuse-form">
 						<div class="ym-form-group">
-							<label class="ym-label">理由を選択（または下に入力）</label>
+							<label class="ym-label"><span class="ym-label-main">理由を選択</span><span class="ym-label-sub">または下に入力</span></label>
 							<div id="ym-abuse-reason-grid" class="ym-push-grid-2">
 								${ABUSE_REASONS.map((r, i) => `<button type="button" class="ym-push-btn ${i === 0 ? 'selected' : ''}" data-abuse-reason="${escapeHtml(r)}">${escapeHtml(r)}</button>`).join('')}
 							</div>
 						</div>
 						<div class="ym-form-group">
-							<label class="ym-label">補足メモ（任意）</label>
+							<label class="ym-label"><span class="ym-label-main">補足メモ</span><span class="ym-label-sub">任意</span></label>
 							<input type="text" id="ym-abuse-note" class="ym-input" maxlength="80" placeholder="詳細があれば入力してください">
 						</div>
 						<div style="display:flex; gap:8px;">
@@ -8916,11 +8916,11 @@
 							<input type="text" id="ym-mp-edit-q-title" class="ym-input" maxlength="60" value="${escapeHtml(q.title || '')}" required>
 						</div>
 						<div>
-							<label class="ym-label">希望内容（任意・140字以内）</label>
+							<label class="ym-label"><span class="ym-label-main">希望内容</span><span class="ym-label-sub">任意・140字以内</span></label>
 							<textarea id="ym-mp-edit-q-body" class="ym-textarea" rows="3" maxlength="140">${escapeHtml(q.body || '')}</textarea>
 						</div>
 						<div>
-							<label class="ym-label">主ジャンル（1つ選択）</label>
+							<label class="ym-label"><span class="ym-label-main">主ジャンル</span><span class="ym-label-sub">1つ選択</span></label>
 							<div class="ym-cat-radio-grid">
 								${mainCats.map(c => `<label class="ym-cat-radio-card"><input type="radio" name="ym-mp-edit-q-cat" value="${c.k}" ${mainCat === c.k ? 'checked' : ''}><span>${escapeHtml(c.label)}</span></label>`).join('')}
 							</div>

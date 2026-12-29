@@ -3618,41 +3618,109 @@ body.ym-fullscreen-body #wpadminbar {
 	color: #666666;
 }
 
-#ym-auth-modal .ym-form-group {
-	margin-bottom: 18px;
+/* 全モーダル・全フォーム共通：ラベル主役・入力欄とプレースホルダー脇役のタイポグラフィ階層 */
+.ym-modal .ym-required-legend {
+	font-size: 12px;
+	font-weight: 400;
+	color: #666666;
+	margin: 0 0 16px;
+	line-height: 1.45;
 }
 
-#ym-auth-modal .ym-label-stacked {
+.ym-modal .ym-form-group,
+.ym-modal .ym-field {
+	margin-bottom: 20px;
+}
+
+.ym-modal .ym-label {
 	display: flex;
 	align-items: baseline;
 	flex-wrap: wrap;
-	gap: 4px 8px;
+	gap: 3px 6px;
 	margin-bottom: 6px;
-}
-
-#ym-auth-modal .ym-label-main {
 	font-size: 15px;
 	font-weight: 700;
 	color: #222222;
-	line-height: 1.35;
+	line-height: 1.4;
 }
 
-#ym-auth-modal .ym-label-sub {
+.ym-modal .ym-label-main {
+	font-size: 15px;
+	font-weight: 700;
+	color: #222222;
+	line-height: 1.4;
+}
+
+.ym-modal .ym-label-sub {
 	font-size: 12px;
 	font-weight: 400;
 	color: #666666;
 	line-height: 1.45;
+	margin-left: 2px;
 }
 
-#ym-auth-modal .ym-input {
+.ym-modal .ym-input,
+.ym-modal .ym-textarea,
+.ym-modal .ym-select,
+.ym-modal input[type="text"],
+.ym-modal input[type="password"],
+.ym-modal input[type="email"],
+.ym-modal input[type="date"],
+.ym-modal input[type="time"],
+.ym-modal input[type="search"],
+.ym-modal textarea,
+.ym-modal select {
+	border: 1px solid #cccccc;
+	background: #fafafa;
+	border-radius: 6px;
 	font-size: 14px;
 	font-weight: 400;
-	color: #333333;
-	min-height: 42px;
-	padding: 9px 12px;
+	color: #222222;
+	line-height: 1.5;
+	box-sizing: border-box;
+	transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-#ym-auth-modal .ym-input::placeholder {
+.ym-modal .ym-input,
+.ym-modal .ym-select,
+.ym-modal input[type="text"],
+.ym-modal input[type="password"],
+.ym-modal input[type="email"],
+.ym-modal input[type="date"],
+.ym-modal input[type="time"],
+.ym-modal input[type="search"],
+.ym-modal select {
+	min-height: 42px;
+	padding: 8px 12px;
+}
+
+.ym-modal .ym-textarea,
+.ym-modal textarea {
+	padding: 10px 12px;
+}
+
+.ym-modal .ym-input:focus,
+.ym-modal .ym-textarea:focus,
+.ym-modal .ym-select:focus,
+.ym-modal input[type="text"]:focus,
+.ym-modal input[type="password"]:focus,
+.ym-modal input[type="email"]:focus,
+.ym-modal input[type="date"]:focus,
+.ym-modal input[type="time"]:focus,
+.ym-modal input[type="search"]:focus,
+.ym-modal textarea:focus,
+.ym-modal select:focus {
+	outline: none;
+	border-color: #555555;
+	box-shadow: 0 0 0 2px rgba(51, 51, 51, 0.12);
+}
+
+.ym-modal .ym-input::placeholder,
+.ym-modal .ym-textarea::placeholder,
+.ym-modal input::placeholder,
+.ym-modal textarea::placeholder {
+	font-size: 13px;
+	font-weight: 400;
 	color: #999999;
 	opacity: 1;
 }
