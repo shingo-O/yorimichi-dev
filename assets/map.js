@@ -304,6 +304,8 @@
 		mypageData: null,
 		authModalTab: 'signup',
 		pendingCredentials: null,
+		pendingCredentialsCopied: false,
+		pendingCredentialsStoredKey: '',
 		activeShiori: null,
 		activeShioriDay: 1,
 		shioriViewMode: 'matrix',
@@ -6145,6 +6147,202 @@
 		return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
 	}
 
+	function storeCredentialsInPasswordManager(creds) {
+		if (!creds || !creds.username || !creds.password) return;
+		const key = `${creds.username}\n${creds.password}`;
+		if (state.pendingCredentialsStoredKey === key) return;
+		if (typeof window.PasswordCredential !== 'function' || !navigator.credentials || typeof navigator.credentials.store !== 'function') {
+			return;
+		}
+		state.pendingCredentialsStoredKey = key;
+		try {
+			const cred = new window.PasswordCredential({
+				id: creds.username,
+				password: creds.password,
+				name: creds.display_name || creds.username
+			});
+			Promise.resolve(navigator.credentials.store(cred)).catch(() => {});
+		} catch (err) {}
+	}
+
+	function syncCredConfirmUi() {
+		const checkEl = document.getElementById('ym-cred-confirm-check');
+		const doneBtn = document.getElementById('ym-cred-done-btn');
+		const checked = Boolean(state.pendingCredentialsCopied);
+		if (checkEl && checkEl.checked !== checked) {
+			checkEl.checked = checked;
+		}
+		if (doneBtn) {
+			doneBtn.disabled = !checked;
+		}
+	}
+
+	function markPendingCredentialsSaved() {
+		state.pendingCredentialsCopied = true;
+		syncCredConfirmUi();
+	}
+
+	function drawCanvasRoundedRect(ctx, x, y, w, h, r) {
+		ctx.beginPath();
+		ctx.moveTo(x + r, y);
+		ctx.lineTo(x + w - r, y);
+		ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+		ctx.lineTo(x + w, y + h - r);
+		ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+		ctx.lineTo(x + r, y + h);
+		ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+		ctx.lineTo(x, y + r);
+		ctx.quadraticCurveTo(x, y, x + r, y);
+		ctx.closePath();
+	}
+
+	function generateCredentialsCardBlob(creds, nick) {
+		return new Promise((resolve, reject) => {
+			const canvas = document.createElement('canvas');
+			const width = 800;
+			const height = 520;
+			canvas.width = width;
+			canvas.height = height;
+			const ctx = canvas.getContext('2d');
+			if (!ctx) {
+				reject(new Error('Canvas not supported'));
+				return;
+			}
+
+			// ベース背景
+			ctx.fillStyle = '#f7f7f7';
+			ctx.fillRect(0, 0, width, height);
+
+			// 外枠カード
+			drawCanvasRoundedRect(ctx, 24, 24, width - 48, height - 48, 16);
+			ctx.fillStyle = '#fafafa';
+			ctx.fill();
+			ctx.lineWidth = 2;
+			ctx.strokeStyle = '#cccccc';
+			ctx.stroke();
+
+			// 上部アクセントバー
+			ctx.fillStyle = '#333333';
+			ctx.fillRect(24, 24, width - 48, 8);
+
+			const sansFont = '-apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif';
+			const monoFont = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+
+			// 1. サイトタイトル + アカウント控え
+			const siteTitle = (ymConfig && ymConfig.siteTitle) ? String(ymConfig.siteTitle) : '寄り道お助けマップ';
+			ctx.fillStyle = '#222222';
+			ctx.font = `700 24px ${sansFont}`;
+			ctx.fillText(`${siteTitle}  アカウント控え`, 56, 82, width - 112);
+
+			// 区切り線
+			ctx.strokeStyle = '#dddddd';
+			ctx.lineWidth = 1.5;
+			ctx.beginPath();
+			ctx.moveTo(56, 102);
+			ctx.lineTo(width - 56, 102);
+			ctx.stroke();
+
+			// 2. ニックネーム
+			ctx.fillStyle = '#666666';
+			ctx.font = `700 15px ${sansFont}`;
+			ctx.fillText('ニックネーム', 56, 138);
+			ctx.fillStyle = '#222222';
+			ctx.font = `700 22px ${sansFont}`;
+			ctx.fillText(nick || '（未設定）', 56, 168, width - 112);
+
+			// 3. ログインID ボックス
+			drawCanvasRoundedRect(ctx, 56, 190, width - 112, 82, 10);
+			ctx.fillStyle = '#f7f7f7';
+			ctx.fill();
+			ctx.strokeStyle = '#cccccc';
+			ctx.lineWidth = 1.5;
+			ctx.stroke();
+
+			ctx.fillStyle = '#666666';
+			ctx.font = `700 14px ${sansFont}`;
+			ctx.fillText('ログインID', 74, 216);
+			ctx.fillStyle = '#222222';
+			ctx.font = `700 28px ${monoFont}`;
+			ctx.fillText(String(creds.username || ''), 74, 254, width - 148);
+
+			// 4. パスワード ボックス
+			drawCanvasRoundedRect(ctx, 56, 288, width - 112, 82, 10);
+			ctx.fillStyle = '#f7f7f7';
+			ctx.fill();
+			ctx.strokeStyle = '#cccccc';
+			ctx.lineWidth = 1.5;
+			ctx.stroke();
+
+			ctx.fillStyle = '#666666';
+			ctx.font = `700 14px ${sansFont}`;
+			ctx.fillText('パスワード', 74, 314);
+			ctx.fillStyle = '#222222';
+			ctx.font = `700 28px ${monoFont}`;
+			ctx.fillText(String(creds.password || ''), 74, 352, width - 148);
+
+			// 5. サイトURL
+			const siteUrl = `${window.location.origin}${window.location.pathname}`;
+			ctx.fillStyle = '#666666';
+			ctx.font = `700 13px ${sansFont}`;
+			ctx.fillText('サイトURL', 56, 404);
+			ctx.fillStyle = '#333333';
+			ctx.font = `400 15px ${monoFont}`;
+			ctx.fillText(siteUrl, 56, 428, width - 112);
+
+			// 6. 下部注意書き
+			ctx.fillStyle = '#666666';
+			ctx.font = `400 14px ${sansFont}`;
+			ctx.fillText('※この画像は大切に保管し、SNS等への誤投稿にご注意ください。', 56, 468, width - 112);
+
+			canvas.toBlob(blob => {
+				if (blob) {
+					resolve(blob);
+				} else {
+					reject(new Error('Failed to create image blob'));
+				}
+			}, 'image/png');
+		});
+	}
+
+	async function saveCredentialsAsImage(creds, nick) {
+		const blob = await generateCredentialsCardBlob(creds, nick);
+		const fileName = 'yorimichi-account.png';
+		const file = typeof File === 'function' ? new File([blob], fileName, { type: 'image/png' }) : null;
+
+		if (file && navigator.canShare && typeof navigator.share === 'function') {
+			let canShareFile = false;
+			try {
+				canShareFile = Boolean(navigator.canShare({ files: [file] }));
+			} catch (err) {
+				canShareFile = false;
+			}
+			if (canShareFile) {
+				try {
+					await navigator.share({ files: [file], title: 'アカウント控え' });
+					markPendingCredentialsSaved();
+					showToast('アカウント控え画像を保存・共有しました');
+					return;
+				} catch (err) {
+					if (err && err.name === 'AbortError') {
+						return;
+					}
+					// Web Share失敗時はダウンロードへフォールバック
+				}
+			}
+		}
+
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement('a');
+		a.href = url;
+		a.download = fileName;
+		document.body.appendChild(a);
+		a.click();
+		document.body.removeChild(a);
+		setTimeout(() => URL.revokeObjectURL(url), 1000);
+		markPendingCredentialsSaved();
+		showToast('アカウント控え画像を保存しました');
+	}
+
 	function renderAuthModalContent() {
 		const titleEl = document.getElementById('ym-auth-modal-title');
 		const bodyEl = document.getElementById('ym-auth-modal-body');
@@ -6155,23 +6353,53 @@
 			const creds = state.pendingCredentials;
 			const nick = creds.display_name || (state.auth && state.auth.user && (state.auth.user.display_name || state.auth.user.username)) || '';
 			const bundleText = `ログインID: ${creds.username}\nパスワード: ${creds.password}${nick ? `\nニックネーム: ${nick}` : ''}`;
+			const isConfirmed = Boolean(state.pendingCredentialsCopied);
+			const warnIconSvg = '<svg class="ym-cred-warning-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+			const saveImgIconSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
 			bodyEl.innerHTML = `
-				<div class="ym-cred-box">
-					<p style="margin:0 0 8px; font-size:12.5px; font-weight:700; line-height:1.45;">スクリーンショットまたはメモで保管してください（パスワードは再表示されません）</p>
-					<div class="ym-cred-mono-block">
-						<div class="ym-cred-row">
-							<span>ログインID: <strong class="ym-cred-mono">${escapeHtml(creds.username)}</strong></span>
-							<button type="button" class="ym-btn-secondary" style="padding:3px 8px; font-size:11px;" data-copy-text="${escapeHtml(creds.username)}">コピー</button>
+				<form id="ym-cred-save-form" method="post" action="javascript:void(0)">
+					<div class="ym-cred-warning-box" role="alert">
+						<div class="ym-cred-warning-head">
+							${warnIconSvg}
+							<strong>このパスワードは二度と表示されません</strong>
 						</div>
-						<div class="ym-cred-row">
-							<span>パスワード: <strong class="ym-cred-mono">${escapeHtml(creds.password)}</strong></span>
-							<button type="button" class="ym-btn-secondary" style="padding:3px 8px; font-size:11px;" data-copy-text="${escapeHtml(creds.password)}">コピー</button>
-						</div>
-						${nick ? `<div class="ym-cred-row"><span>ニックネーム: <strong class="ym-cred-mono">${escapeHtml(nick)}</strong></span></div>` : ''}
+						<p class="ym-cred-warning-body">メールアドレス登録がないため、忘れると再ログインできません。閉じる前に必ず保存してください。</p>
 					</div>
-					<button type="button" id="ym-cred-copy-all-btn" class="ym-btn-primary" style="width:100%; margin-top:10px;" data-copy-text="${escapeHtml(bundleText)}">ID・パスワードをまとめてコピー</button>
-				</div>
-				<button type="button" id="ym-cred-done-btn" class="ym-btn-secondary" style="width:100%;">控えたので完了する</button>
+					<div class="ym-cred-box">
+						<div class="ym-cred-mono-block">
+							<div class="ym-cred-row">
+								<label class="ym-cred-field" for="ym-cred-id-input">
+									<span class="ym-cred-field-label">ログインID</span>
+									<input type="text" id="ym-cred-id-input" name="username" class="ym-cred-mono-input" value="${escapeHtml(creds.username)}" autocomplete="username" readonly>
+								</label>
+								<button type="button" class="ym-btn-secondary ym-cred-copy-item-btn" data-copy-text="${escapeHtml(creds.username)}">コピー</button>
+							</div>
+							<div class="ym-cred-row">
+								<label class="ym-cred-field" for="ym-cred-pw-input">
+									<span class="ym-cred-field-label">パスワード</span>
+									<input type="text" id="ym-cred-pw-input" name="password" class="ym-cred-mono-input" value="${escapeHtml(creds.password)}" autocomplete="new-password" readonly>
+								</label>
+								<button type="button" class="ym-btn-secondary ym-cred-copy-item-btn" data-copy-text="${escapeHtml(creds.password)}">コピー</button>
+							</div>
+							${nick ? `<div class="ym-cred-row ym-cred-row-nick"><span class="ym-cred-field-label">ニックネーム</span><strong class="ym-cred-mono">${escapeHtml(nick)}</strong></div>` : ''}
+						</div>
+						<div class="ym-cred-actions">
+							<button type="button" id="ym-cred-save-image-btn" class="ym-btn-primary ym-cred-save-image-btn">
+								<span class="ym-cred-btn-inner">
+									${saveImgIconSvg}
+									<span>画像で保存</span>
+									<span class="ym-cred-rec-badge">スマホ推奨</span>
+								</span>
+							</button>
+							<button type="button" id="ym-cred-copy-all-btn" class="ym-btn-secondary ym-cred-copy-all-btn" data-copy-text="${escapeHtml(bundleText)}">ID・パスワードをまとめてコピー</button>
+						</div>
+					</div>
+					<label class="ym-cred-confirm-label" for="ym-cred-confirm-check">
+						<input type="checkbox" id="ym-cred-confirm-check" ${isConfirmed ? 'checked' : ''}>
+						<span>ログインIDとパスワードを保管しました（再表示できないことを確認）</span>
+					</label>
+					<button type="submit" id="ym-cred-done-btn" class="ym-btn-secondary ym-cred-done-btn" ${isConfirmed ? '' : 'disabled'}>控えたので完了する</button>
+				</form>
 			`;
 			return;
 		}
@@ -7925,6 +8153,13 @@
 
 		// 認証・マイページモーダルイベント
 		const authBody = document.getElementById('ym-auth-modal-body');
+		authBody.addEventListener('change', e => {
+			if (e.target && e.target.id === 'ym-cred-confirm-check') {
+				state.pendingCredentialsCopied = Boolean(e.target.checked);
+				syncCredConfirmUi();
+			}
+		});
+
 		authBody.addEventListener('click', async e => {
 			const tabBtn = e.target.closest('[data-auth-tab]');
 			if (tabBtn) {
@@ -7933,12 +8168,24 @@
 				renderAuthModalContent();
 				return;
 			}
+			const saveImgBtn = e.target.closest('#ym-cred-save-image-btn');
+			if (saveImgBtn) {
+				if (!state.pendingCredentials) return;
+				const creds = state.pendingCredentials;
+				const nick = creds.display_name || (state.auth && state.auth.user && (state.auth.user.display_name || state.auth.user.username)) || '';
+				try {
+					await saveCredentialsAsImage(creds, nick);
+				} catch (err) {
+					showToast('画像の保存に失敗しました。コピーボタンをご利用ください。', true);
+				}
+				return;
+			}
 			const copyBtn = e.target.closest('[data-copy-text]');
 			if (copyBtn) {
 				try {
 					await navigator.clipboard.writeText(copyBtn.dataset.copyText);
 					if (copyBtn.id === 'ym-cred-copy-all-btn') {
-						state.pendingCredentialsCopied = true;
+						markPendingCredentialsSaved();
 						copyBtn.textContent = 'コピーしました';
 						showToast('ID・パスワードをコピーしました');
 					} else {
@@ -7960,26 +8207,6 @@
 				}
 				return;
 			}
-			if (e.target.id === 'ym-cred-done-btn') {
-				const finishCreds = async () => {
-					state.pendingCredentials = null;
-					state.pendingCredentialsCopied = false;
-					document.getElementById('ym-auth-modal').classList.remove('open');
-					await enterMypageView(true);
-					renderActivePanel();
-				};
-				if (!state.pendingCredentialsCopied) {
-					openConfirmModal({
-						title: '保管の確認',
-						message: 'ログインIDとパスワードを控えましたか？<br>この画面を閉じるとパスワードは再表示できません。',
-						okLabel: '控えたので閉じる',
-						onConfirm: finishCreds
-					});
-					return;
-				}
-				await finishCreds();
-				return;
-			}
 			if (e.target.id === 'ym-reissue-pw-btn') {
 				openConfirmModal({
 					title: 'パスワードの再発行',
@@ -7989,7 +8216,14 @@
 						const res = await apiFetch('/auth/reissue-password', { method: 'POST', body: JSON.stringify({}) });
 						if (res && res.token) {
 							saveAuth({ token: res.token, user: res.user });
-							state.pendingCredentials = { username: res.username, password: res.generated_password };
+							state.pendingCredentials = {
+								username: res.username,
+								password: res.generated_password,
+								display_name: (res.user && res.user.display_name) || ''
+							};
+							state.pendingCredentialsCopied = false;
+							state.pendingCredentialsStoredKey = '';
+							storeCredentialsInPasswordManager(state.pendingCredentials);
 							renderAuthModalContent();
 							document.getElementById('ym-auth-modal').classList.add('open');
 						}
@@ -8062,6 +8296,29 @@
 				}
 			};
 			const submitBtn = e.target.querySelector('button[type="submit"]');
+			if (e.target.id === 'ym-cred-save-form') {
+				if (!state.pendingCredentials) return;
+				const finishCreds = async () => {
+					storeCredentialsInPasswordManager(state.pendingCredentials);
+					state.pendingCredentials = null;
+					state.pendingCredentialsCopied = false;
+					state.pendingCredentialsStoredKey = '';
+					document.getElementById('ym-auth-modal').classList.remove('open');
+					await enterMypageView(true);
+					renderActivePanel();
+				};
+				if (!state.pendingCredentialsCopied) {
+					openConfirmModal({
+						title: '保管の確認',
+						message: 'ログインIDとパスワードを控えましたか？<br>この画面を閉じるとパスワードは再表示できません。',
+						okLabel: '控えたので閉じる',
+						onConfirm: finishCreds
+					});
+					return;
+				}
+				await finishCreds();
+				return;
+			}
 			if (e.target.id === 'ym-register-form') {
 				const nickname = document.getElementById('ym-reg-nickname').value.trim();
 				const hasTurnstile = Boolean(getTurnstileSiteKey());
@@ -8085,6 +8342,8 @@
 								display_name: (res.user && res.user.display_name) || nickname
 							};
 							state.pendingCredentialsCopied = false;
+							state.pendingCredentialsStoredKey = '';
+							storeCredentialsInPasswordManager(state.pendingCredentials);
 							await claimGuestDataAfterAuth();
 							renderAuthModalContent();
 							renderActivePanel();
@@ -8329,7 +8588,14 @@
 							const res = await apiFetch('/auth/reissue-password', { method: 'POST', body: JSON.stringify({}) });
 							if (res && res.token) {
 								saveAuth({ token: res.token, user: res.user });
-								state.pendingCredentials = { username: res.username, password: res.generated_password };
+								state.pendingCredentials = {
+									username: res.username,
+									password: res.generated_password,
+									display_name: (res.user && res.user.display_name) || ''
+								};
+								state.pendingCredentialsCopied = false;
+								state.pendingCredentialsStoredKey = '';
+								storeCredentialsInPasswordManager(state.pendingCredentials);
 								renderAuthModalContent();
 								document.getElementById('ym-auth-modal').classList.add('open');
 							}

@@ -3433,11 +3433,42 @@ body.ym-fullscreen-body #wpadminbar {
 	border-color: var(--ym-active-bg);
 }
 
+.ym-cred-warning-box {
+	background: #f7f7f7;
+	border: 1px solid #cccccc;
+	border-left: 4px solid #333333;
+	border-radius: 6px;
+	padding: 10px 12px;
+	margin-bottom: 12px;
+	color: #333333;
+}
+
+.ym-cred-warning-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 13.5px;
+	line-height: 1.4;
+	margin-bottom: 4px;
+}
+
+.ym-cred-warning-icon {
+	flex-shrink: 0;
+	color: #333333;
+}
+
+.ym-cred-warning-body {
+	margin: 0;
+	font-size: 12px;
+	line-height: 1.5;
+	color: #555555;
+}
+
 .ym-cred-box {
 	background: var(--ym-color-bg-base);
-	border: 2px solid var(--ym-color-text);
+	border: 1px solid #cccccc;
 	border-radius: var(--ym-radius-lg);
-	padding: 12px;
+	padding: 10px;
 	margin-bottom: 12px;
 }
 
@@ -3451,9 +3482,132 @@ body.ym-fullscreen-body #wpadminbar {
 	border: 1px solid var(--ym-color-border);
 	border-radius: var(--ym-radius-sm);
 	margin-top: 6px;
-	font-family: monospace;
-	font-size: 13.5px;
+	font-size: 13px;
+}
+
+.ym-cred-row:first-child {
+	margin-top: 0;
+}
+
+.ym-cred-row-nick {
+	justify-content: flex-start;
+	gap: 10px;
+	padding: 7px 8px;
+}
+
+.ym-cred-field {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	flex: 1;
+	min-width: 0;
+}
+
+.ym-cred-field-label {
+	font-size: 11px;
 	font-weight: 700;
+	color: #666666;
+	line-height: 1.2;
+}
+
+.ym-cred-mono-input {
+	width: 100%;
+	border: none;
+	background: transparent;
+	padding: 0;
+	margin: 0;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 14px;
+	font-weight: 700;
+	letter-spacing: 0.03em;
+	color: #333333;
+	outline: none;
+	min-width: 0;
+}
+
+.ym-cred-copy-item-btn {
+	flex-shrink: 0;
+	padding: 4px 10px;
+	font-size: 11px;
+}
+
+.ym-cred-actions {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-top: 10px;
+}
+
+.ym-cred-save-image-btn {
+	width: 100%;
+	min-height: 44px;
+	background: #333333;
+	color: #f7f7f7;
+	border: 1px solid #333333;
+}
+
+.ym-cred-btn-inner {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	flex-wrap: wrap;
+}
+
+.ym-cred-rec-badge {
+	display: inline-block;
+	padding: 1px 7px;
+	font-size: 10.5px;
+	font-weight: 700;
+	line-height: 1.4;
+	border-radius: 999px;
+	background: #f0f0f0;
+	color: #333333;
+	letter-spacing: 0.02em;
+}
+
+.ym-cred-copy-all-btn {
+	width: 100%;
+	min-height: 42px;
+	background: #f0f0f0;
+	color: #333333;
+	border: 1px solid #cccccc;
+}
+
+.ym-cred-confirm-label {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 40px;
+	padding: 6px 8px;
+	margin-bottom: 10px;
+	background: #fafafa;
+	border: 1px solid #dddddd;
+	border-radius: 6px;
+	font-size: 12px;
+	line-height: 1.45;
+	color: #333333;
+	cursor: pointer;
+	user-select: none;
+}
+
+.ym-cred-confirm-label input[type="checkbox"] {
+	flex-shrink: 0;
+	width: 16px;
+	height: 16px;
+	margin: 0;
+	accent-color: #333333;
+	cursor: pointer;
+}
+
+.ym-cred-done-btn {
+	width: 100%;
+	min-height: 42px;
+}
+
+.ym-cred-done-btn:disabled {
+	opacity: 0.48;
+	cursor: not-allowed;
 }
 
 .ym-mypage-section {
