@@ -6742,24 +6742,25 @@ body.ym-fullscreen-body .ym-q-accordion-panel .ym-q-related-section {
    14. タイトル淡色背景帯への置換 ＆ ページ全体余白バランス最適化
    ========================================================================== */
 
-/* 1. タイトル左縦一本線（::before / border-left）廃止 → 淡いカラー背景帯へ置換 */
+/* 1. タイトル淡色背景帯を廃止 → カラーアンダーライン（border-bottom）へ置換 */
 body.ym-fullscreen-body .ym-cat-accent-title,
 body.ym-fullscreen-body .ym-plan-flat-title[data-days-accent],
 body.ym-fullscreen-body .ym-mypage-item-title[data-cat-accent],
 body.ym-fullscreen-body .ym-mypage-item-title[data-days-accent] {
 	border-left: none;
-	padding: 6px 10px;
-	border-radius: 6px;
-	background-color: #f0f0f0;
-	background-color: color-mix(in srgb, var(--ym-accent-bar-color, #64748b) 11%, #fafafa);
-	display: block;
+	border-radius: 0;
+	background-color: transparent;
+	padding: 0 0 4px 0;
+	border-bottom: 2px solid var(--ym-accent-bar-color, #d0d0d0);
+	display: inline-block;
+	max-width: 100%;
 	box-sizing: border-box;
 }
 
 body.ym-fullscreen-body .ym-cat-accent-title[data-cat-accent="other"],
 body.ym-fullscreen-body .ym-cat-accent-title[data-cat-accent="all"],
 body.ym-fullscreen-body .ym-cat-accent-title[data-cat-accent=""] {
-	background-color: #f0f0f0;
+	border-bottom-color: #d0d0d0;
 }
 
 body.ym-fullscreen-body .ym-cat-accent-title::before,
@@ -6771,8 +6772,8 @@ body.ym-fullscreen-body .ym-mypage-item-title[data-days-accent]::before {
 }
 
 body.ym-fullscreen-body .ym-answer-spot-name.ym-cat-accent-title {
-	padding: 5px 9px;
-	border-radius: 5px;
+	padding: 0 0 3px 0;
+	border-radius: 0;
 	display: inline-block;
 	max-width: 100%;
 }
