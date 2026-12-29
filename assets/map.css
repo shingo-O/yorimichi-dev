@@ -7213,21 +7213,25 @@ body.ym-fullscreen-body .ym-mypage-flat-icon-btn:active {
 	background-color: #f0f0f0;
 }
 
-/* 旅のしおり候補地リスト：ジャンル別カラーアンダーライン（複数行対応） */
-body.ym-fullscreen-body .ym-candidate-chip-name[data-cat-accent] {
+/* 旅のしおり候補地リスト：ジャンル別カラーアンダーライン（整数2px border-bottomでサブピクセル差を解消） */
+body.ym-fullscreen-body .ym-candidate-chip-name[data-cat-accent],
+body.ym-fullscreen-body .ym-candidate-chip-name[data-cat-accent]:hover,
+body.ym-fullscreen-body .ym-candidate-chip-name[data-cat-accent]:focus {
 	display: inline;
-	text-decoration-line: underline;
-	text-decoration-color: var(--ym-accent-bar-color, #d0d0d0);
-	text-decoration-thickness: 1.5px;
-	text-underline-offset: 3px;
-	text-decoration-skip-ink: none;
-	line-height: 1.5;
+	text-decoration: none;
+	border-bottom-width: 2px;
+	border-bottom-style: solid;
+	border-bottom-color: var(--ym-accent-bar-color, #d0d0d0);
+	padding-bottom: 2px;
+	-webkit-box-decoration-break: clone;
+	box-decoration-break: clone;
+	line-height: 1.6;
 }
 
 body.ym-fullscreen-body .ym-candidate-chip-name[data-cat-accent="other"],
 body.ym-fullscreen-body .ym-candidate-chip-name[data-cat-accent="all"],
 body.ym-fullscreen-body .ym-candidate-chip-name[data-cat-accent=""] {
-	text-decoration-color: #d0d0d0;
+	border-bottom-color: #d0d0d0;
 }
 
 /* しおり画面の共有フラットアイコンボタン（脱カード） */
