@@ -1718,14 +1718,18 @@
 		}
 	}
 
-	async function ensureMapVisible() {
+	async function ensureMapVisible({ openMapIfCollapsed = false } = {}) {
 		if (state.mapCollapsed) {
+			if (!openMapIfCollapsed) {
+				return false;
+			}
 			state.mapCollapsed = false;
 			syncFilterToggleUi();
 		}
 		if (!state.mainMap) {
 			await initMainGoogleMap();
 		}
+		return true;
 	}
 
 	document.addEventListener('DOMContentLoaded', async () => {
@@ -3572,7 +3576,7 @@
 						</div>
 						<div class="ym-card-actions">
 							${!isEffectivelyClosed
-								? `<button type="button" class="ym-btn-secondary" style="padding:7px 12px; font-size:12px;" data-answer-question="${q.id}">お店を教える</button>`
+								? `<button type="button" class="ym-flat-action-btn ym-answer-action-btn" data-answer-question="${q.id}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>回答する</span></button>`
 								: '<span style="font-size:11.5px; color:var(--ym-color-text-muted);">回答受付は終了しました</span>'}
 							<button type="button" class="ym-flat-action-btn ${isQuestionHelpful(q.id) ? 'is-active' : ''}" style="min-width:36px; min-height:36px; justify-content:center; -webkit-tap-highlight-color:transparent;" data-helpful-question="${q.id}" aria-label="参考になった" title="参考になった" aria-pressed="${isQuestionHelpful(q.id) ? 'true' : 'false'}"><svg viewBox="0 0 24 24" width="18" height="18" fill="${isQuestionHelpful(q.id) ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg> <span>${Number(q.helpful_count || 0)}</span></button>
 							<button type="button" class="ym-flat-action-btn ${isQuestionSaved(q.id) ? 'is-active' : ''}" style="min-width:36px; min-height:36px; justify-content:center; -webkit-tap-highlight-color:transparent;" data-save-question="${q.id}" aria-label="${isQuestionSaved(q.id) ? '保存解除' : '募集を保存'}" title="${isQuestionSaved(q.id) ? '保存解除' : '募集を保存'}">${isQuestionSaved(q.id) ? BOOKMARK_FILLED_SVG : BOOKMARK_OUTLINE_SVG}</button>
@@ -9706,7 +9710,7 @@
 				const s = getSpotById(Number(focusBtn.dataset.focusSpot));
 				if (s) {
 					closeMainSpotDrawer();
-					await ensureMapVisible();
+					await ensureMapVisible({ openMapIfCollapsed: true });
 					if (state.mainMap && s.lat && s.lng) {
 						state.mainMap.panTo({ lat: Number(s.lat), lng: Number(s.lng) });
 						state.mainMap.setZoom(16);
@@ -9828,8 +9832,8 @@
 				closeMainSpotDrawer();
 				const s = getSpotById(sid);
 				if (s && state.expandedSpotId === sid) {
-					await ensureMapVisible();
-					if (state.mainMap && s.lat && s.lng) {
+					const mapVisible = await ensureMapVisible({ openMapIfCollapsed: false });
+					if (mapVisible && state.mainMap && s.lat && s.lng) {
 						state.mainMap.panTo({ lat: Number(s.lat), lng: Number(s.lng) });
 						state.mainMap.setZoom(16);
 					}
@@ -9844,8 +9848,8 @@
 				const s = getSpotById(Number(focusCard.dataset.focusSpotCard));
 				if (s) {
 					closeMainSpotDrawer();
-					await ensureMapVisible();
-					if (state.mainMap && s.lat && s.lng) {
+					const mapVisible = await ensureMapVisible({ openMapIfCollapsed: false });
+					if (mapVisible && state.mainMap && s.lat && s.lng) {
 						state.mainMap.panTo({ lat: Number(s.lat), lng: Number(s.lng) });
 						state.mainMap.setZoom(16);
 					}
