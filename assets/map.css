@@ -6738,6 +6738,186 @@ body.ym-fullscreen-body .ym-q-accordion-panel .ym-q-related-section {
 	}
 }
 
+/* ==========================================================================
+   14. タイトル淡色背景帯への置換 ＆ ページ全体余白バランス最適化
+   ========================================================================== */
+
+/* 1. タイトル左縦一本線（::before / border-left）廃止 → 淡いカラー背景帯へ置換 */
+body.ym-fullscreen-body .ym-cat-accent-title,
+body.ym-fullscreen-body .ym-plan-flat-title[data-days-accent],
+body.ym-fullscreen-body .ym-mypage-item-title[data-cat-accent],
+body.ym-fullscreen-body .ym-mypage-item-title[data-days-accent] {
+	border-left: none;
+	padding: 6px 10px;
+	border-radius: 6px;
+	background-color: #f0f0f0;
+	background-color: color-mix(in srgb, var(--ym-accent-bar-color, #64748b) 11%, #fafafa);
+	display: block;
+	box-sizing: border-box;
+}
+
+body.ym-fullscreen-body .ym-cat-accent-title[data-cat-accent="other"],
+body.ym-fullscreen-body .ym-cat-accent-title[data-cat-accent="all"],
+body.ym-fullscreen-body .ym-cat-accent-title[data-cat-accent=""] {
+	background-color: #f0f0f0;
+}
+
+body.ym-fullscreen-body .ym-cat-accent-title::before,
+body.ym-fullscreen-body .ym-plan-flat-title[data-days-accent]::before,
+body.ym-fullscreen-body .ym-mypage-item-title[data-cat-accent]::before,
+body.ym-fullscreen-body .ym-mypage-item-title[data-days-accent]::before {
+	display: none;
+	content: none;
+}
+
+body.ym-fullscreen-body .ym-answer-spot-name.ym-cat-accent-title {
+	padding: 5px 9px;
+	border-radius: 5px;
+	display: inline-block;
+	max-width: 100%;
+}
+
+body.ym-fullscreen-body .ym-title-rating-row {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: 4px 8px;
+	margin-bottom: 10px;
+}
+
+body.ym-fullscreen-body .ym-title-rating-row .ym-card-title,
+body.ym-fullscreen-body .ym-title-rating-row .ym-drawer-title {
+	margin-bottom: 0;
+}
+
+/* 2. ページ全体・パネル・ツールバー余白 */
+body.ym-fullscreen-body .ym-panel-content,
+body.ym-fullscreen-body .ym-main {
+	padding: 16px 20px 48px;
+}
+
+body.ym-fullscreen-body .ym-toolbar-row {
+	margin-bottom: 14px;
+}
+
+/* 3. カード外枠・カード間ギャップ（PC: 16px 18px / gap 14px） */
+body.ym-fullscreen-body .ym-spot-card,
+body.ym-fullscreen-body .ym-question-card,
+body.ym-fullscreen-body .ym-plan-flat-item,
+body.ym-fullscreen-body .ym-mp-flat-row {
+	padding: 16px 18px;
+	margin-bottom: 14px;
+}
+
+body.ym-fullscreen-body .ym-plan-flat-list,
+body.ym-fullscreen-body .ym-mp-flat-list {
+	gap: 14px;
+}
+
+body.ym-fullscreen-body .ym-plan-flat-list .ym-plan-flat-item,
+body.ym-fullscreen-body .ym-mp-flat-list .ym-mp-flat-row {
+	margin-bottom: 0;
+}
+
+/* 4. カード内部の近接の原則に基づく縦余白 */
+body.ym-fullscreen-body .ym-card-top {
+	margin-bottom: 8px;
+}
+
+body.ym-fullscreen-body .ym-question-card .ym-card-title {
+	margin-bottom: 10px;
+}
+
+body.ym-fullscreen-body .ym-comment-label {
+	margin-top: 6px;
+	margin-bottom: 3px;
+}
+
+body.ym-fullscreen-body .ym-card-actions,
+body.ym-fullscreen-body .ym-spot-bottom-actions {
+	margin-top: 12px;
+	padding-top: 8px;
+	border-top: 1px solid #eeeeee;
+}
+
+/* 5. 回答エリアのネガティブマージン追従（PC: -18px / マイページは 0 維持） */
+body.ym-fullscreen-body .ym-q-accordion-panel {
+	margin: 12px -18px 0;
+}
+
+body.ym-fullscreen-body .ym-mp-flat-detail .ym-q-accordion-panel {
+	margin: 0;
+}
+
+body.ym-fullscreen-body .ym-q-accordion-head {
+	padding: 9px 18px;
+}
+
+body.ym-fullscreen-body .ym-answer-item {
+	padding: 12px 18px;
+}
+
+body.ym-fullscreen-body .ym-answer-item .ym-title-rating-row {
+	margin-bottom: 6px;
+}
+
+body.ym-fullscreen-body .ym-answer-item .ym-spot-bottom-actions {
+	margin-top: 8px;
+	padding-top: 6px;
+}
+
+body.ym-fullscreen-body .ym-q-accordion-panel > p {
+	padding: 12px 18px;
+}
+
+body.ym-fullscreen-body .ym-q-accordion-panel .ym-q-related-section {
+	padding: 10px 18px 0;
+}
+
+/* スマホ幅（600px以下 / 375px前後）の余白バランス */
+@media (max-width: 600px) {
+	body.ym-fullscreen-body .ym-panel-content,
+	body.ym-fullscreen-body .ym-main {
+		padding: 12px 12px 44px;
+	}
+	body.ym-fullscreen-body .ym-toolbar-row {
+		margin-bottom: 12px;
+	}
+	body.ym-fullscreen-body .ym-spot-card,
+	body.ym-fullscreen-body .ym-question-card,
+	body.ym-fullscreen-body .ym-plan-flat-item,
+	body.ym-fullscreen-body .ym-mp-flat-row {
+		padding: 14px 14px;
+		margin-bottom: 12px;
+	}
+	body.ym-fullscreen-body .ym-plan-flat-list,
+	body.ym-fullscreen-body .ym-mp-flat-list {
+		gap: 12px;
+	}
+	body.ym-fullscreen-body .ym-plan-flat-list .ym-plan-flat-item,
+	body.ym-fullscreen-body .ym-mp-flat-list .ym-mp-flat-row {
+		margin-bottom: 0;
+	}
+	body.ym-fullscreen-body .ym-q-accordion-panel {
+		margin: 12px -14px 0;
+	}
+	body.ym-fullscreen-body .ym-mp-flat-detail .ym-q-accordion-panel {
+		margin: 0;
+	}
+	body.ym-fullscreen-body .ym-q-accordion-head {
+		padding: 9px 14px;
+	}
+	body.ym-fullscreen-body .ym-answer-item {
+		padding: 12px 14px;
+	}
+	body.ym-fullscreen-body .ym-q-accordion-panel > p {
+		padding: 12px 14px;
+	}
+	body.ym-fullscreen-body .ym-q-accordion-panel .ym-q-related-section {
+		padding: 10px 14px 0;
+	}
+}
+
 @media print {
 	body.ym-printing-shiori .ym-app-shell,
 	body.ym-printing-shiori .ym-modal-backdrop:not(#ym-shiori-share-modal),
