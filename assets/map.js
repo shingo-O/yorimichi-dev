@@ -283,6 +283,7 @@
 		searchQuery: '',
 		expandedQuestionId: 0,
 		expandedSpotId: 0,
+		returnToSpotContext: null,
 		expandedPublicShioriCode: '',
 		onlyOpenNow: false,
 		onlyLiveDayOpen: false,
@@ -3380,6 +3381,33 @@
 		].filter(Boolean);
 	}
 
+	function getRelatedQuestionsForQuestion(q) {
+		if (!q || !Number(q.venue_id)) return [];
+		const qId = Number(q.id);
+		const qVenueId = Number(q.venue_id);
+		const qCat = normalizeCatKey(q.category);
+		const qHasValidCat = Boolean(qCat && qCat !== 'all' && qCat !== 'other');
+		const qHasLocal = qCat === 'local_food' || Boolean(q.extra && q.extra.also_local_food);
+		if (!qHasValidCat && !qHasLocal) return [];
+
+		const list = (state.questions || []).filter(other => {
+			if (!other || Number(other.id) === qId) return false;
+			if (Number(other.venue_id) !== qVenueId) return false;
+			const oCat = normalizeCatKey(other.category);
+			const oHasLocal = oCat === 'local_food' || Boolean(other.extra && other.extra.also_local_food);
+			const catMatch = qHasValidCat && oCat === qCat;
+			const localMatch = qHasLocal && oHasLocal;
+			return catMatch || localMatch;
+		});
+
+		list.sort((a, b) => {
+			const diff = getAnswersForQuestion(b.id).length - getAnswersForQuestion(a.id).length;
+			if (diff !== 0) return diff;
+			return Number(b.id) - Number(a.id);
+		});
+		return list.slice(0, 3);
+	}
+
 	function renderQuestionAccordionHtml(q, { hideCloseButton = false } = {}) {
 		const answers = getAnswersForQuestion(q.id);
 		const canManage = !hideCloseButton && isStrictQuestionOwner(q);
@@ -3434,6 +3462,25 @@
 			}).join('')
 			: '<p style="font-size:12.5px; color:var(--ym-color-text-muted); margin:0 0 8px;">まだ回答店舗はありません。最初の助っ人になりませんか？</p>';
 
+		const relatedQs = !hideCloseButton ? getRelatedQuestionsForQuestion(q) : [];
+		const relatedHtml = relatedQs.length
+			? `
+				<div class="ym-q-related-section">
+					<div class="ym-q-related-head">同じジャンルの関連募集</div>
+					${relatedQs.map(other => {
+						const ansCount = getAnswersForQuestion(other.id).length;
+						return `
+							<button type="button" class="ym-q-related-link" data-jump-related-question="${other.id}">
+								<span class="ym-q-related-title">${escapeHtml(other.title)}</span>
+								<span class="ym-q-related-meta">回答${ansCount}件</span>
+								<span class="ym-q-related-arrow" aria-hidden="true">→</span>
+							</button>
+						`;
+					}).join('')}
+				</div>
+			`
+			: '';
+
 		return `
 			<div class="ym-q-accordion-panel">
 				<div class="ym-q-accordion-head">
@@ -3443,6 +3490,7 @@
 					</div>
 				</div>
 				${answersHtml}
+				${relatedHtml}
 			</div>
 		`;
 	}
@@ -3500,8 +3548,13 @@
 				const topCatHtml = topMetaLabels.map(lbl => `<span class="ym-q-top-cat">${escapeHtml(lbl)}</span>`).join('');
 				const extraTags = (q.extra && Array.isArray(q.extra.tags)) ? q.extra.tags.map(t => TAG_LABELS[t] || t).filter(Boolean) : [];
 
+				const returnBarHtml = (state.returnToSpotContext && Number(state.returnToSpotContext.questionId) === Number(q.id))
+					? `<button type="button" class="ym-return-spot-bar" data-return-to-spot="${Number(state.returnToSpotContext.spotId)}">← ${escapeHtml(state.returnToSpotContext.spotName)} に戻る</button>`
+					: '';
+
 				return `
 					<article class="ym-card ym-question-card ${isExpanded ? 'is-expanded' : ''}" data-open-question="${q.id}">
+						${returnBarHtml}
 						<div class="ym-card-top">
 							<div class="ym-badge-row">
 								${statusBadge}
@@ -4270,6 +4323,43 @@
 
 				const titleHtml = `<h3 class="ym-card-title ym-cat-accent-title" data-cat-accent="${getCategoryAccentKey(s.category)}">${escapeHtml(s.place_name)}</h3>`;
 
+				const getRelatedQuestionsForSpot = (spotObj) => {
+					const qIds = new Set();
+					if (spotObj && Array.isArray(spotObj.reports)) {
+						spotObj.reports.forEach(r => {
+							const qid = Number(r && r.question_id);
+							if (qid > 0) qIds.add(qid);
+						});
+					}
+					if (spotObj && spotObj.extra && Number(spotObj.extra.question_id) > 0) {
+						qIds.add(Number(spotObj.extra.question_id));
+					}
+					const matched = [];
+					qIds.forEach(qid => {
+						const qObj = getQuestionById(qid);
+						if (qObj) matched.push(qObj);
+					});
+					matched.sort((a, b) => Number(b.id) - Number(a.id));
+					return matched;
+				};
+				const relatedQuestions = isExpanded ? getRelatedQuestionsForSpot(s) : [];
+				const shownRelated = relatedQuestions.slice(0, 2);
+				const extraRelatedCount = Math.max(0, relatedQuestions.length - shownRelated.length);
+				const relatedQuestionsHtml = shownRelated.length
+					? `
+						<div class="ym-spot-related-q">
+							<div class="ym-spot-related-q-head">関連するお助け募集</div>
+							${shownRelated.map(rq => `
+								<button type="button" class="ym-spot-related-q-link" data-jump-question="${rq.id}" data-from-spot="${s.id}">
+									<span class="ym-spot-related-q-title">${escapeHtml(rq.title)}</span>
+									<span class="ym-spot-related-q-arrow" aria-hidden="true">→</span>
+								</button>
+							`).join('')}
+							${extraRelatedCount > 0 ? `<div class="ym-spot-related-q-more">ほか${extraRelatedCount}件</div>` : ''}
+						</div>
+					`
+					: '';
+
 				const expandedReportsHtml = isExpanded
 					? `
 						<div class="ym-spot-accordion-panel">
@@ -4284,6 +4374,7 @@
 									`).join('')}
 								   </div>`
 								: '<div style="font-size:11.5px; color:var(--ym-color-text-muted); margin-bottom:6px;">まだ追記レポはありません。</div>'}
+							${relatedQuestionsHtml}
 						</div>
 					`
 					: '';
@@ -6352,7 +6443,6 @@
 			titleEl.textContent = 'ログイン情報の保管（重要）';
 			const creds = state.pendingCredentials;
 			const nick = creds.display_name || (state.auth && state.auth.user && (state.auth.user.display_name || state.auth.user.username)) || '';
-			const bundleText = `ログインID: ${creds.username}\nパスワード: ${creds.password}${nick ? `\nニックネーム: ${nick}` : ''}`;
 			const isConfirmed = Boolean(state.pendingCredentialsCopied);
 			const warnIconSvg = '<svg class="ym-cred-warning-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
 			const saveImgIconSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
@@ -6372,14 +6462,12 @@
 									<span class="ym-cred-field-label">ログインID</span>
 									<input type="text" id="ym-cred-id-input" name="username" class="ym-cred-mono-input" value="${escapeHtml(creds.username)}" autocomplete="username" readonly>
 								</label>
-								<button type="button" class="ym-btn-secondary ym-cred-copy-item-btn" data-copy-text="${escapeHtml(creds.username)}">コピー</button>
 							</div>
 							<div class="ym-cred-row">
 								<label class="ym-cred-field" for="ym-cred-pw-input">
 									<span class="ym-cred-field-label">パスワード</span>
 									<input type="text" id="ym-cred-pw-input" name="password" class="ym-cred-mono-input" value="${escapeHtml(creds.password)}" autocomplete="new-password" readonly>
 								</label>
-								<button type="button" class="ym-btn-secondary ym-cred-copy-item-btn" data-copy-text="${escapeHtml(creds.password)}">コピー</button>
 							</div>
 							${nick ? `<div class="ym-cred-row ym-cred-row-nick"><span class="ym-cred-field-label">ニックネーム</span><strong class="ym-cred-mono">${escapeHtml(nick)}</strong></div>` : ''}
 						</div>
@@ -6388,10 +6476,8 @@
 								<span class="ym-cred-btn-inner">
 									${saveImgIconSvg}
 									<span>画像で保存</span>
-									<span class="ym-cred-rec-badge">スマホ推奨</span>
 								</span>
 							</button>
-							<button type="button" id="ym-cred-copy-all-btn" class="ym-btn-secondary ym-cred-copy-all-btn" data-copy-text="${escapeHtml(bundleText)}">ID・パスワードをまとめてコピー</button>
 						</div>
 					</div>
 					<label class="ym-cred-confirm-label" for="ym-cred-confirm-check">
@@ -6405,58 +6491,43 @@
 		}
 
 		if (state.auth && state.auth.user) {
-			titleEl.textContent = 'マイページ';
+			titleEl.textContent = 'アカウント設定';
 			const u = state.auth.user;
-			const mp = state.mypageData || { plans: [], spots: [], questions: [], liked_spots: [] };
 
 			bodyEl.innerHTML = `
-				${buildAuthEditPermissionHtml()}
-				<div style="font-size:12px; color:var(--ym-color-text-muted); margin-bottom:10px;">
-					ユーザーID: <code>${escapeHtml(u.username)}</code>
-				</div>
-				<form id="ym-profile-form">
-					<div class="ym-form-group">
-						<label class="ym-label">ニックネーム（変更可）</label>
-						<input type="text" id="ym-profile-nickname" class="ym-input" maxlength="30" value="${escapeHtml(u.display_name || u.username)}" required>
+				<div class="ym-account-settings-flat">
+					${buildAuthEditPermissionHtml()}
+					<form id="ym-profile-form" class="ym-account-section">
+						<div class="ym-form-group">
+							<label class="ym-label ym-label-stacked" for="ym-profile-nickname">
+								<span class="ym-label-main">ニックネーム<span class="ym-required-mark" aria-hidden="true">*</span></span>
+								<span class="ym-label-sub">あとで変更可</span>
+							</label>
+							<input type="text" id="ym-profile-nickname" class="ym-input" maxlength="30" value="${escapeHtml(u.display_name || u.username)}" required>
+						</div>
+						<div class="ym-form-group">
+							<label class="ym-account-check-label" for="ym-profile-anon">
+								<input type="checkbox" id="ym-profile-anon" ${u.default_anonymous ? 'checked' : ''}>
+								<span>匿名（名無しの遠征民）として投稿する</span>
+							</label>
+						</div>
+						<button type="submit" class="ym-btn-primary" style="width:100%;">保存する</button>
+					</form>
+
+					<div class="ym-account-section ym-account-section-sep">
+						<div class="ym-account-id-row">
+							<span class="ym-account-id-label">ログインID</span>
+							<code class="ym-account-id-val">${escapeHtml(u.username)}</code>
+						</div>
+						<div class="ym-account-btn-stack">
+							<button type="button" id="ym-reissue-pw-btn" class="ym-btn-secondary" style="width:100%;">パスワードを再発行する</button>
+							<button type="button" id="ym-logout-btn" class="ym-btn-secondary" style="width:100%;">ログアウト</button>
+						</div>
 					</div>
-					<div class="ym-form-group">
-						<label style="display:flex; align-items:center; gap:6px; font-size:12.5px; cursor:pointer;">
-							<input type="checkbox" id="ym-profile-anon" ${u.default_anonymous ? 'checked' : ''}> 投稿時の初期値を匿名にする
-						</label>
+
+					<div class="ym-account-section ym-account-section-sep">
+						<button type="button" id="ym-delete-account-btn" class="ym-account-danger-btn">アカウントを削除する</button>
 					</div>
-					<button type="submit" class="ym-btn-primary" style="width:100%;">保存する</button>
-				</form>
-
-				<div style="display:flex; gap:8px; margin-top:10px;">
-					<button type="button" id="ym-reissue-pw-btn" class="ym-btn-secondary" style="flex:1;">PW再発行</button>
-					<button type="button" id="ym-logout-btn" class="ym-btn-secondary" style="flex:1;">ログアウト</button>
-				</div>
-
-				<div class="ym-mypage-section">
-					<strong style="font-size:12.5px;">自分のしおり（${(mp.plans || []).length}件）</strong>
-					<ul class="ym-mypage-list">
-						${(mp.plans || []).length
-							? mp.plans.map(pl => `<li><span>${escapeHtml(pl.title)}</span><button type="button" class="ym-btn-secondary" style="padding:3px 8px; font-size:11px;" data-mypage-open-shiori="${escapeHtml(pl.share_code)}">開く</button></li>`).join('')
-							: '<li style="color:var(--ym-color-text-muted);">作成したしおりはありません</li>'}
-					</ul>
-				</div>
-
-				<div class="ym-mypage-section">
-					<strong style="font-size:12.5px;">投稿スポット（${(mp.spots || []).length}件） / 募集（${(mp.questions || []).length}件）</strong>
-					<ul class="ym-mypage-list">
-						${(mp.spots || []).slice(0, 5).map(s => `<li><span>[店] ${escapeHtml(s.place_name)}</span><span style="color:var(--ym-color-text-muted);">助かった ${s.likes_count || 0}</span></li>`).join('')}
-						${(mp.questions || []).slice(0, 5).map(q => `<li><span>[募] ${escapeHtml(q.title)}</span><span>${q.is_closed ? '解決済' : '募集中'}</span></li>`).join('')}
-						${!(mp.spots || []).length && !(mp.questions || []).length ? '<li style="color:var(--ym-color-text-muted);">まだ投稿はありません</li>' : ''}
-					</ul>
-				</div>
-
-				<div class="ym-mypage-section">
-					<strong style="font-size:12.5px;">「助かった」履歴（${(mp.liked_spots || []).length}件）</strong>
-					<ul class="ym-mypage-list">
-						${(mp.liked_spots || []).length
-							? mp.liked_spots.slice(0, 5).map(ls => `<li><span>${escapeHtml(ls.place_name)}</span></li>`).join('')
-							: '<li style="color:var(--ym-color-text-muted);">履歴はありません</li>'}
-					</ul>
 				</div>
 			`;
 			return;
@@ -6478,7 +6549,10 @@
 					<form id="ym-register-form">
 						<p class="ym-required-legend"><span class="ym-required-mark" aria-hidden="true">*</span> は必須項目です（ログインIDとパスワードは自動発行されます）</p>
 						<div class="ym-form-group">
-							<label class="ym-label">ニックネーム（あとで変更可・匿名投稿OK）<span class="ym-required-mark" aria-hidden="true">*</span></label>
+							<label class="ym-label ym-label-stacked" for="ym-reg-nickname">
+								<span class="ym-label-main">ニックネーム<span class="ym-required-mark" aria-hidden="true">*</span></span>
+								<span class="ym-label-sub">あとで変更可・匿名投稿OK</span>
+							</label>
 							<input type="text" id="ym-reg-nickname" class="ym-input" maxlength="30" autocomplete="nickname" placeholder="例：アピクラ遠征民" required>
 						</div>
 						${hasTurnstile ? '<div id="ym-turnstile-container" class="ym-turnstile-wrap"></div>' : ''}
@@ -6489,11 +6563,17 @@
 					<form id="ym-login-form">
 						<p class="ym-required-legend"><span class="ym-required-mark" aria-hidden="true">*</span> は必須項目です</p>
 						<div class="ym-form-group">
-							<label class="ym-label">ログインID（変更不可）<span class="ym-required-mark" aria-hidden="true">*</span></label>
-							<input type="text" id="ym-login-username" class="ym-input" maxlength="60" autocomplete="username" placeholder="例：ym_xxxxxxxx" required>
+							<label class="ym-label ym-label-stacked" for="ym-login-username">
+								<span class="ym-label-main">ログインID<span class="ym-required-mark" aria-hidden="true">*</span></span>
+								<span class="ym-label-sub">変更不可</span>
+							</label>
+							<input type="text" id="ym-login-username" class="ym-input" maxlength="60" autocomplete="username" placeholder="例：yorimichi_xxxxxxxx" required>
+							<p class="ym-field-hint">※ニックネームではなく、登録時に自動発行されたIDです（保存した画像をご確認ください）</p>
 						</div>
 						<div class="ym-form-group">
-							<label class="ym-label">パスワード<span class="ym-required-mark" aria-hidden="true">*</span></label>
+							<label class="ym-label ym-label-stacked" for="ym-login-password">
+								<span class="ym-label-main">パスワード<span class="ym-required-mark" aria-hidden="true">*</span></span>
+							</label>
 							<div class="ym-pw-field-wrap">
 								<input type="password" id="ym-login-password" class="ym-input ym-pw-input" maxlength="32" autocomplete="current-password" required>
 								<button type="button" class="ym-btn-secondary ym-pw-toggle-btn" data-toggle-pw-visibility="ym-login-password" aria-label="パスワードを表示" aria-pressed="false">${buildPasswordToggleIconSvg(false)}</button>
@@ -6884,6 +6964,7 @@
 
 	async function enterMypageView(pushHistory = true) {
 		markWelcomeSeen();
+		state.returnToSpotContext = null;
 		state.viewMode = 'mypage';
 		closeMainSpotDrawer();
 		if (pushHistory) {
@@ -7295,36 +7376,13 @@
 			`;
 		}
 
+		const gearIconSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
 		container.innerHTML = `
 			<div class="ym-mypage-topbar">
 				<button type="button" id="ym-mypage-back-btn" class="ym-btn-secondary">← マップへ戻る</button>
-				<strong style="font-size:14px;">${escapeHtml(u.display_name || u.username)} のマイページ</strong>
-				<button type="button" id="ym-logout-btn" class="ym-btn-secondary" style="padding:5px 10px; font-size:11.5px;">ログアウト</button>
+				<strong class="ym-mypage-topbar-title">${escapeHtml(u.display_name || u.username)} のマイページ ${buildMiniHelpBtn('mypage')}</strong>
+				<button type="button" id="ym-mypage-settings-btn" class="ym-btn-secondary ym-mypage-settings-btn" aria-label="アカウント設定">${gearIconSvg}<span>設定</span></button>
 			</div>
-
-			<details class="ym-mypage-account-details">
-				<summary class="ym-mypage-account-summary">
-					<span class="ym-count-with-help">アカウント設定・ID/PW管理（ID: ${escapeHtml(u.username)}） ${buildMiniHelpBtn('mypage')}</span>
-					<span style="font-size:11px; color:var(--ym-color-text-muted);">開く ▾</span>
-				</summary>
-				<div class="ym-mypage-account-body">
-					<form id="ym-profile-form">
-						<div class="ym-form-group">
-							<label class="ym-label">ニックネーム（変更可）</label>
-							<input type="text" id="ym-profile-nickname" class="ym-input" maxlength="30" value="${escapeHtml(u.display_name || u.username)}" required>
-						</div>
-						<div class="ym-form-group">
-							<label style="display:flex; align-items:center; gap:6px; font-size:12.5px; cursor:pointer;">
-								<input type="checkbox" id="ym-profile-anon" ${u.default_anonymous ? 'checked' : ''}> 投稿時の初期値を匿名にする
-							</label>
-						</div>
-						<div style="display:flex; gap:8px; flex-wrap:wrap;">
-							<button type="submit" class="ym-btn-primary" style="flex:1;">保存する</button>
-							<button type="button" id="ym-reissue-pw-btn" class="ym-btn-secondary">PW再発行</button>
-						</div>
-					</form>
-				</div>
-			</details>
 
 			<div class="ym-mypage-main-card">
 				<div class="ym-mypage-tabs">
@@ -7494,6 +7552,7 @@
 		const sharedSearchClear = document.getElementById('ym-shared-search-clear-btn');
 		sharedSearchInput.addEventListener('input', async e => {
 			state.searchQuery = e.target.value;
+			state.returnToSpotContext = null;
 			if (sharedSearchClear) {
 				sharedSearchClear.style.display = state.searchQuery ? 'inline-flex' : 'none';
 			}
@@ -7716,6 +7775,7 @@
 
 		document.getElementById('ym-venue-select').addEventListener('change', async e => {
 			state.selectedVenueId = Number(e.target.value || 0);
+			state.returnToSpotContext = null;
 			closeMainSpotDrawer();
 			const v = getVenueById(state.selectedVenueId);
 			if (state.mainMap && v && v.lat) {
@@ -7766,6 +7826,7 @@
 				localStorage.removeItem(STORAGE_KEYS.activeShioriCode);
 			}
 			state.activeTab = nextTab;
+			state.returnToSpotContext = null;
 			closeMainSpotDrawer();
 			syncTabButtons();
 			await refreshMainMapPins();
@@ -8176,7 +8237,7 @@
 				try {
 					await saveCredentialsAsImage(creds, nick);
 				} catch (err) {
-					showToast('画像の保存に失敗しました。コピーボタンをご利用ください。', true);
+					showToast('画像の保存に失敗しました。画面のスクリーンショット等で保管してください。', true);
 				}
 				return;
 			}
@@ -8184,13 +8245,7 @@
 			if (copyBtn) {
 				try {
 					await navigator.clipboard.writeText(copyBtn.dataset.copyText);
-					if (copyBtn.id === 'ym-cred-copy-all-btn') {
-						markPendingCredentialsSaved();
-						copyBtn.textContent = 'コピーしました';
-						showToast('ID・パスワードをコピーしました');
-					} else {
-						showToast('コピーしました');
-					}
+					showToast('コピーしました');
 				} catch (err) {}
 				return;
 			}
@@ -8251,6 +8306,44 @@
 						syncAllSpotActionButtonsUi();
 						renderActiveShioriDock();
 						showToast('ログアウトしました');
+					}
+				});
+				return;
+			}
+			if (e.target.id === 'ym-delete-account-btn') {
+				openConfirmModal({
+					title: 'アカウントの削除',
+					message: 'アカウントを削除しますか？保存したしおり・しおり候補・いいねはすべて削除され、元に戻せません。（公開済みのスポットやコメントは匿名で残ります）',
+					okLabel: 'アカウントを削除する',
+					onConfirm: async () => {
+						if (state.deletingAccount) return;
+						state.deletingAccount = true;
+						try {
+							const res = await apiFetch('/auth/delete-account', {
+								method: 'POST',
+								body: JSON.stringify({})
+							});
+							saveAuth(null);
+							state.mypageData = null;
+							state.pendingCredentials = null;
+							state.pendingCredentialsCopied = false;
+							state.pendingCredentialsStoredKey = '';
+							if (res && res.payload) applyPayload(res.payload);
+							document.getElementById('ym-auth-modal').classList.remove('open');
+							if (state.viewMode === 'mypage') {
+								await exitMypageView(true);
+							} else {
+								renderActivePanel();
+							}
+							await refreshMainMapPins();
+							syncAllSpotActionButtonsUi();
+							renderActiveShioriDock();
+							showToast('アカウントを削除しました');
+						} catch (err) {
+							showToast(err.message || 'アカウントの削除に失敗しました', true);
+						} finally {
+							state.deletingAccount = false;
+						}
 					}
 				});
 				return;
@@ -8391,6 +8484,10 @@
 				});
 			} else if (e.target.id === 'ym-profile-form') {
 				const display_name = document.getElementById('ym-profile-nickname').value.trim();
+				if (!display_name) {
+					showToast('ニックネームを入力してください', true);
+					return;
+				}
 				const default_anonymous = document.getElementById('ym-profile-anon').checked ? 1 : 0;
 				await withSubmitLock(submitBtn, async () => {
 					try {
@@ -8405,6 +8502,7 @@
 							if (res.mypage) state.mypageData = res.mypage;
 							showToast('設定を保存しました');
 							renderAuthModalContent();
+							if (state.viewMode === 'mypage') renderMypageView();
 							renderActivePanel();
 						}
 					} catch (err) {
@@ -8427,6 +8525,11 @@
 			mypageEl.addEventListener('click', async e => {
 				if (e.target.id === 'ym-mypage-back-btn') {
 					await exitMypageView(true);
+					return;
+				}
+				if (e.target.closest('#ym-mypage-settings-btn')) {
+					renderAuthModalContent();
+					document.getElementById('ym-auth-modal').classList.add('open');
 					return;
 				}
 				if (e.target.id === 'ym-mypage-open-login-btn') {
@@ -9634,6 +9737,90 @@
 				return;
 			}
 
+			const jumpQBtn = e.target.closest('[data-jump-question]');
+			if (jumpQBtn) {
+				e.stopPropagation();
+				const qId = Number(jumpQBtn.dataset.jumpQuestion || 0);
+				const fromSpotId = Number(jumpQBtn.dataset.fromSpot || 0);
+				const targetQ = getQuestionById(qId);
+				const fromSpot = getSpotById(fromSpotId);
+				if (targetQ) {
+					state.returnToSpotContext = {
+						spotId: fromSpotId,
+						spotName: (fromSpot && fromSpot.place_name) ? fromSpot.place_name : '元のスポット',
+						questionId: qId
+					};
+					if (state.searchQuery.trim()) {
+						state.searchQuery = '';
+						const sInput = document.getElementById('ym-search-input');
+						if (sInput) sInput.value = '';
+					}
+					if (state.questionStatusFilter && state.questionStatusFilter !== 'all') {
+						state.questionStatusFilter = 'all';
+					}
+					if (state.selectedCategory && state.selectedCategory !== 'all') {
+						state.selectedCategory = 'all';
+						document.querySelectorAll('#ym-cat-filter-row .ym-filter-chip').forEach(c => {
+							c.classList.toggle('active', c.dataset.filterCat === 'all');
+						});
+					}
+					if (state.selectedTimeSlot && state.selectedTimeSlot !== 'all') {
+						state.selectedTimeSlot = 'all';
+						document.querySelectorAll('#ym-time-filter-row .ym-filter-chip').forEach(c => {
+							c.classList.toggle('active', c.dataset.filterTime === 'all');
+						});
+					}
+					if (Number(state.selectedVenueId) > 0 && Number(targetQ.venue_id) > 0 && Number(state.selectedVenueId) !== Number(targetQ.venue_id)) {
+						state.selectedVenueId = Number(targetQ.venue_id);
+						const vSel = document.getElementById('ym-venue-select');
+						if (vSel) vSel.value = String(state.selectedVenueId);
+					}
+					syncFilterToggleUi();
+					state.activeTab = 'questions';
+					state.expandedQuestionId = qId;
+					updateUrlParam('q', qId, false);
+					closeMainSpotDrawer();
+					syncTabButtons();
+					await ensureMapVisible();
+					await refreshMainMapPins();
+					renderActivePanel();
+					renderActiveShioriDock();
+					requestAnimationFrame(() => {
+						const el = document.querySelector(`[data-open-question="${qId}"]`);
+						if (el) {
+							el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+							el.classList.add('ym-jump-highlight');
+							setTimeout(() => el.classList.remove('ym-jump-highlight'), 1500);
+						}
+					});
+				}
+				return;
+			}
+
+			const returnSpotBtn = e.target.closest('[data-return-to-spot]');
+			if (returnSpotBtn) {
+				e.stopPropagation();
+				const backSpotId = Number(returnSpotBtn.dataset.returnToSpot || 0);
+				state.returnToSpotContext = null;
+				state.activeTab = 'spots';
+				state.expandedSpotId = backSpotId;
+				closeMainSpotDrawer();
+				syncTabButtons();
+				await ensureMapVisible();
+				await refreshMainMapPins();
+				renderActivePanel();
+				renderActiveShioriDock();
+				requestAnimationFrame(() => {
+					const el = document.querySelector(`[data-open-spot-card="${backSpotId}"]`);
+					if (el) {
+						el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+						el.classList.add('ym-jump-highlight');
+						setTimeout(() => el.classList.remove('ym-jump-highlight'), 1500);
+					}
+				});
+				return;
+			}
+
 			const spotCard = e.target.closest('[data-open-spot-card]');
 			if (spotCard && !e.target.closest('button') && !e.target.closest('a') && !e.target.closest('details') && !e.target.closest('.ym-spot-accordion-panel')) {
 				const sid = Number(spotCard.dataset.openSpotCard);
@@ -9662,6 +9849,51 @@
 						state.mainMap.panTo({ lat: Number(s.lat), lng: Number(s.lng) });
 						state.mainMap.setZoom(16);
 					}
+				}
+				return;
+			}
+
+			const relQBtn = e.target.closest('[data-jump-related-question]');
+			if (relQBtn) {
+				e.stopPropagation();
+				const targetId = Number(relQBtn.dataset.jumpRelatedQuestion || 0);
+				const targetQ = getQuestionById(targetId);
+				if (targetQ) {
+					if (state.searchQuery.trim()) {
+						state.searchQuery = '';
+						const sInput = document.getElementById('ym-search-input');
+						if (sInput) sInput.value = '';
+					}
+					if (state.questionStatusFilter && state.questionStatusFilter !== 'all') {
+						state.questionStatusFilter = 'all';
+					}
+					if (state.selectedCategory && state.selectedCategory !== 'all') {
+						state.selectedCategory = 'all';
+						document.querySelectorAll('#ym-cat-filter-row .ym-filter-chip').forEach(c => {
+							c.classList.toggle('active', c.dataset.filterCat === 'all');
+						});
+					}
+					if (state.selectedTimeSlot && state.selectedTimeSlot !== 'all') {
+						state.selectedTimeSlot = 'all';
+						document.querySelectorAll('#ym-time-filter-row .ym-filter-chip').forEach(c => {
+							c.classList.toggle('active', c.dataset.filterTime === 'all');
+						});
+					}
+					syncFilterToggleUi();
+					state.expandedQuestionId = targetId;
+					updateUrlParam('q', targetId, false);
+					closeMainSpotDrawer();
+					await ensureMapVisible();
+					await refreshMainMapPins();
+					renderActivePanel();
+					requestAnimationFrame(() => {
+						const el = document.querySelector(`[data-open-question="${targetId}"]`);
+						if (el) {
+							el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+							el.classList.add('ym-jump-highlight');
+							setTimeout(() => el.classList.remove('ym-jump-highlight'), 1500);
+						}
+					});
 				}
 				return;
 			}

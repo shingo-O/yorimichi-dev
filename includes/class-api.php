@@ -321,6 +321,16 @@ class YM_API {
 
 		register_rest_route(
 			$ns,
+			'/auth/delete-account',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'auth_delete_account' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			$ns,
 			'/upload',
 			array(
 				'methods'             => 'POST',
@@ -2255,7 +2265,7 @@ class YM_API {
 		$t_users = $wpdb->prefix . 'ym_users';
 		$gen_id  = '';
 		for ( $i = 0; $i < 10; $i++ ) {
-			$candidate = 'ym_' . strtolower( wp_generate_password( 8, false, false ) );
+			$candidate = 'yorimichi_' . strtolower( wp_generate_password( 8, false, false ) );
 			$exists    = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$t_users} WHERE username = %s", $candidate ) );
 			if ( ! $exists ) {
 				$gen_id = $candidate;
@@ -2263,7 +2273,7 @@ class YM_API {
 			}
 		}
 		if ( '' === $gen_id ) {
-			$gen_id = 'ym_' . time();
+			$gen_id = 'yorimichi_' . time();
 		}
 
 		$gen_pass    = wp_generate_password( 12, false, false );
@@ -2551,6 +2561,148 @@ class YM_API {
 				'username'           => (string) $user['username'],
 				'generated_password' => $new_pass,
 				'user'               => self::format_user_public( $user ),
+			)
+		);
+	}
+
+	/**
+	 * ユーザーアカウントの安全な削除（本人削除API・管理画面削除の共通処理）
+	 *
+	 * @param int $user_id 対象ユーザーID.
+	 * @return array|WP_Error
+	 */
+	public static function delete_user_account_by_id( int $user_id ) {
+		global $wpdb;
+		if ( $user_id <= 0 ) {
+			return new WP_Error( 'invalid_user', '対象アカウントが不正です。', array( 'status' => 400 ) );
+		}
+
+		$p            = $wpdb->prefix;
+		$t_users      = $p . 'ym_users';
+		$t_sessions   = $p . 'ym_sessions';
+		$t_likes      = $p . 'ym_likes';
+		$t_plans      = $p . 'ym_plans';
+		$t_plan_items = $p . 'ym_plan_items';
+		$t_spots      = $p . 'ym_spots';
+		$t_questions  = $p . 'ym_questions';
+		$t_reports    = $p . 'ym_spot_reports';
+		$share_codes  = array();
+
+		$wpdb->query( 'START TRANSACTION' );
+
+		$user_row = $wpdb->get_row(
+			$wpdb->prepare( "SELECT id, username FROM {$t_users} WHERE id = %d FOR UPDATE", $user_id ),
+			ARRAY_A
+		);
+		if ( ! $user_row ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'user_not_found', '対象アカウントが見つかりません。', array( 'status' => 404 ) );
+		}
+
+		// 1. 本人の ym_likes を削除
+		$ok = $wpdb->delete( $t_likes, array( 'user_id' => $user_id ), array( '%d' ) );
+		if ( false === $ok ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'db_error', 'いいねデータの削除に失敗しました。', array( 'status' => 500 ) );
+		}
+
+		// 2. 本人が所有する ym_plans と ym_plan_items を削除
+		$plan_rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT id, share_code FROM {$t_plans} WHERE user_id = %d OR owner_user_id = %d",
+				$user_id,
+				$user_id
+			),
+			ARRAY_A
+		);
+		if ( ! empty( $plan_rows ) ) {
+			$plan_ids = array();
+			foreach ( $plan_rows as $pr ) {
+				$pid = (int) ( $pr['id'] ?? 0 );
+				if ( $pid > 0 ) {
+					$plan_ids[] = $pid;
+				}
+				$sc = trim( (string) ( $pr['share_code'] ?? '' ) );
+				if ( '' !== $sc ) {
+					$share_codes[] = $sc;
+				}
+			}
+			if ( ! empty( $plan_ids ) ) {
+				$placeholders = implode( ',', array_fill( 0, count( $plan_ids ), '%d' ) );
+				$del_items    = $wpdb->query( $wpdb->prepare( "DELETE FROM {$t_plan_items} WHERE plan_id IN ({$placeholders})", $plan_ids ) );
+				if ( false === $del_items ) {
+					$wpdb->query( 'ROLLBACK' );
+					return new WP_Error( 'db_error', 'しおり項目の削除に失敗しました。', array( 'status' => 500 ) );
+				}
+				$del_plans = $wpdb->query( $wpdb->prepare( "DELETE FROM {$t_plans} WHERE id IN ({$placeholders})", $plan_ids ) );
+				if ( false === $del_plans ) {
+					$wpdb->query( 'ROLLBACK' );
+					return new WP_Error( 'db_error', 'しおりの削除に失敗しました。', array( 'status' => 500 ) );
+				}
+			}
+		}
+
+		// 3. 公開データ保護のため、スポット・募集・コメントは匿名化して切り離し
+		foreach ( array( $t_spots, $t_questions, $t_reports ) as $tbl ) {
+			$upd = $wpdb->query(
+				$wpdb->prepare(
+					"UPDATE {$tbl} SET user_id = 0, post_anonymous = 1, nickname = %s WHERE user_id = %d",
+					'名無しの遠征民',
+					$user_id
+				)
+			);
+			if ( false === $upd ) {
+				$wpdb->query( 'ROLLBACK' );
+				return new WP_Error( 'db_error', '公開データの匿名切り離しに失敗しました。', array( 'status' => 500 ) );
+			}
+		}
+
+		// 4. セッションおよびユーザー本体を削除
+		$del_sessions = $wpdb->delete( $t_sessions, array( 'user_id' => $user_id ), array( '%d' ) );
+		if ( false === $del_sessions ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'db_error', 'セッションの削除に失敗しました。', array( 'status' => 500 ) );
+		}
+		$del_user = $wpdb->delete( $t_users, array( 'id' => $user_id ), array( '%d' ) );
+		if ( false === $del_user ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'db_error', 'アカウントの削除に失敗しました。', array( 'status' => 500 ) );
+		}
+
+		$wpdb->query( 'COMMIT' );
+
+		// 削除したしおりの静的キャッシュファイルを除去
+		foreach ( array_unique( $share_codes ) as $code ) {
+			YM_Snapshot_Cache::delete_shiori_json( $code );
+		}
+
+		// スナップショットキャッシュを再生成しバージョンを更新
+		$payload = self::rebuild_snapshot_json();
+		update_option( 'ym_snapshot_version', (string) time(), false );
+
+		return array(
+			'deleted'  => true,
+			'user_id'  => $user_id,
+			'username' => (string) $user_row['username'],
+			'payload'  => $payload,
+		);
+	}
+
+	public static function auth_delete_account( WP_REST_Request $request ) {
+		$user = YM_Security::get_current_user_row( $request );
+		if ( ! $user ) {
+			return new WP_Error( 'unauthorized', 'ログインが必要です。', array( 'status' => 401 ) );
+		}
+
+		$res = self::delete_user_account_by_id( (int) $user['id'] );
+		if ( is_wp_error( $res ) ) {
+			return $res;
+		}
+
+		return rest_ensure_response(
+			array(
+				'deleted' => true,
+				'payload' => $res['payload'],
 			)
 		);
 	}

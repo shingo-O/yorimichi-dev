@@ -48,6 +48,7 @@ add_action( 'admin_menu', 'ym_add_settings_menu' );
 add_action( 'admin_init', 'ym_register_settings' );
 add_action( 'admin_enqueue_scripts', 'ym_enqueue_admin_assets' );
 add_action( 'admin_post_ym_admin_action', 'ym_handle_admin_post_action' );
+add_action( 'admin_post_ym_delete_user_action', 'ym_handle_admin_delete_user' );
 add_shortcode( 'yorimichi_map', 'ym_render_map_shortcode' );
 add_filter( 'template_include', 'ym_override_fullscreen_template', 99 );
 add_filter( 'pre_get_document_title', 'ym_filter_fullscreen_document_title', 99 );
@@ -569,6 +570,43 @@ function ym_delete_spot_image_if_any( int $spot_id ): void {
 	if ( '' !== $image_url && class_exists( 'YM_Image_Storage' ) && method_exists( 'YM_Image_Storage', 'delete_by_url' ) ) {
 		YM_Image_Storage::delete_by_url( $image_url );
 	}
+}
+
+function ym_handle_admin_delete_user(): void {
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_die( '権限がありません。', 403 );
+	}
+	check_admin_referer( 'ym_delete_user_action' );
+
+	$user_id    = absint( $_POST['ym_delete_user_id'] ?? 0 );
+	$user_q     = sanitize_text_field( (string) ( $_POST['ym_user_q'] ?? '' ) );
+	$user_paged = max( 1, absint( $_POST['ym_user_paged'] ?? 1 ) );
+	$tab        = sanitize_key( (string) ( $_POST['ym_tab'] ?? 'spots' ) );
+
+	if ( $user_id <= 0 ) {
+		ym_set_admin_notice( 'error', '削除対象のユーザーIDが不正です。' );
+	} elseif ( class_exists( 'YM_API' ) && method_exists( 'YM_API', 'delete_user_account_by_id' ) ) {
+		$res = YM_API::delete_user_account_by_id( $user_id );
+		if ( is_wp_error( $res ) ) {
+			ym_set_admin_notice( 'error', 'アカウント削除に失敗しました: ' . $res->get_error_message() );
+		} else {
+			$uname = (string) ( $res['username'] ?? (string) $user_id );
+			ym_set_admin_notice( 'success', 'アカウント（ID: ' . $uname . '）を削除し、公開データを更新しました。' );
+		}
+	} else {
+		ym_set_admin_notice( 'error', '削除処理クラス（YM_API）が読み込まれていません。' );
+	}
+
+	$redirect_args = array(
+		'page'          => 'ym-settings',
+		'ym_tab'        => $tab,
+		'ym_user_paged' => $user_paged,
+	);
+	if ( '' !== $user_q ) {
+		$redirect_args['ym_user_q'] = $user_q;
+	}
+	wp_safe_redirect( add_query_arg( $redirect_args, admin_url( 'options-general.php' ) ) . '#ym-admin-users-section' );
+	exit;
 }
 
 function ym_handle_admin_post_action(): void {
@@ -1649,6 +1687,144 @@ function ym_render_settings_page(): void {
 				</tbody>
 			</table>
 			<?php ym_render_admin_pagination( $count_abuse, $per_page, $paged, 'abuse', $filter ); ?>
+		<?php endif; ?>
+
+		<hr class="ym-admin-sep">
+
+		<?php
+		$user_q        = sanitize_text_field( (string) ( $_GET['ym_user_q'] ?? '' ) );
+		$user_paged    = max( 1, absint( $_GET['ym_user_paged'] ?? 1 ) );
+		$user_per_page = 50;
+		$user_offset   = ( $user_paged - 1 ) * $user_per_page;
+		$t_users       = $p . 'ym_users';
+		$t_plans       = $p . 'ym_plans';
+		$t_spots       = $p . 'ym_spots';
+		$t_questions   = $p . 'ym_questions';
+
+		if ( '' !== $user_q ) {
+			$like_q     = '%' . $wpdb->esc_like( $user_q ) . '%';
+			$user_total = (int) $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT COUNT(*) FROM {$t_users} WHERE username LIKE %s OR display_name LIKE %s",
+					$like_q,
+					$like_q
+				)
+			);
+			$user_rows = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT u.id, u.username, u.display_name, u.created_at,
+						(SELECT COUNT(*) FROM {$t_plans} pl WHERE pl.user_id = u.id OR pl.owner_user_id = u.id) AS plans_count,
+						(SELECT COUNT(*) FROM {$t_spots} sp WHERE sp.user_id = u.id) AS spots_count,
+						(SELECT COUNT(*) FROM {$t_questions} qs WHERE qs.user_id = u.id) AS questions_count
+					 FROM {$t_users} u
+					 WHERE u.username LIKE %s OR u.display_name LIKE %s
+					 ORDER BY u.id DESC
+					 LIMIT %d OFFSET %d",
+					$like_q,
+					$like_q,
+					$user_per_page,
+					$user_offset
+				),
+				ARRAY_A
+			) ?: array();
+		} else {
+			$user_total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$t_users}" );
+			$user_rows  = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT u.id, u.username, u.display_name, u.created_at,
+						(SELECT COUNT(*) FROM {$t_plans} pl WHERE pl.user_id = u.id OR pl.owner_user_id = u.id) AS plans_count,
+						(SELECT COUNT(*) FROM {$t_spots} sp WHERE sp.user_id = u.id) AS spots_count,
+						(SELECT COUNT(*) FROM {$t_questions} qs WHERE qs.user_id = u.id) AS questions_count
+					 FROM {$t_users} u
+					 ORDER BY u.id DESC
+					 LIMIT %d OFFSET %d",
+					$user_per_page,
+					$user_offset
+				),
+				ARRAY_A
+			) ?: array();
+		}
+		$user_total_pages = max( 1, (int) ceil( $user_total / $user_per_page ) );
+		?>
+		<h2 id="ym-admin-users-section">登録アカウント一覧・管理（全 <?php echo esc_html( (string) $user_total ); ?> 件）</h2>
+		<form method="get" action="<?php echo esc_url( admin_url( 'options-general.php' ) ); ?>" class="ym-admin-action-row" style="margin-bottom:10px;">
+			<input type="hidden" name="page" value="ym-settings">
+			<input type="hidden" name="ym_tab" value="<?php echo esc_attr( $active_tab ); ?>">
+			<input type="search" name="ym_user_q" value="<?php echo esc_attr( $user_q ); ?>" placeholder="ログインID または ニックネームで検索" class="regular-text">
+			<button type="submit" class="button">検索</button>
+			<?php if ( '' !== $user_q ) : ?>
+				<a href="<?php echo esc_url( add_query_arg( array( 'page' => 'ym-settings', 'ym_tab' => $active_tab ), admin_url( 'options-general.php' ) ) . '#ym-admin-users-section' ); ?>" class="button">検索クリア</a>
+			<?php endif; ?>
+		</form>
+		<table class="widefat striped ym-admin-table">
+			<thead>
+				<tr>
+					<th class="ym-col-id">ユーザーID</th>
+					<th>ログインID</th>
+					<th>ニックネーム</th>
+					<th class="ym-col-date">登録日時</th>
+					<th>所有データ件数</th>
+					<th class="ym-col-actions">操作</th>
+				</tr>
+			</thead>
+			<tbody>
+				<?php if ( empty( $user_rows ) ) : ?>
+					<tr><td colspan="6">該当する登録アカウントはありません。</td></tr>
+				<?php else : ?>
+					<?php foreach ( $user_rows as $ur ) : ?>
+						<tr>
+							<td><strong><?php echo esc_html( (string) $ur['id'] ); ?></strong></td>
+							<td><code><?php echo esc_html( (string) $ur['username'] ); ?></code></td>
+							<td><?php echo esc_html( (string) $ur['display_name'] ); ?></td>
+							<td><?php echo esc_html( (string) $ur['created_at'] ); ?></td>
+							<td>
+								しおり <?php echo esc_html( (string) $ur['plans_count'] ); ?>件 /
+								スポット <?php echo esc_html( (string) $ur['spots_count'] ); ?>件 /
+								募集 <?php echo esc_html( (string) $ur['questions_count'] ); ?>件
+							</td>
+							<td>
+								<form method="post" action="<?php echo esc_url( $admin_post_url ); ?>" class="ym-admin-inline-form" onsubmit="return confirm('アカウント（ID: <?php echo esc_js( (string) $ur['username'] ); ?>）を削除しますか？\nしおり・いいねは削除され、公開スポット・募集・コメントは匿名化されます。');">
+									<?php wp_nonce_field( 'ym_delete_user_action' ); ?>
+									<input type="hidden" name="action" value="ym_delete_user_action">
+									<input type="hidden" name="ym_delete_user_id" value="<?php echo esc_attr( (string) $ur['id'] ); ?>">
+									<input type="hidden" name="ym_tab" value="<?php echo esc_attr( $active_tab ); ?>">
+									<input type="hidden" name="ym_user_q" value="<?php echo esc_attr( $user_q ); ?>">
+									<input type="hidden" name="ym_user_paged" value="<?php echo esc_attr( (string) $user_paged ); ?>">
+									<button type="submit" class="button button-small ym-admin-btn-danger">削除</button>
+								</form>
+							</td>
+						</tr>
+					<?php endforeach; ?>
+				<?php endif; ?>
+			</tbody>
+		</table>
+		<?php if ( $user_total_pages > 1 ) : ?>
+			<div class="tablenav bottom">
+				<div class="tablenav-pages">
+					<?php
+					echo wp_kses_post(
+						paginate_links(
+							array(
+								'base'      => add_query_arg(
+									array(
+										'page'          => 'ym-settings',
+										'ym_tab'        => $active_tab,
+										'ym_user_q'     => $user_q,
+										'ym_user_paged' => '%#%',
+									),
+									admin_url( 'options-general.php' )
+								) . '#ym-admin-users-section',
+								'format'    => '',
+								'current'   => $user_paged,
+								'total'     => $user_total_pages,
+								'prev_text' => '&laquo; 前へ',
+								'next_text' => '次へ &raquo;',
+							)
+						)
+					);
+					?>
+				</div>
+			</div>
 		<?php endif; ?>
 
 		<hr class="ym-admin-sep">
