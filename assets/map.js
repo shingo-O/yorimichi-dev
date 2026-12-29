@@ -4653,11 +4653,9 @@
 				const placeUrl = isPrivatePlace ? buildGoogleMapsPlaceUrl(it.place) : '';
 				const hoursHtml = spot ? renderBusinessHoursHtml(spot, true) : '';
 				const itemAccent = getShioriItemAccentKey(it, spot);
-				const timeRangeLabel = `${startHm || it.custom_time || ''}${hasRange ? '〜' + endHm : ''}`;
 
 				const detailBoxHtml = isOpen ? `
 					<div class="ym-cal-inline-detail ym-shiori-tl-detail">
-						${timeRangeLabel ? `<div style="font-size:11px; color:var(--ym-color-text-muted); margin-bottom:4px;">時間帯: ${escapeHtml(timeRangeLabel)}</div>` : ''}
 						${(isPrivatePlace && it.place && it.place.place_name) ? `<div style="font-size:11.5px; color:var(--ym-color-text); margin-bottom:4px;">場所: <strong>${escapeHtml(it.place.place_name)}</strong> <span style="font-size:10.5px; color:var(--ym-color-text-muted);">（しおり限定）</span></div>` : ''}
 						${hoursHtml}
 						${memoText ? `<div style="font-size:12px; color:var(--ym-color-text); margin:4px 0 6px; white-space:pre-wrap;">${escapeHtml(memoText)}</div>` : ''}

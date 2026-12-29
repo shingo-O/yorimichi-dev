@@ -7392,6 +7392,8 @@ body.ym-fullscreen-body .ym-my-plans-toolbar-actions {
 	justify-content: flex-end;
 	flex-wrap: wrap;
 	gap: 6px;
+	flex: 0 1 auto;
+	width: auto;
 	margin-left: auto;
 	min-width: 0;
 }
@@ -7403,10 +7405,22 @@ body.ym-fullscreen-body .ym-my-plans-toolbar button {
 }
 
 body.ym-fullscreen-body .ym-toolbar-row .ym-sort-select,
-body.ym-fullscreen-body .ym-my-plans-toolbar .ym-sort-select {
+body.ym-fullscreen-body .ym-toolbar-row select,
+body.ym-fullscreen-body .ym-my-plans-toolbar .ym-sort-select,
+body.ym-fullscreen-body .ym-my-plans-toolbar select {
+	width: auto !important;
+	flex: 0 1 auto;
 	min-width: 0;
-	max-width: 100%;
+	max-width: 170px;
 	text-overflow: ellipsis;
+}
+
+body.ym-fullscreen-body #ym-filter-q-status {
+	max-width: 120px;
+}
+
+body.ym-fullscreen-body #ym-sort-questions {
+	max-width: 180px;
 }
 
 /* 3. しおり編集・閲覧内のバー＆予定行 */
@@ -7463,10 +7477,18 @@ body.ym-fullscreen-body .ym-modal:not(.ym-modal-fullscreen) {
 /* 標準スマホ幅（361px〜639px / 375px基準） */
 @media (max-width: 639px) {
 	body.ym-fullscreen-body .ym-toolbar-row .ym-sort-select,
-	body.ym-fullscreen-body .ym-my-plans-toolbar .ym-sort-select {
+	body.ym-fullscreen-body .ym-toolbar-row select,
+	body.ym-fullscreen-body .ym-my-plans-toolbar .ym-sort-select,
+	body.ym-fullscreen-body .ym-my-plans-toolbar select {
 		max-width: 132px;
 		font-size: 12px;
 		padding: 6px 22px 6px 8px;
+	}
+	body.ym-fullscreen-body #ym-filter-q-status {
+		max-width: 92px;
+	}
+	body.ym-fullscreen-body #ym-sort-questions {
+		max-width: 132px;
 	}
 }
 
@@ -7492,6 +7514,16 @@ body.ym-fullscreen-body .ym-modal:not(.ym-modal-fullscreen) {
 	body.ym-fullscreen-body .ym-modal:not(.ym-modal-fullscreen) {
 		width: calc(100% - 16px);
 	}
+}
+
+/* 旅のしおりタイムライン詳細エリアの脱カード・フラット化 */
+body.ym-fullscreen-body .ym-cal-inline-detail.ym-shiori-tl-detail {
+	border: none;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+	padding: 6px 0 4px;
+	margin: 4px 0 0;
 }
 
 @media print {
