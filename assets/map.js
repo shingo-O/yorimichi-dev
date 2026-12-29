@@ -7110,7 +7110,7 @@
 											<button type="button" class="ym-activity-icon-btn is-delete" data-request-delete-shiori="${pl.id}" data-delete-shiori-title="${escapeHtml(pl.title)}" data-stop-card-click="1" aria-label="しおりを削除" title="しおりを削除">${TRASH_SVG}</button>
 										</div>
 									</div>
-									${isExp ? `<div class="ym-mp-flat-detail" data-stop-card-click="1">${renderShioriViewScheduleHtml(pl, { mode: 'preview', includeTabs: false })}</div>` : ''}
+									${isExp ? `<div class="ym-mp-flat-detail" data-stop-card-click="1">${renderShioriViewScheduleHtml(pl, { mode: 'preview', includeTabs: false, viewTab: state.planPreviewTabByCode[pl.share_code] || 'matrix', openDetailKey: state.planPreviewOpenDetailKey })}</div>` : ''}
 								</article>
 							`;
 						}).join('')

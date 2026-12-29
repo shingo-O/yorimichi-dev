@@ -7254,13 +7254,14 @@ body.ym-fullscreen-body .ym-shiori-flat-icon-btn:active {
 	background-color: #f0f0f0;
 }
 
-/* マイページ全面しおり画面の上部ヘッダーバー 1行統一 */
+/* マイページ全面しおり画面の上部ヘッダーバー レスポンシブ設計（1行ベース＋自然な折り返し） */
 body.ym-fullscreen-body .ym-shiori-top-nav.is-mypage-fs .ym-shiori-top-row-single {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	flex-wrap: nowrap;
-	gap: 6px;
+	flex-wrap: wrap;
+	gap: 8px;
+	row-gap: 6px;
 	width: 100%;
 }
 
@@ -7268,8 +7269,10 @@ body.ym-fullscreen-body .ym-shiori-top-nav.is-mypage-fs .ym-shiori-top-actions-m
 	display: flex;
 	align-items: center;
 	justify-content: flex-end;
-	flex-wrap: nowrap;
+	flex-wrap: wrap;
 	gap: 6px;
+	row-gap: 6px;
+	margin-left: auto;
 	min-width: 0;
 }
 
@@ -7278,7 +7281,25 @@ body.ym-fullscreen-body .ym-shiori-top-nav.is-mypage-fs button {
 	flex-shrink: 0;
 }
 
-@media (max-width: 480px) {
+/* PC・タブレット幅（640px以上）：ゆったり余白で1列表示 */
+@media (min-width: 640px) {
+	body.ym-fullscreen-body .ym-shiori-top-nav.is-mypage-fs .ym-shiori-top-actions-main {
+		gap: 8px;
+	}
+	body.ym-fullscreen-body .ym-shiori-top-nav.is-mypage-fs .ym-btn-secondary,
+	body.ym-fullscreen-body .ym-shiori-top-nav.is-mypage-fs .ym-btn-primary {
+		font-size: 13px;
+		padding: 7px 12px;
+		min-height: 36px;
+		line-height: 1.25;
+	}
+}
+
+/* 標準スマホ幅（639px以下 / 375px〜430px）：ビューモードが快適に1列で収まるコンパクト余白 */
+@media (max-width: 639px) {
+	body.ym-fullscreen-body .ym-shiori-top-nav.is-mypage-fs .ym-shiori-top-row-single {
+		gap: 6px;
+	}
 	body.ym-fullscreen-body .ym-shiori-top-nav.is-mypage-fs #ym-mypage-shiori-back-btn,
 	body.ym-fullscreen-body .ym-shiori-top-nav.is-mypage-fs #ym-shiori-share-preview-btn {
 		min-width: 34px;
@@ -7288,8 +7309,188 @@ body.ym-fullscreen-body .ym-shiori-top-nav.is-mypage-fs button {
 	body.ym-fullscreen-body .ym-shiori-top-nav.is-mypage-fs .ym-btn-secondary,
 	body.ym-fullscreen-body .ym-shiori-top-nav.is-mypage-fs .ym-btn-primary {
 		font-size: 12px;
-		padding: 6px 9px;
+		padding: 6px 10px;
+		min-height: 34px;
 		line-height: 1.2;
+	}
+}
+
+/* 極小幅（360px以下）：折り返し時もタップ領域34px以上＋行間6pxを確保 */
+@media (max-width: 360px) {
+	body.ym-fullscreen-body .ym-shiori-top-nav.is-mypage-fs .ym-shiori-top-row-single {
+		row-gap: 6px;
+	}
+	body.ym-fullscreen-body .ym-shiori-top-nav.is-mypage-fs .ym-btn-secondary,
+	body.ym-fullscreen-body .ym-shiori-top-nav.is-mypage-fs .ym-btn-primary {
+		font-size: 11.5px;
+		padding: 6px 8px;
+		min-height: 34px;
+	}
+}
+
+/* ==========================================================================
+   16. アプリ全体統一レスポンシブ設計（640px以上 / 361〜639px / 360px以下）
+   ========================================================================== */
+
+/* 1. 各種ヘッダーバー */
+body.ym-fullscreen-body .ym-brand-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+body.ym-fullscreen-body .ym-brand-title-group {
+	min-width: 0;
+	flex: 1;
+}
+
+body.ym-fullscreen-body .ym-header-actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-shrink: 0;
+}
+
+body.ym-fullscreen-body .ym-mypage-topbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: nowrap;
+	gap: 6px 8px;
+}
+
+body.ym-fullscreen-body .ym-mypage-topbar-title {
+	min-width: 0;
+	flex: 1;
+	justify-content: center;
+	text-align: center;
+	word-break: break-word;
+}
+
+/* 2. 会場選択バー ＆ 全3タブツールバー（基本1列・必要時のみ自然折り返し） */
+body.ym-fullscreen-body .ym-venue-row .ym-select {
+	min-width: 0;
+	flex: 1;
+	text-overflow: ellipsis;
+}
+
+body.ym-fullscreen-body .ym-toolbar-row,
+body.ym-fullscreen-body .ym-my-plans-toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 6px 8px;
+}
+
+body.ym-fullscreen-body .ym-q-toolbar-controls,
+body.ym-fullscreen-body .ym-spots-toolbar-actions,
+body.ym-fullscreen-body .ym-my-plans-toolbar-actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-left: auto;
+	min-width: 0;
+}
+
+body.ym-fullscreen-body .ym-toolbar-row button,
+body.ym-fullscreen-body .ym-my-plans-toolbar button {
+	white-space: nowrap;
+	flex-shrink: 0;
+}
+
+body.ym-fullscreen-body .ym-toolbar-row .ym-sort-select,
+body.ym-fullscreen-body .ym-my-plans-toolbar .ym-sort-select {
+	min-width: 0;
+	max-width: 100%;
+	text-overflow: ellipsis;
+}
+
+/* 3. しおり編集・閲覧内のバー＆予定行 */
+body.ym-fullscreen-body .ym-cal-event-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 6px;
+}
+
+body.ym-fullscreen-body .ym-shiori-tl-title,
+body.ym-fullscreen-body .ym-cal-event-head-title {
+	min-width: 0;
+	flex: 1;
+	word-break: break-word;
+}
+
+body.ym-fullscreen-body .ym-shiori-tl-head-right,
+body.ym-fullscreen-body .ym-shiori-tl-toggle,
+body.ym-fullscreen-body .ym-cal-event-detail-toggle {
+	flex-shrink: 0;
+	white-space: nowrap;
+}
+
+body.ym-fullscreen-body .ym-candidate-chip {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+body.ym-fullscreen-body .ym-candidate-chip-trigger {
+	min-width: 0;
+	flex: 1;
+}
+
+/* 4. 一覧行の下部アクションバー ＆ モーダル */
+body.ym-fullscreen-body .ym-card-actions,
+body.ym-fullscreen-body .ym-spot-bottom-actions {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 4px 8px;
+}
+
+body.ym-fullscreen-body .ym-modal:not(.ym-modal-fullscreen) {
+	width: calc(100% - 24px);
+	max-width: 540px;
+	box-sizing: border-box;
+}
+
+/* 標準スマホ幅（361px〜639px / 375px基準） */
+@media (max-width: 639px) {
+	body.ym-fullscreen-body .ym-toolbar-row .ym-sort-select,
+	body.ym-fullscreen-body .ym-my-plans-toolbar .ym-sort-select {
+		max-width: 132px;
+		font-size: 12px;
+		padding: 6px 22px 6px 8px;
+	}
+}
+
+/* 極小スマホ幅（360px以下）：無理な詰め込みを避け自然折り返し＋タップ領域優先 */
+@media (max-width: 360px) {
+	body.ym-fullscreen-body .ym-brand-header {
+		gap: 6px;
+	}
+	body.ym-fullscreen-body .ym-header-actions .ym-auth-header-btn,
+	body.ym-fullscreen-body .ym-header-actions .ym-help-btn {
+		padding: 5px 8px;
+		font-size: 11.5px;
+	}
+	body.ym-fullscreen-body .ym-toolbar-row,
+	body.ym-fullscreen-body .ym-my-plans-toolbar {
+		row-gap: 6px;
+	}
+	body.ym-fullscreen-body .ym-toolbar-row .ym-sort-select,
+	body.ym-fullscreen-body .ym-my-plans-toolbar .ym-sort-select {
+		max-width: 120px;
+		font-size: 11.5px;
+	}
+	body.ym-fullscreen-body .ym-modal:not(.ym-modal-fullscreen) {
+		width: calc(100% - 16px);
 	}
 }
 
