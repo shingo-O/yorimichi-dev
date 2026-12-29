@@ -6547,6 +6547,73 @@ body.ym-fullscreen-body .ym-q-status-flat {
 	}
 }
 
+/* ==========================================================================
+   12. 全タブ共通外枠カード統一（.ym-spot-card 基準）
+   ========================================================================== */
+body.ym-fullscreen-body .ym-question-card,
+body.ym-fullscreen-body .ym-plan-flat-item,
+body.ym-fullscreen-body .ym-mp-flat-row {
+	background: var(--ym-color-bg-card);
+	border: 1px solid #e6e6e6;
+	border-radius: var(--ym-radius-lg);
+	padding: 12px;
+	margin-bottom: 10px;
+	box-shadow: none;
+	-webkit-tap-highlight-color: transparent;
+}
+
+body.ym-fullscreen-body .ym-plan-flat-list,
+body.ym-fullscreen-body .ym-mp-flat-list {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+body.ym-fullscreen-body .ym-plan-flat-list .ym-plan-flat-item,
+body.ym-fullscreen-body .ym-plan-flat-list .ym-plan-flat-item:last-child,
+body.ym-fullscreen-body .ym-mp-flat-list .ym-mp-flat-row,
+body.ym-fullscreen-body .ym-mp-flat-list .ym-mp-flat-row:last-child {
+	border: 1px solid #e6e6e6;
+	margin-bottom: 0;
+}
+
+/* 展開時も外枠を太く・濃くせず同じ薄枠線を維持（二重枠回避） */
+body.ym-fullscreen-body .ym-question-card.is-expanded,
+body.ym-fullscreen-body .ym-plan-flat-item.is-expanded,
+body.ym-fullscreen-body .ym-mp-flat-row.is-expanded {
+	background: var(--ym-color-bg-card);
+	border: 1px solid #e6e6e6;
+	box-shadow: none;
+}
+
+/* 内側の展開詳細エリアは4辺カード枠を付けず区切り線＋控えめな背景差のみ */
+body.ym-fullscreen-body .ym-question-card .ym-q-accordion-panel {
+	border-top: 1px solid #e6e6e6;
+	border-right: none;
+	border-bottom: none;
+	border-radius: 0;
+}
+
+body.ym-fullscreen-body .ym-mp-flat-row .ym-mp-flat-detail,
+body.ym-fullscreen-body .ym-plan-flat-item .ym-plan-flat-preview {
+	border-top: 1px solid #e6e6e6;
+	border-right: none;
+	border-bottom: none;
+	border-left: none;
+	border-radius: 0;
+	margin-top: 8px;
+	padding-top: 8px;
+}
+
+@media (max-width: 600px) {
+	body.ym-fullscreen-body .ym-spot-card,
+	body.ym-fullscreen-body .ym-question-card,
+	body.ym-fullscreen-body .ym-plan-flat-item,
+	body.ym-fullscreen-body .ym-mp-flat-row {
+		padding: 10px 11px;
+	}
+}
+
 @media print {
 	body.ym-printing-shiori .ym-app-shell,
 	body.ym-printing-shiori .ym-modal-backdrop:not(#ym-shiori-share-modal),
