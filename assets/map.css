@@ -6742,20 +6742,23 @@ body.ym-fullscreen-body .ym-q-accordion-panel .ym-q-related-section {
    14. タイトル淡色背景帯への置換 ＆ ページ全体余白バランス最適化
    ========================================================================== */
 
-/* 1. タイトル淡色背景帯を廃止 → カラーアンダーライン（border-bottom）へ置換 */
+/* 1. タイトル淡色背景帯を廃止 → 複数行対応カラーアンダーライン（text-decoration）へ置換 */
 body.ym-fullscreen-body .ym-cat-accent-title,
 body.ym-fullscreen-body .ym-plan-flat-title[data-days-accent],
 body.ym-fullscreen-body .ym-mypage-item-title[data-cat-accent],
 body.ym-fullscreen-body .ym-mypage-item-title[data-days-accent] {
 	border-left: none;
+	border-bottom: none;
 	border-radius: 0;
 	background-color: transparent;
-	padding: 0 0 4px 0;
-	border-bottom: 2px solid var(--ym-accent-bar-color, #d0d0d0);
-	display: inline-block;
-	flex: 0 1 auto;
-	width: fit-content;
-	max-width: 100%;
+	padding: 0;
+	display: inline;
+	text-decoration-line: underline;
+	text-decoration-color: var(--ym-accent-bar-color, #d0d0d0);
+	text-decoration-thickness: 2px;
+	text-underline-offset: 4px;
+	text-decoration-skip-ink: none;
+	line-height: 1.5;
 	box-sizing: border-box;
 }
 
@@ -6782,7 +6785,7 @@ body.ym-fullscreen-body .ym-q-author-row .ym-comment-label {
 body.ym-fullscreen-body .ym-cat-accent-title[data-cat-accent="other"],
 body.ym-fullscreen-body .ym-cat-accent-title[data-cat-accent="all"],
 body.ym-fullscreen-body .ym-cat-accent-title[data-cat-accent=""] {
-	border-bottom-color: #d0d0d0;
+	text-decoration-color: #d0d0d0;
 }
 
 body.ym-fullscreen-body .ym-cat-accent-title::before,
@@ -7005,11 +7008,15 @@ body.ym-fullscreen-body .ym-answer-spot-name.ym-cat-accent-title {
 	font-size: 15px;
 	font-weight: 500;
 	color: #222222;
-	border-bottom: 1.5px solid var(--ym-accent-bar-color, #d0d0d0);
-	padding: 0 0 3px 0;
-	display: inline-block;
-	width: fit-content;
-	max-width: 100%;
+	border-bottom: none;
+	padding: 0;
+	display: inline;
+	text-decoration-line: underline;
+	text-decoration-color: var(--ym-accent-bar-color, #d0d0d0);
+	text-decoration-thickness: 1.5px;
+	text-underline-offset: 3px;
+	text-decoration-skip-ink: none;
+	line-height: 1.5;
 }
 
 body.ym-fullscreen-body .ym-q-accordion-panel .ym-q-related-section {

@@ -2323,7 +2323,7 @@
 					<div class="ym-legend-box">
 						<strong style="font-size:13.5px;">3つの機能</strong>
 						<ul style="padding-left:18px; font-size:13.5px; line-height:1.65; color:var(--ym-color-text); margin:6px 0 0;">
-							<li><strong>お助け募集・回答：</strong>遠征中の疑問や「おすすめのお店教えて！」を質問・回答できます。</li>
+							<li><strong>お助け募集・回答：</strong>遠征中の疑問や「おすすめのお店教えて！」を質問・回答できます。地元の方・遠征経験者の方の推し店回答もお待ちしています（1行メモだけでも大歓迎です）。</li>
 							<li><strong>おすすめスポット：</strong>会場周辺のおすすめスポットを探したり、レポや登録ができます。</li>
 							<li><strong>旅のしおり：</strong>行きたいお店をタイムスケジュールに並べて自分用の遠征計画を作れます。</li>
 						</ul>
@@ -3612,7 +3612,6 @@
 		const showMyToggle = hasMyQuestions || state.onlyMyQuestions;
 
 		return `
-			<p class="ym-q-encourage-note">地元の方・遠征経験者の方、推し店の回答お待ちしています！1行メモだけでも大歓迎です</p>
 			<div class="ym-toolbar-row ym-q-toolbar-row">
 				<span class="ym-count-label ym-count-with-help">募集 ${list.length}件 ${buildMiniHelpBtn('questions')}</span>
 				<div class="ym-q-toolbar-controls">
@@ -4863,18 +4862,10 @@
 		const allMyPlans = (isLoggedIn && state.mypageData && Array.isArray(state.mypageData.plans))
 			? dedupePlansList(state.mypageData.plans)
 			: [];
-		const myCountText = (isLoggedIn && state.mypageData && Array.isArray(state.mypageData.plans))
-			? ` (${allMyPlans.length})`
-			: '';
+		const isMinePlans = state.plansSubTab === 'mine';
+		const myPlansToggleBtnHtml = `<button type="button" id="ym-toggle-my-plans-btn" class="ym-btn-secondary ym-toggle-btn ${isMinePlans ? 'is-active' : ''}" aria-pressed="${isMinePlans ? 'true' : 'false'}">自分のしおりのみ</button>`;
 
-		const subTabsHtml = `
-			<div class="ym-plans-subtabs" role="tablist" aria-label="しおり一覧の切替">
-				<button type="button" class="ym-plans-subtab-btn ${state.plansSubTab === 'public' ? 'active' : ''}" data-plans-subtab="public" role="tab" aria-selected="${state.plansSubTab === 'public' ? 'true' : 'false'}">公開しおり一覧</button>
-				<button type="button" class="ym-plans-subtab-btn ${state.plansSubTab === 'mine' ? 'active' : ''}" data-plans-subtab="mine" role="tab" aria-selected="${state.plansSubTab === 'mine' ? 'true' : 'false'}">自分のしおり${myCountText}</button>
-			</div>
-		`;
-
-		if (state.plansSubTab === 'mine') {
+		if (isMinePlans) {
 			let bodyHtml = '';
 			let countLabel = '自分のしおり';
 
@@ -4983,12 +4974,11 @@
 				: '';
 
 			panel.innerHTML = `
-				${subTabsHtml}
 				<div class="ym-toolbar-row ym-my-plans-toolbar">
 					<span class="ym-count-label">${countLabel}</span>
 					<div class="ym-my-plans-toolbar-actions">
+						${myPlansToggleBtnHtml}
 						${mySortSelectHtml}
-						<button type="button" id="ym-open-create-shiori-btn" class="ym-btn-primary">＋ しおり新規作成</button>
 					</div>
 				</div>
 				${bodyHtml}
@@ -5006,18 +4996,17 @@
 
 		const publicHtml = publicFiltered.length
 			? `<div class="ym-plan-flat-list">${publicFiltered.map(pl => renderPlanCardHtml(pl, false, false)).join('')}</div>`
-			: '<div class="ym-card" style="text-align:center; color:var(--ym-color-text-muted);">公開されているしおりはまだありません。</div>';
+			: '<div class="ym-card" style="text-align:center; color:var(--ym-color-text-muted);">登録されているしおりはまだありません。</div>';
 
 		panel.innerHTML = `
-			${subTabsHtml}
-			<div class="ym-toolbar-row">
-				<span class="ym-count-label">公開しおり ${publicFiltered.length}件</span>
-				<div style="display:flex; gap:6px; align-items:center;">
+			<div class="ym-toolbar-row ym-my-plans-toolbar">
+				<span class="ym-count-label">しおり ${publicFiltered.length}件</span>
+				<div class="ym-my-plans-toolbar-actions">
+					${myPlansToggleBtnHtml}
 					<select id="ym-sort-plans" class="ym-sort-select" aria-label="並び替え">
 						<option value="newest" ${state.sortBy.plans === 'newest' ? 'selected' : ''}>新着順</option>
 						<option value="likes" ${state.sortBy.plans === 'likes' ? 'selected' : ''}>いいね順</option>
 					</select>
-					<button type="button" id="ym-open-create-shiori-btn" class="ym-btn-primary">＋ しおり新規作成</button>
 				</div>
 			</div>
 			${publicHtml}
@@ -8640,7 +8629,7 @@
 									);
 								}
 								renderMypageView();
-								showToast(nextPublic ? '公開しおり一覧へ公開しました' : '非公開に変更しました');
+								showToast(nextPublic ? 'しおり一覧へ公開しました' : '非公開に変更しました');
 							}
 						} catch (err) {
 							showToast(err.message, true);
@@ -9632,7 +9621,7 @@
 				state.activeShiori.is_public = state.activeShiori.is_public ? 0 : 1;
 				markActiveShioriDirty();
 				await persistActiveShioriImmediate();
-				showToast(state.activeShiori.is_public ? '公開しおり一覧へ公開しました' : '非公開に変更しました');
+				showToast(state.activeShiori.is_public ? 'しおり一覧へ公開しました' : '非公開に変更しました');
 				return;
 			}
 
@@ -10047,6 +10036,19 @@
 					item._manualDuration = true;
 					schedulePersistActiveShiori();
 				}
+				return;
+			}
+
+			const toggleMyPlansBtn = e.target.closest('#ym-toggle-my-plans-btn');
+			if (toggleMyPlansBtn) {
+				e.stopPropagation();
+				const nextTab = state.plansSubTab === 'mine' ? 'public' : 'mine';
+				state.plansSubTab = nextTab;
+				state.plansSubTabManuallyChosen = true;
+				if (nextTab === 'mine' && state.auth && state.auth.token) {
+					ensureMyPlansLoaded(false);
+				}
+				renderActivePanel();
 				return;
 			}
 
