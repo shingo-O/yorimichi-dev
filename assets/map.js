@@ -4440,8 +4440,8 @@
 			<div class="ym-toolbar-row">
 				<span class="ym-count-label ym-count-with-help">${list.length}件 ${buildMiniHelpBtn('map')}</span>
 				<div class="ym-spots-toolbar-actions">
-					<button type="button" id="ym-toggle-open-now-btn" class="ym-btn-secondary ym-toggle-btn ${state.onlyOpenNow ? 'is-active' : ''}" aria-pressed="${state.onlyOpenNow ? 'true' : 'false'}">営業中のみ</button>
-					<button type="button" id="ym-live-day-open-toggle" class="ym-btn-secondary ym-toggle-btn ${state.onlyLiveDayOpen ? 'is-active' : ''}" aria-pressed="${state.onlyLiveDayOpen ? 'true' : 'false'}">ライブ日営業のみ</button>
+					<button type="button" id="ym-toggle-open-now-btn" class="ym-btn-secondary ym-toggle-btn ${state.onlyOpenNow ? 'is-active' : ''}" aria-pressed="${state.onlyOpenNow ? 'true' : 'false'}">営業中</button>
+					<button type="button" id="ym-live-day-open-toggle" class="ym-btn-secondary ym-toggle-btn ${state.onlyLiveDayOpen ? 'is-active' : ''}" aria-pressed="${state.onlyLiveDayOpen ? 'true' : 'false'}">ライブ日営業</button>
 					<button type="button" id="ym-copy-picks-url-btn" class="ym-btn-secondary ym-toolbar-icon-btn" aria-label="リストを共有" title="リストを共有"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg></button>
 					<select id="ym-sort-spots" class="ym-sort-select" aria-label="並び替え">
 						<option value="newest" ${state.sortBy.spots === 'newest' ? 'selected' : ''}>新着順</option>
