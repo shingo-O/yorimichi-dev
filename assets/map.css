@@ -6281,33 +6281,60 @@ body.ym-fullscreen-body #wpadminbar {
 	--ym-text-sub: #777777;
 }
 
-/* 全フォーム要素：親テーマ（Cocoon）や既存黒枠線を上書きし薄枠線＋グレー背景へ統一 */
-.ym-container .ym-input,
-.ym-container .ym-select,
-.ym-container .ym-textarea,
-.ym-container input[type="text"],
-.ym-container input[type="password"],
-.ym-container input[type="email"],
-.ym-container input[type="date"],
-.ym-container input[type="time"],
-.ym-container input[type="search"],
-.ym-container select,
-.ym-container textarea,
-.ym-modal .ym-input,
-.ym-modal .ym-select,
-.ym-modal .ym-textarea,
-.ym-modal input[type="text"],
-.ym-modal input[type="password"],
-.ym-modal input[type="email"],
-.ym-modal input[type="date"],
-.ym-modal input[type="time"],
-.ym-modal input[type="search"],
-.ym-modal select,
-.ym-modal textarea {
-	border: 1px solid #dcdcdc;
-	background-color: #f2f2f2;
+/* 全フォーム要素：html:has(body.ym-fullscreen-body) / body.ym-fullscreen-body 起点の高詳細度で薄枠線＋薄グレー背景を確実に適用 */
+html:has(body.ym-fullscreen-body) .ym-container .ym-input:not(.ym-cal-inline-title-input),
+html:has(body.ym-fullscreen-body) .ym-container .ym-select,
+html:has(body.ym-fullscreen-body) .ym-container .ym-textarea,
+html:has(body.ym-fullscreen-body) .ym-container input[type="text"]:not(.ym-cal-inline-title-input),
+html:has(body.ym-fullscreen-body) .ym-container input[type="password"],
+html:has(body.ym-fullscreen-body) .ym-container input[type="email"],
+html:has(body.ym-fullscreen-body) .ym-container input[type="date"],
+html:has(body.ym-fullscreen-body) .ym-container input[type="time"],
+html:has(body.ym-fullscreen-body) .ym-container input[type="search"],
+html:has(body.ym-fullscreen-body) .ym-container input[type="number"],
+html:has(body.ym-fullscreen-body) .ym-container select,
+html:has(body.ym-fullscreen-body) .ym-container textarea,
+html:has(body.ym-fullscreen-body) .ym-app-shell .ym-input:not(.ym-cal-inline-title-input),
+html:has(body.ym-fullscreen-body) .ym-app-shell .ym-select,
+html:has(body.ym-fullscreen-body) .ym-app-shell .ym-textarea,
+html:has(body.ym-fullscreen-body) .ym-app-shell input[type="text"]:not(.ym-cal-inline-title-input),
+html:has(body.ym-fullscreen-body) .ym-app-shell input[type="password"],
+html:has(body.ym-fullscreen-body) .ym-app-shell input[type="email"],
+html:has(body.ym-fullscreen-body) .ym-app-shell input[type="date"],
+html:has(body.ym-fullscreen-body) .ym-app-shell input[type="time"],
+html:has(body.ym-fullscreen-body) .ym-app-shell input[type="search"],
+html:has(body.ym-fullscreen-body) .ym-app-shell input[type="number"],
+html:has(body.ym-fullscreen-body) .ym-app-shell select,
+html:has(body.ym-fullscreen-body) .ym-app-shell textarea,
+html:has(body.ym-fullscreen-body) .ym-modal-backdrop .ym-input:not(.ym-cal-inline-title-input),
+html:has(body.ym-fullscreen-body) .ym-modal-backdrop .ym-select,
+html:has(body.ym-fullscreen-body) .ym-modal-backdrop .ym-textarea,
+html:has(body.ym-fullscreen-body) .ym-modal-backdrop input[type="text"]:not(.ym-cal-inline-title-input),
+html:has(body.ym-fullscreen-body) .ym-modal-backdrop input[type="password"],
+html:has(body.ym-fullscreen-body) .ym-modal-backdrop input[type="email"],
+html:has(body.ym-fullscreen-body) .ym-modal-backdrop input[type="date"],
+html:has(body.ym-fullscreen-body) .ym-modal-backdrop input[type="time"],
+html:has(body.ym-fullscreen-body) .ym-modal-backdrop input[type="search"],
+html:has(body.ym-fullscreen-body) .ym-modal-backdrop input[type="number"],
+html:has(body.ym-fullscreen-body) .ym-modal-backdrop select,
+html:has(body.ym-fullscreen-body) .ym-modal-backdrop textarea,
+body.ym-fullscreen-body .ym-modal .ym-input:not(.ym-cal-inline-title-input),
+body.ym-fullscreen-body .ym-modal .ym-select,
+body.ym-fullscreen-body .ym-modal .ym-textarea,
+body.ym-fullscreen-body .ym-modal input[type="text"]:not(.ym-cal-inline-title-input),
+body.ym-fullscreen-body .ym-modal input[type="password"],
+body.ym-fullscreen-body .ym-modal input[type="email"],
+body.ym-fullscreen-body .ym-modal input[type="date"],
+body.ym-fullscreen-body .ym-modal input[type="time"],
+body.ym-fullscreen-body .ym-modal input[type="search"],
+body.ym-fullscreen-body .ym-modal input[type="number"],
+body.ym-fullscreen-body .ym-modal select,
+body.ym-fullscreen-body .ym-modal textarea {
+	border: 1px solid #e0e0e0 !important;
+	background-color: #f2f2f2 !important;
 	border-radius: 6px;
 	color: #222222;
+	box-shadow: none;
 	font-size: 14px;
 	font-weight: 400;
 	line-height: 1.5;
@@ -6315,36 +6342,35 @@ body.ym-fullscreen-body #wpadminbar {
 	transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.ym-container .ym-input:focus,
-.ym-container .ym-input:focus-visible,
-.ym-container .ym-select:focus,
-.ym-container .ym-select:focus-visible,
-.ym-container .ym-textarea:focus,
-.ym-container .ym-textarea:focus-visible,
-.ym-container input[type="text"]:focus,
-.ym-container input[type="password"]:focus,
-.ym-container input[type="email"]:focus,
-.ym-container input[type="date"]:focus,
-.ym-container input[type="time"]:focus,
-.ym-container input[type="search"]:focus,
-.ym-container select:focus,
-.ym-container textarea:focus,
-.ym-modal .ym-input:focus,
-.ym-modal .ym-input:focus-visible,
-.ym-modal .ym-select:focus,
-.ym-modal .ym-select:focus-visible,
-.ym-modal .ym-textarea:focus,
-.ym-modal .ym-textarea:focus-visible,
-.ym-modal input[type="text"]:focus,
-.ym-modal input[type="password"]:focus,
-.ym-modal input[type="email"]:focus,
-.ym-modal input[type="date"]:focus,
-.ym-modal input[type="time"]:focus,
-.ym-modal input[type="search"]:focus,
-.ym-modal select:focus,
-.ym-modal textarea:focus {
-	background-color: #fafafa;
-	border-color: #666666;
+html:has(body.ym-fullscreen-body) .ym-container .ym-input:not(.ym-cal-inline-title-input):focus,
+html:has(body.ym-fullscreen-body) .ym-container .ym-input:not(.ym-cal-inline-title-input):focus-visible,
+html:has(body.ym-fullscreen-body) .ym-container .ym-select:focus,
+html:has(body.ym-fullscreen-body) .ym-container .ym-select:focus-visible,
+html:has(body.ym-fullscreen-body) .ym-container .ym-textarea:focus,
+html:has(body.ym-fullscreen-body) .ym-container .ym-textarea:focus-visible,
+html:has(body.ym-fullscreen-body) .ym-app-shell .ym-input:not(.ym-cal-inline-title-input):focus,
+html:has(body.ym-fullscreen-body) .ym-app-shell .ym-input:not(.ym-cal-inline-title-input):focus-visible,
+html:has(body.ym-fullscreen-body) .ym-app-shell .ym-select:focus,
+html:has(body.ym-fullscreen-body) .ym-app-shell .ym-select:focus-visible,
+html:has(body.ym-fullscreen-body) .ym-app-shell .ym-textarea:focus,
+html:has(body.ym-fullscreen-body) .ym-app-shell .ym-textarea:focus-visible,
+html:has(body.ym-fullscreen-body) .ym-modal-backdrop .ym-input:not(.ym-cal-inline-title-input):focus,
+html:has(body.ym-fullscreen-body) .ym-modal-backdrop .ym-input:not(.ym-cal-inline-title-input):focus-visible,
+html:has(body.ym-fullscreen-body) .ym-modal-backdrop .ym-select:focus,
+html:has(body.ym-fullscreen-body) .ym-modal-backdrop .ym-select:focus-visible,
+html:has(body.ym-fullscreen-body) .ym-modal-backdrop .ym-textarea:focus,
+html:has(body.ym-fullscreen-body) .ym-modal-backdrop .ym-textarea:focus-visible,
+body.ym-fullscreen-body .ym-modal input[type="text"]:not(.ym-cal-inline-title-input):focus,
+body.ym-fullscreen-body .ym-modal input[type="password"]:focus,
+body.ym-fullscreen-body .ym-modal input[type="email"]:focus,
+body.ym-fullscreen-body .ym-modal input[type="date"]:focus,
+body.ym-fullscreen-body .ym-modal input[type="time"]:focus,
+body.ym-fullscreen-body .ym-modal input[type="search"]:focus,
+body.ym-fullscreen-body .ym-modal input[type="number"]:focus,
+body.ym-fullscreen-body .ym-modal select:focus,
+body.ym-fullscreen-body .ym-modal textarea:focus {
+	border-color: #777777 !important;
+	background-color: #fafafa !important;
 	outline: none;
 	box-shadow: 0 0 0 2px rgba(51, 51, 51, 0.08);
 }
