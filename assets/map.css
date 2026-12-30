@@ -7726,6 +7726,156 @@ body.ym-fullscreen-body .ym-plan-mine-action-btn.is-delete:focus-visible {
 	outline-offset: 2px;
 }
 
+/* 旅のしおり編集画面：右下フローティングボタン群（候補一覧 ＋ 予定追加）＆ ボトムシート */
+.ym-shiori-workspace {
+	padding-bottom: 84px;
+}
+
+.ym-shiori-edit-fab-group {
+	position: fixed;
+	right: 16px;
+	bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+	z-index: 46;
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	max-width: calc(100vw - 24px);
+}
+
+@media (min-width: 980px) {
+	.ym-shiori-edit-fab-group {
+		right: max(24px, calc((100vw - 960px) / 2 + 24px));
+	}
+}
+
+.ym-shiori-edit-fab-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-height: 42px;
+	padding: 10px 14px;
+	background-color: #333333;
+	color: #f7f7f7;
+	border: 1px solid #333333;
+	border-radius: 999px;
+	font-size: 13px;
+	font-weight: 700;
+	line-height: 1;
+	white-space: nowrap;
+	flex-shrink: 0;
+	box-shadow: var(--ym-shadow-fab);
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.ym-shiori-edit-fab-btn svg {
+	width: 16px;
+	height: 16px;
+	flex-shrink: 0;
+}
+
+.ym-shiori-edit-fab-btn:hover {
+	opacity: 0.92;
+}
+
+.ym-shiori-edit-fab-btn:focus-visible {
+	outline: 2px solid #333333;
+	outline-offset: 2px;
+}
+
+@media (max-width: 400px) {
+	.ym-shiori-edit-fab-group {
+		right: 12px;
+		gap: 6px;
+	}
+	.ym-shiori-edit-fab-btn {
+		padding: 9px 12px;
+		font-size: 12.5px;
+		min-height: 40px;
+	}
+}
+
+body.ym-candidate-sheet-open {
+	overflow: hidden;
+}
+
+.ym-candidate-sheet-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 95;
+	background-color: rgba(51, 51, 51, 0.45);
+	display: none;
+	align-items: flex-end;
+	justify-content: center;
+}
+
+.ym-candidate-sheet-backdrop.open {
+	display: flex;
+}
+
+.ym-candidate-sheet {
+	width: 100%;
+	max-width: 640px;
+	max-height: 60vh;
+	background-color: #fafafa;
+	border-top: 1px solid #dddddd;
+	border-radius: 14px 14px 0 0;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.ym-candidate-sheet-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 10px 12px 10px 16px;
+	border-bottom: 1px solid #dddddd;
+	background-color: #f7f7f7;
+	flex-shrink: 0;
+}
+
+.ym-candidate-sheet-title {
+	margin: 0;
+	font-size: 14.5px;
+	font-weight: 700;
+	color: #333333;
+}
+
+.ym-candidate-sheet-close-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 40px;
+	min-height: 40px;
+	padding: 0;
+	border: none;
+	border-radius: 8px;
+	background: transparent;
+	color: #333333;
+	cursor: pointer;
+	flex-shrink: 0;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.ym-candidate-sheet-close-btn:hover {
+	background-color: #e9e9e9;
+}
+
+.ym-candidate-sheet-close-btn:focus-visible {
+	outline: 2px solid #333333;
+	outline-offset: 2px;
+}
+
+.ym-candidate-sheet-body {
+	overflow-y: auto;
+	padding: 10px 14px 16px;
+	-webkit-overflow-scrolling: touch;
+}
+
 @media print {
 	body.ym-printing-shiori .ym-app-shell,
 	body.ym-printing-shiori .ym-modal-backdrop:not(#ym-shiori-share-modal),
