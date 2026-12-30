@@ -8200,6 +8200,137 @@ body.ym-candidate-sheet-open {
 	padding-left: 6px;
 }
 
+/* ボトムシートヘッダー整理・ヒント・空状態・PC幅対応 ＆ 配置待機上部固定バナー */
+.ym-candidate-sheet-head-left,
+.ym-candidate-sheet-head-right {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.ym-sheet-add-cand-btn {
+	padding: 5px 9px;
+	font-size: 11.5px;
+	white-space: nowrap;
+	flex-shrink: 0;
+}
+
+.ym-candidate-sheet-hint {
+	padding: 6px 14px;
+	font-size: 11px;
+	color: #666666;
+	background-color: #f7f7f7;
+	border-bottom: 1px solid #e9e9e9;
+	line-height: 1.4;
+}
+
+.ym-candidate-sheet-empty {
+	padding: 18px 8px;
+	text-align: center;
+}
+
+.ym-candidate-sheet-empty p {
+	margin: 0 0 12px;
+	font-size: 12.5px;
+	color: #666666;
+	line-height: 1.5;
+}
+
+@media (min-width: 768px) {
+	.ym-candidate-sheet {
+		max-width: 560px;
+	}
+}
+
+.ym-placing-banner {
+	position: fixed;
+	top: calc(10px + env(safe-area-inset-top, 0px));
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 90;
+	width: calc(100% - 24px);
+	max-width: 560px;
+	display: none;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 9px 12px;
+	background-color: #333333;
+	color: #f7f7f7;
+	border-radius: 10px;
+	box-shadow: 0 4px 14px rgba(51, 51, 51, 0.28);
+	box-sizing: border-box;
+}
+
+.ym-placing-banner.open {
+	display: flex;
+}
+
+.ym-placing-banner-main {
+	min-width: 0;
+	flex: 1;
+}
+
+.ym-placing-banner-title-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.ym-placing-banner-name {
+	font-size: 13px;
+	font-weight: 700;
+	color: #f7f7f7;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ym-placing-banner-dur {
+	font-size: 11px;
+	font-weight: 600;
+	color: #333333;
+	background-color: #f0f0f0;
+	padding: 1px 6px;
+	border-radius: 4px;
+	white-space: nowrap;
+	flex-shrink: 0;
+}
+
+.ym-placing-banner-sub {
+	font-size: 11px;
+	color: #dddddd;
+	line-height: 1.3;
+	margin-top: 2px;
+}
+
+.ym-placing-cancel-btn {
+	flex-shrink: 0;
+	min-height: 32px;
+	padding: 4px 10px;
+	border: 1px solid #f7f7f7;
+	border-radius: 6px;
+	background: transparent;
+	color: #f7f7f7;
+	font-size: 12px;
+	font-weight: 600;
+	white-space: nowrap;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.ym-placing-cancel-btn:hover {
+	background-color: rgba(247, 247, 247, 0.14);
+}
+
+.ym-placing-cancel-btn:focus-visible {
+	outline: 2px solid #f7f7f7;
+	outline-offset: 2px;
+}
+
 @media print {
 	body.ym-printing-shiori .ym-app-shell,
 	body.ym-printing-shiori .ym-modal-backdrop:not(#ym-shiori-share-modal),

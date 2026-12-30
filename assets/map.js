@@ -2876,9 +2876,9 @@
 		shiori: {
 			title: '旅のしおりの使い方',
 			lines: [
-				'みんなのしおりを参考にしたり、「マイしおり」で時間軸の予定表を作れます。気になる店はしおりマークで候補に保存できます。',
-				'編集画面では、候補の「配置」から空き枠をタップして時間割へ入れられ、各予定の時間やメモも変更できます。',
-				'「カレンダー保存 (.ics)」や「Googleカレンダーへ追加」でスマホのカレンダーへ登録できます。'
+				'右下の「候補一覧」からお店や募集回答の「配置」を押し、入れたい時間枠をタップして登録できます（連続で追加可能）。',
+				'選択中のお店は上部バーに表示され、営業時間データがある場合は時間枠が「営業中（薄緑）／時間外（薄赤）」で色分けされます。',
+				'予定間の距離は直線距離の目安で、「経路」からGoogleマップの徒歩・電車ルートや運行状況を確認できます。'
 			]
 		},
 		mypage: {
@@ -5539,9 +5539,15 @@
 			});
 	}
 
+	function getRemainingCandidateCountForPlan(plan) {
+		if (!plan) return 0;
+		const unplaced = getUnplacedCandidatesForPlan(plan).length;
+		const undecidedQs = getLinkedQuestionsForPlan(plan).filter(entry => !entry.isDecided).length;
+		return unplaced + undecidedQs;
+	}
+
 	function hasUnplacedCandidatesForPlan(plan) {
-		if (getUnplacedCandidatesForPlan(plan).length > 0) return true;
-		return getLinkedQuestionsForPlan(plan).some(entry => !entry.isDecided);
+		return getRemainingCandidateCountForPlan(plan) > 0;
 	}
 
 	function renderCandidateSectionsHtml(plan, owner, candidates, resolvedSelectedKey, { fromSheet = false } = {}) {
@@ -5839,13 +5845,32 @@
 			backdrop.innerHTML = `
 				<div class="ym-candidate-sheet" role="dialog" aria-modal="true" aria-labelledby="ym-candidate-sheet-title">
 					<div class="ym-candidate-sheet-head">
-						<h3 id="ym-candidate-sheet-title" class="ym-candidate-sheet-title">候補一覧</h3>
-						<button type="button" id="ym-candidate-sheet-close-btn" class="ym-candidate-sheet-close-btn" aria-label="閉じる" title="閉じる">${CLOSE_X_SVG}</button>
+						<div class="ym-candidate-sheet-head-left">
+							<h3 id="ym-candidate-sheet-title" class="ym-candidate-sheet-title">候補一覧</h3>
+							${buildMiniHelpBtn('shiori')}
+						</div>
+						<div class="ym-candidate-sheet-head-right">
+							<button type="button" id="ym-sheet-add-cand-btn" class="ym-btn-secondary ym-sheet-add-cand-btn">＋ 候補を追加</button>
+							<button type="button" id="ym-candidate-sheet-close-btn" class="ym-candidate-sheet-close-btn" aria-label="閉じる" title="閉じる">${CLOSE_X_SVG}</button>
+						</div>
 					</div>
+					<div class="ym-candidate-sheet-hint">「配置」→時間枠タップで登録／候補タップで詳細設定も可</div>
 					<div id="ym-candidate-sheet-body" class="ym-candidate-sheet-body"></div>
 				</div>
 			`;
 			backdrop.addEventListener('click', e => {
+				if (e.target.closest('#ym-sheet-add-cand-btn')) {
+					e.stopPropagation();
+					closeCandidateBottomSheet({ resetReopenFlag: false });
+					openAddCandidateModal('spots');
+					return;
+				}
+				if (e.target.closest('[data-sheet-empty-add]')) {
+					e.stopPropagation();
+					closeCandidateBottomSheet({ resetReopenFlag: false });
+					openAddCandidateModal('spots');
+					return;
+				}
 				if (e.target === backdrop || e.target.closest('#ym-candidate-sheet-close-btn')) {
 					closeCandidateBottomSheet({ resetReopenFlag: true });
 				}
@@ -5854,6 +5879,33 @@
 		}
 		return backdrop;
 	}
+
+	function updateCandidateSheetMaxHeight() {
+		const sheetEl = document.querySelector('#ym-candidate-sheet-backdrop .ym-candidate-sheet');
+		if (!sheetEl) return;
+		if (!state.candidateSheetOpen) {
+			sheetEl.style.maxHeight = '';
+			return;
+		}
+		const mapWrap = document.getElementById('ym-map-wrap') || document.querySelector('.ym-map-wrap');
+		if (!state.mapCollapsed && state.viewMode !== 'mypage' && mapWrap) {
+			const rect = mapWrap.getBoundingClientRect();
+			if (rect.height > 0 && rect.bottom > 0 && rect.bottom < window.innerHeight) {
+				const defaultMax = Math.floor(window.innerHeight * 0.6);
+				const available = Math.floor(window.innerHeight - rect.bottom - 8);
+				const clamped = Math.min(defaultMax, Math.max(200, available));
+				sheetEl.style.maxHeight = `${clamped}px`;
+				return;
+			}
+		}
+		sheetEl.style.maxHeight = '';
+	}
+
+	window.addEventListener('resize', () => {
+		if (state.candidateSheetOpen) {
+			updateCandidateSheetMaxHeight();
+		}
+	});
 
 	function renderCandidateBottomSheet() {
 		const backdrop = ensureCandidateBottomSheetEl();
@@ -5867,28 +5919,77 @@
 		const owner = isShioriOwner(plan);
 		const candidates = getUnplacedCandidatesForPlan(plan);
 		const linkedQuestions = getLinkedQuestionsForPlan(plan);
-		if (!candidates.length && !linkedQuestions.length) {
-			closeCandidateBottomSheet({ resetReopenFlag: true });
-			return;
-		}
-		const totalCount = candidates.length + linkedQuestions.filter(e => !e.isDecided).length;
+		const totalCount = getRemainingCandidateCountForPlan(plan);
 		const titleEl = document.getElementById('ym-candidate-sheet-title');
 		const bodyEl = document.getElementById('ym-candidate-sheet-body');
-		if (titleEl) titleEl.textContent = `候補一覧（${totalCount}件）`;
+		if (titleEl) titleEl.textContent = totalCount > 0 ? `候補一覧 (${totalCount})` : '候補一覧';
 		if (bodyEl) {
-			const placingFound = (owner && state.selectedCandidateKey) ? findShioriItemByKey(plan, state.selectedCandidateKey) : null;
-			const resolvedKey = (placingFound && isShioriItemCandidate(placingFound.item)) ? getShioriItemKey(placingFound.item) : '';
-			bodyEl.innerHTML = renderCandidateSectionsHtml(plan, owner, candidates, resolvedKey, { fromSheet: true });
+			if (!candidates.length && !linkedQuestions.length) {
+				bodyEl.innerHTML = `
+					<div class="ym-candidate-sheet-empty">
+						<p>まだ候補がありません。おすすめスポット・お助け募集・地図検索から追加できます。</p>
+						<button type="button" class="ym-btn-primary" data-sheet-empty-add="1">＋ 候補を追加</button>
+					</div>
+				`;
+			} else {
+				const placingFound = (owner && state.selectedCandidateKey) ? findShioriItemByKey(plan, state.selectedCandidateKey) : null;
+				const resolvedKey = (placingFound && isShioriItemCandidate(placingFound.item)) ? getShioriItemKey(placingFound.item) : '';
+				bodyEl.innerHTML = renderCandidateSectionsHtml(plan, owner, candidates, resolvedKey, { fromSheet: true });
+			}
 		}
 		backdrop.classList.add('open');
 		backdrop.setAttribute('aria-hidden', 'false');
 		document.body.classList.add('ym-candidate-sheet-open');
+		updateCandidateSheetMaxHeight();
 	}
 
 	function openCandidateBottomSheet() {
-		if (!isShioriEditing() || !state.activeShiori || !hasUnplacedCandidatesForPlan(state.activeShiori)) return;
+		if (!isShioriEditing() || !state.activeShiori) return;
 		state.candidateSheetOpen = true;
 		renderCandidateBottomSheet();
+	}
+
+	function syncPlacingBanner() {
+		let banner = document.getElementById('ym-placing-banner');
+		const active = isShioriEditing() && Boolean(state.activeShiori) && Boolean(state.selectedCandidateKey);
+		const found = active ? findShioriItemByKey(state.activeShiori, state.selectedCandidateKey) : null;
+		const item = (found && isShioriItemCandidate(found.item)) ? found.item : null;
+
+		if (!item) {
+			if (banner) banner.classList.remove('open');
+			return;
+		}
+		if (!banner) {
+			banner = document.createElement('div');
+			banner.id = 'ym-placing-banner';
+			banner.className = 'ym-placing-banner';
+			banner.setAttribute('role', 'status');
+			banner.setAttribute('aria-live', 'polite');
+			banner.addEventListener('click', e => {
+				if (e.target.closest('#ym-placing-cancel-btn')) {
+					e.preventDefault();
+					e.stopPropagation();
+					state.selectedCandidateKey = null;
+					state.shouldReopenCandidateSheetAfterPlace = false;
+					rerenderCurrentShioriHost();
+				}
+			});
+			document.body.appendChild(banner);
+		}
+		const spot = resolveShioriItemSpot(item);
+		const name = String(item.custom_title || '').trim() || (spot ? spot.place_name : '候補の場所');
+		const dur = resolvePlacementDurationMinutes(item, false);
+		banner.innerHTML = `
+			<div class="ym-placing-banner-main">
+				<div class="ym-placing-banner-title-row">
+					<span class="ym-placing-banner-name">${escapeHtml(name)}</span>
+					${dur ? `<span class="ym-placing-banner-dur">${dur}分</span>` : ''}
+				</div>
+				<div class="ym-placing-banner-sub">入れたい時間枠をタップ</div>
+			</div>
+			<button type="button" id="ym-placing-cancel-btn" class="ym-placing-cancel-btn" aria-label="配置をキャンセル">キャンセル</button>
+		`;
+		banner.classList.add('open');
 	}
 
 	function closeCandidateBottomSheet({ resetReopenFlag = false } = {}) {
@@ -5900,6 +6001,8 @@
 		if (backdrop) {
 			backdrop.classList.remove('open');
 			backdrop.setAttribute('aria-hidden', 'true');
+			const sheetEl = backdrop.querySelector('.ym-candidate-sheet');
+			if (sheetEl) sheetEl.style.maxHeight = '';
 		}
 		document.body.classList.remove('ym-candidate-sheet-open');
 	}
@@ -6295,17 +6398,6 @@
 			: (isEditMode
 				? `
 					${editDistStripHtml}
-					<div class="ym-candidate-box">
-						<div class="ym-candidate-box-head">
-							<div class="ym-candidate-heading-group">
-								<span class="ym-candidate-heading-title">候補</span>
-								<span class="ym-candidate-heading-hint">（「配置」→時間枠タップで登録／候補タップで詳細設定も可）</span>
-							</div>
-							<button type="button" id="ym-shiori-add-candidate-btn" class="ym-btn-secondary" style="padding:4px 9px; font-size:11px; flex-shrink:0;">＋ 別の場所を追加</button>
-						</div>
-						${placingItem ? `<div style="font-size:11.5px; color:var(--ym-color-text); margin-top:6px; padding:5px 8px; background:var(--ym-color-bg-sub); border-radius:var(--ym-radius-sm);">「${escapeHtml(placingSpot ? placingSpot.place_name : (placingItem.custom_title || '候補の場所'))}」を選択中：下の時間枠をタップして配置（もう一度「枠をタップ」で解除）</div>` : ''}
-						<div class="ym-candidate-list">${candidatesHtml}</div>
-					</div>
 					<div class="ym-shiori-zoom-bar">
 						<span class="ym-count-with-help" style="font-size:11.5px; color:var(--ym-color-text-muted);">時間軸表示: ${buildMiniHelpBtn('shiori')}</span>
 						<div class="ym-shiori-zoom-group">
@@ -6424,13 +6516,15 @@
 			}
 			const candFab = document.getElementById('ym-shiori-edit-candidates-fab');
 			if (candFab) {
-				const showCandFab = hasUnplacedCandidatesForPlan(state.activeShiori);
-				candFab.style.display = showCandFab ? 'inline-flex' : 'none';
+				const remCount = getRemainingCandidateCountForPlan(state.activeShiori);
+				candFab.innerHTML = `${BOOKMARK_OUTLINE_SVG}<span>${remCount > 0 ? `候補一覧 (${remCount})` : '候補一覧'}</span>`;
+				candFab.style.display = 'inline-flex';
 			}
 			fabGroup.style.display = 'inline-flex';
 			if (state.candidateSheetOpen) {
 				renderCandidateBottomSheet();
 			}
+			syncPlacingBanner();
 		} else {
 			if (fabGroup) {
 				fabGroup.style.display = 'none';
@@ -6438,6 +6532,7 @@
 			if (state.candidateSheetOpen || state.shouldReopenCandidateSheetAfterPlace) {
 				closeCandidateBottomSheet({ resetReopenFlag: true });
 			}
+			syncPlacingBanner();
 		}
 	}
 
@@ -6690,8 +6785,6 @@
 			: document.getElementById('ym-map-view');
 		const prevWinY = window.scrollY || window.pageYOffset || 0;
 		const prevHostTop = scrollHost ? scrollHost.scrollTop : 0;
-		const prevCandBox = document.querySelector('.ym-candidate-box');
-		const prevCandHeight = prevCandBox ? prevCandBox.getBoundingClientRect().height : 0;
 
 		if (isMypageFs) {
 			renderMypageView();
@@ -6704,16 +6797,13 @@
 			return;
 		}
 
-		// innerHTML 再描画による高さ一時縮小・上部候補エリアの高さ変化でのスクロール飛びを防止
+		// innerHTML 再描画による高さ一時縮小でのスクロール飛びを防止
 		const restoreScroll = () => {
-			const nextCandBox = document.querySelector('.ym-candidate-box');
-			const nextCandHeight = nextCandBox ? nextCandBox.getBoundingClientRect().height : 0;
-			const deltaY = (prevCandHeight > 0 && nextCandHeight > 0) ? (nextCandHeight - prevCandHeight) : 0;
 			if (scrollHost && prevHostTop > 0) {
-				scrollHost.scrollTop = Math.max(0, prevHostTop + deltaY);
+				scrollHost.scrollTop = prevHostTop;
 			}
 			if (prevWinY > 0) {
-				window.scrollTo(0, Math.max(0, prevWinY + deltaY));
+				window.scrollTo(0, prevWinY);
 			}
 		};
 		restoreScroll();

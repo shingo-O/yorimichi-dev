@@ -1879,7 +1879,7 @@ class YM_API {
 	/**
 	 * 他人・未ログイン閲覧用にしおり内のホテル等プライベート地点をぼかし・マスクする
 	 */
-	private static function mask_plan_private_locations_for_public( array $plan ): array {
+	public static function mask_plan_private_locations_for_public( array $plan ): array {
 		$venue_id = absint( $plan['venue_id'] ?? 0 );
 		if ( ! empty( $plan['extra']['private_spots'] ) && is_array( $plan['extra']['private_spots'] ) ) {
 			$masked_spots = array();

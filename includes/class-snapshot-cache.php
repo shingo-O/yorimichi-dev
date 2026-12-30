@@ -535,6 +535,12 @@ class YM_Snapshot_Cache {
 			ARRAY_A
 		);
 		$public_plans = self::hydrate_plans_batch( $plan_rows );
+		if ( class_exists( 'YM_API' ) && method_exists( 'YM_API', 'mask_plan_private_locations_for_public' ) ) {
+			$public_plans = array_map(
+				static fn( array $pl ): array => YM_API::mask_plan_private_locations_for_public( $pl ),
+				$public_plans
+			);
+		}
 
 		$blog_posts = get_posts(
 			array(
