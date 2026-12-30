@@ -1528,9 +1528,9 @@ class YM_API {
 			return $ng_check;
 		}
 
-		// ホテル等プライベート地点のぼかし処理（生座標は保存しない）
+		// ホテル等プライベート地点：本人用に正確座標を保持しつつ、公開マスク用のぼかし座標も併せて算出・保存する
 		if ( ! empty( $extra_data['private_spots'] ) && is_array( $extra_data['private_spots'] ) ) {
-			$blurred_list = array();
+			$normalized_list = array();
 			foreach ( array_slice( $extra_data['private_spots'], 0, 20 ) as $ps ) {
 				if ( ! is_array( $ps ) ) {
 					continue;
@@ -1538,16 +1538,15 @@ class YM_API {
 				$ptype = sanitize_key( (string) ( $ps['type'] ?? 'other' ) );
 				$plat  = (float) ( $ps['lat'] ?? 0 );
 				$plng  = (float) ( $ps['lng'] ?? 0 );
-				if ( in_array( $ptype, array( 'hotel', 'lodging' ), true ) && abs( $plat ) > 0.0001 && abs( $plng ) > 0.0001 && empty( $ps['is_blurred'] ) ) {
-					$blurred          = self::blur_private_hotel_location( $plat, $plng, $venue_id );
-					$ps['lat']        = $blurred['lat'];
-					$ps['lng']        = $blurred['lng'];
-					$ps['hub_label']  = $blurred['label'];
-					$ps['is_blurred'] = true;
+				if ( in_array( $ptype, array( 'hotel', 'lodging' ), true ) && abs( $plat ) > 0.0001 && abs( $plng ) > 0.0001 ) {
+					$blurred           = self::blur_private_hotel_location( $plat, $plng, $venue_id );
+					$ps['blurred_lat'] = $blurred['lat'];
+					$ps['blurred_lng'] = $blurred['lng'];
+					$ps['hub_label']   = $blurred['label'];
 				}
-				$blurred_list[] = $ps;
+				$normalized_list[] = $ps;
 			}
-			$extra_data['private_spots'] = $blurred_list;
+			$extra_data['private_spots'] = $normalized_list;
 		}
 
 		$is_guest   = $actor['user'] ? 0 : 1;
@@ -1857,8 +1856,88 @@ class YM_API {
 			return new WP_Error( 'not_found', '指定されたしおりが見つかりませんでした。', array( 'status' => 404 ) );
 		}
 		YM_Snapshot_Cache::delete_shiori_json( $code );
+		if ( ! $can_edit ) {
+			$plan = self::mask_plan_private_locations_for_public( $plan );
+		}
 		$plan['can_edit'] = $can_edit;
 		return rest_ensure_response( array( 'plan' => $plan ) );
+	}
+
+	private static function is_private_lodging_text( string $text ): bool {
+		$t = mb_strtolower( trim( $text ) );
+		if ( '' === $t ) {
+			return false;
+		}
+		foreach ( array( 'ホテル', '旅館', '宿', 'ゲストハウス', 'カプセル', 'hotel', 'inn', 'hostel', 'lodging' ) as $kw ) {
+			if ( false !== mb_strpos( $t, $kw ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * 他人・未ログイン閲覧用にしおり内のホテル等プライベート地点をぼかし・マスクする
+	 */
+	private static function mask_plan_private_locations_for_public( array $plan ): array {
+		$venue_id = absint( $plan['venue_id'] ?? 0 );
+		if ( ! empty( $plan['extra']['private_spots'] ) && is_array( $plan['extra']['private_spots'] ) ) {
+			$masked_spots = array();
+			foreach ( $plan['extra']['private_spots'] as $ps ) {
+				if ( ! is_array( $ps ) ) {
+					continue;
+				}
+				$ptype = sanitize_key( (string) ( $ps['type'] ?? 'other' ) );
+				$is_lodging = in_array( $ptype, array( 'hotel', 'lodging' ), true ) || self::is_private_lodging_text( (string) ( $ps['name'] ?? '' ) );
+				if ( $is_lodging ) {
+					$plat = (float) ( $ps['lat'] ?? 0 );
+					$plng = (float) ( $ps['lng'] ?? 0 );
+					if ( ! empty( $ps['blurred_lat'] ) && ! empty( $ps['blurred_lng'] ) ) {
+						$ps['lat'] = (float) $ps['blurred_lat'];
+						$ps['lng'] = (float) $ps['blurred_lng'];
+					} elseif ( abs( $plat ) > 0.0001 && abs( $plng ) > 0.0001 ) {
+						$blurred         = self::blur_private_hotel_location( $plat, $plng, $venue_id );
+						$ps['lat']       = $blurred['lat'];
+						$ps['lng']       = $blurred['lng'];
+						$ps['hub_label'] = $blurred['label'];
+					}
+					$ps['name']       = (string) ( $ps['hub_label'] ?? '宿泊エリア（周辺）' );
+					$ps['is_blurred'] = true;
+				}
+				unset( $ps['blurred_lat'], $ps['blurred_lng'] );
+				$masked_spots[] = $ps;
+			}
+			$plan['extra']['private_spots'] = $masked_spots;
+		}
+		if ( ! empty( $plan['items'] ) && is_array( $plan['items'] ) ) {
+			foreach ( $plan['items'] as &$it ) {
+				if ( ! is_array( $it ) || absint( $it['spot_id'] ?? 0 ) > 0 || empty( $it['place'] ) || ! is_array( $it['place'] ) ) {
+					continue;
+				}
+				$pname = (string) ( $it['place']['place_name'] ?? '' );
+				$title = (string) ( $it['custom_title'] ?? '' );
+				if ( self::is_private_lodging_text( $pname ) || self::is_private_lodging_text( $title ) ) {
+					$plat = (float) ( $it['place']['lat'] ?? 0 );
+					$plng = (float) ( $it['place']['lng'] ?? 0 );
+					if ( abs( $plat ) > 0.0001 && abs( $plng ) > 0.0001 ) {
+						$blurred = self::blur_private_hotel_location( $plat, $plng, $venue_id );
+						$it['place']['lat']        = $blurred['lat'];
+						$it['place']['lng']        = $blurred['lng'];
+						$it['place']['place_name'] = $blurred['label'];
+					} else {
+						$it['place']['place_name'] = '宿泊エリア（周辺）';
+					}
+					$it['place']['address']         = '';
+					$it['place']['google_place_id'] = '';
+					$it['place']['is_blurred']      = true;
+					if ( self::is_private_lodging_text( $title ) ) {
+						$it['custom_title'] = '宿泊先（周辺エリア）';
+					}
+				}
+			}
+			unset( $it );
+		}
+		return $plan;
 	}
 
 	private static function normalize_plan_item_for_db( array $it, int $days_count, string $default_date ): array {

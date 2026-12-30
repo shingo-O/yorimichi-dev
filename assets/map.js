@@ -330,6 +330,9 @@
 		expandedCandidateKey: null,
 		candidateSheetOpen: false,
 		shouldReopenCandidateSheetAfterPlace: false,
+		addCandidateModalOpen: false,
+		addCandidateTab: 'spots',
+		expandedDecidedQuestionIds: new Set(),
 		mainMap: null,
 		mainMarkers: [],
 		mainMarkersMap: new Map(),
@@ -886,6 +889,114 @@
 			return String(item.extra.full_business_hours).trim();
 		}
 		return String(item.business_hours || '').trim();
+	}
+
+	function parseHoursRangesFromLine(lineText) {
+		const raw = String(lineText || '').trim();
+		if (!raw) return { type: 'unknown', ranges: [] };
+		if (raw.includes('24 時間営業') || raw.includes('24時間営業')) {
+			return { type: '24h', ranges: [[0, 1440]] };
+		}
+		if (raw.includes('定休日') || raw.includes('休業')) {
+			return { type: 'closed', ranges: [] };
+		}
+		const normalized = raw
+			.replace(/時/g, ':')
+			.replace(/分/g, '')
+			.replace(/[〜～\-–—]/g, '~');
+		const ranges = [];
+		const re = /(\d{1,2}):(\d{2})\s*~\s*(?:翌\s*)?(\d{1,2}):(\d{2})/g;
+		let m;
+		while ((m = re.exec(normalized)) !== null) {
+			const sH = Number(m[1]);
+			const sM = Number(m[2]);
+			const eH = Number(m[3]);
+			const eM = Number(m[4]);
+			if (!isFinite(sH) || !isFinite(sM) || !isFinite(eH) || !isFinite(eM)) continue;
+			const startMin = sH * 60 + sM;
+			let endMin = eH * 60 + eM;
+			if (endMin <= startMin) endMin += 1440;
+			ranges.push([startMin, endMin]);
+		}
+		if (!ranges.length) return { type: 'unknown', ranges: [] };
+		return { type: 'ranges', ranges };
+	}
+
+	function extractDayHoursLineForSpot(spot, dow) {
+		const dayNames = ['日曜日', '月曜日', '火曜日', '水曜日', '木曜日', '金曜日', '土曜日'];
+		const shortDayNames = ['日', '月', '火', '水', '木', '金', '土'];
+		const fullLabel = dayNames[dow];
+		const shortLabel = shortDayNames[dow];
+		const weekdays = getWeekdayDescriptions(spot);
+		if (weekdays.length) {
+			return weekdays.find(l => String(l).startsWith(fullLabel)) || '';
+		}
+		const hoursText = getFullBusinessHoursText(spot);
+		if (!hoursText) return '';
+		const segments = hoursText.split(/\r?\n|\s*\/\s*/);
+		for (const seg of segments) {
+			const s = seg.trim();
+			if (s.startsWith('定休:') || s.startsWith('定休日:')) {
+				const closedPart = s.replace(/^定休日?:\s*/, '');
+				if (closedPart.split(/[・,、\s]+/).includes(shortLabel)) {
+					return '定休日';
+				}
+			} else if (s.startsWith('全日 ')) {
+				return s;
+			} else if (s.includes(':')) {
+				const daysPart = s.split(':')[0];
+				if (daysPart.split(/[・,、\s]+/).includes(shortLabel)) {
+					return s;
+				}
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * 配置待機中の候補スポットについて、指定日付・時間枠の営業状態を返す
+	 * @returns {'open'|'closed'|'unknown'}
+	 */
+	function getSlotOpenStatusForCandidate(spot, dateStr, slotStartMin, slotEndMin) {
+		if (!spot || !dateStr || !isFinite(slotStartMin) || !isFinite(slotEndMin)) return 'unknown';
+		const d = new Date(`${dateStr}T00:00:00`);
+		if (isNaN(d.getTime())) return 'unknown';
+		const dow = d.getDay();
+		const prevDow = (dow + 6) % 7;
+
+		const todayLine = extractDayHoursLineForSpot(spot, dow);
+		const prevLine = extractDayHoursLineForSpot(spot, prevDow);
+		const todayParsed = parseHoursRangesFromLine(todayLine);
+		const prevParsed = parseHoursRangesFromLine(prevLine);
+
+		if (todayParsed.type === 'unknown' && prevParsed.type === 'unknown') {
+			return 'unknown';
+		}
+		if (todayParsed.type === '24h') {
+			return 'open';
+		}
+
+		const activeRanges = [];
+		if (todayParsed.type === 'ranges') {
+			todayParsed.ranges.forEach(r => activeRanges.push(r));
+		}
+		if (prevParsed.type === 'ranges') {
+			prevParsed.ranges.forEach(([s, e]) => {
+				if (e > 1440) {
+					activeRanges.push([0, e - 1440]);
+				}
+			});
+		}
+
+		if (todayParsed.type === 'closed' && !activeRanges.length) {
+			return 'closed';
+		}
+		if (!activeRanges.length) {
+			return 'unknown';
+		}
+
+		const overlaps = activeRanges.some(([s, e]) => slotStartMin < e && slotEndMin > s);
+		return overlaps ? 'open' : 'closed';
 	}
 
 	function isSpotOpenNow(spot) {
@@ -3099,6 +3210,97 @@
 		await refreshMainMapPins();
 	}
 
+	const ARROW_DOWN_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>';
+	const EXT_LINK_SVG = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>';
+
+	function calcStraightDistanceMeters(lat1, lng1, lat2, lng2) {
+		const aLat = Number(lat1);
+		const aLng = Number(lng1);
+		const bLat = Number(lat2);
+		const bLng = Number(lng2);
+		if (!isFinite(aLat) || !isFinite(aLng) || !isFinite(bLat) || !isFinite(bLng)) return null;
+		if (Math.abs(aLat) < 0.0001 || Math.abs(aLng) < 0.0001 || Math.abs(bLat) < 0.0001 || Math.abs(bLng) < 0.0001) return null;
+		const toRad = d => (d * Math.PI) / 180;
+		const R = 6371000;
+		const dLat = toRad(bLat - aLat);
+		const dLng = toRad(bLng - aLng);
+		const sinLat = Math.sin(dLat / 2);
+		const sinLng = Math.sin(dLng / 2);
+		const h = sinLat * sinLat + Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * sinLng * sinLng;
+		return Math.round(2 * R * Math.asin(Math.min(1, Math.sqrt(h))));
+	}
+
+	function formatStraightDistanceLabel(meters) {
+		if (!isFinite(meters) || meters < 10) return '';
+		if (meters < 1000) {
+			const rounded = Math.max(10, Math.round(meters / 10) * 10);
+			return `直線 約${rounded}m`;
+		}
+		return `直線 約${(meters / 1000).toFixed(1)}km`;
+	}
+
+	function resolveShioriItemCoords(it, spot) {
+		if (spot && Number(spot.lat) && Number(spot.lng)) {
+			return {
+				lat: Number(spot.lat),
+				lng: Number(spot.lng),
+				name: String(spot.place_name || it.custom_title || ''),
+				placeId: String(spot.google_place_id || '')
+			};
+		}
+		if (it && it.place && Number(it.place.lat) && Number(it.place.lng)) {
+			return {
+				lat: Number(it.place.lat),
+				lng: Number(it.place.lng),
+				name: String(it.place.place_name || it.custom_title || ''),
+				placeId: String(it.place.google_place_id || '')
+			};
+		}
+		return null;
+	}
+
+	function buildGoogleMapsDirectionsUrl(fromInfo, toInfo, distanceMeters) {
+		if (!fromInfo || !toInfo) return '';
+		const origin = `${fromInfo.lat},${fromInfo.lng}`;
+		const dest = `${toInfo.lat},${toInfo.lng}`;
+		const mode = Number(distanceMeters) < 1000 ? 'walking' : 'transit';
+		const params = new URLSearchParams({
+			api: '1',
+			origin,
+			destination: dest,
+			travelmode: mode
+		});
+		if (fromInfo.placeId) params.set('origin_place_id', fromInfo.placeId);
+		if (toInfo.placeId) params.set('destination_place_id', toInfo.placeId);
+		return `https://www.google.com/maps/dir/?${params.toString()}`;
+	}
+
+	function renderTimelineDistanceSegmentHtml(fromItem, fromSpot, toItem, toSpot) {
+		const fromInfo = resolveShioriItemCoords(fromItem, fromSpot);
+		const toInfo = resolveShioriItemCoords(toItem, toSpot);
+		if (!fromInfo || !toInfo) return '';
+		const meters = calcStraightDistanceMeters(fromInfo.lat, fromInfo.lng, toInfo.lat, toInfo.lng);
+		if (meters === null || meters < 10) return '';
+		const distLabel = formatStraightDistanceLabel(meters);
+		const dirUrl = buildGoogleMapsDirectionsUrl(fromInfo, toInfo, meters);
+		return `
+			<div class="ym-shiori-dist-row" data-stop-card-click="1">
+				<span class="ym-shiori-dist-text">${ARROW_DOWN_SVG}<span>${escapeHtml(distLabel)}</span></span>
+				<a href="${escapeHtml(dirUrl)}" target="_blank" rel="noopener noreferrer" class="ym-shiori-dist-link" aria-label="Googleマップで経路・運行状況を確認" data-stop-card-click="1"><span>経路</span>${EXT_LINK_SVG}</a>
+			</div>
+		`;
+	}
+
+	function createShioriEditPinEl(variant, badgeNum, title) {
+		const el = document.createElement('div');
+		el.className = variant === 'is-shiori-num' ? 'ym-shiori-num-pin' : 'ym-shiori-cand-pin';
+		el.title = title || '';
+		if (variant === 'is-shiori-num') {
+			el.textContent = String(badgeNum || '');
+		}
+		return el;
+	}
+
 	async function refreshMainMapPins() {
 		if (!state.mainMap) return;
 		const seq = ++refreshPinsSeq;
@@ -3109,7 +3311,12 @@
 		let spotsToPin = [];
 		let isQuestionFocusMode = false;
 
-		if (state.activeTab === 'questions' && Number(state.expandedQuestionId) > 0) {
+		const isShioriEditMapMode = state.activeTab === 'plans' && Boolean(state.activeShiori) && isShioriEditing();
+		if (isShioriEditMapMode) {
+			isQuestionFocusMode = true;
+			targetVenue = getVenueById(state.activeShiori.venue_id) || targetVenue;
+			spotsToPin = [];
+		} else if (state.activeTab === 'questions' && Number(state.expandedQuestionId) > 0) {
 			const expandedQ = getQuestionById(state.expandedQuestionId);
 			if (expandedQ) {
 				isQuestionFocusMode = true;
@@ -3163,7 +3370,66 @@
 			sigParts.push(`${key}:${pinSig}`);
 		});
 
-		const activePlanForPrivatePins = (state.activeTab === 'plans')
+		if (isShioriEditMapMode && state.activeShiori) {
+			const editPlan = state.activeShiori;
+			const dayItems = (editPlan.items || [])
+				.filter(it => it && !isShioriItemCandidate(it) && Number(it.day_number || 1) === state.activeShioriDay && it.custom_time)
+				.slice()
+				.sort((a, b) => String(a.custom_time || '').localeCompare(String(b.custom_time || '')));
+			const scheduledCoordKeys = new Set();
+			let seqNum = 0;
+			dayItems.forEach((it, idx) => {
+				const sp = resolveShioriItemSpot(it);
+				const info = resolveShioriItemCoords(it, sp);
+				if (!info) return;
+				seqNum += 1;
+				const coordSig = `${info.lat.toFixed(5)},${info.lng.toFixed(5)}`;
+				scheduledCoordKeys.add(coordSig);
+				const key = `shiori-num:${seqNum}:${idx}`;
+				const pinSig = `${info.lat}:${info.lng}:${seqNum}:${info.name}:is-shiori-num`;
+				desiredEntries.set(key, {
+					type: sp ? 'spot' : 'poi',
+					id: sp ? Number(sp.id) : 0,
+					lat: info.lat,
+					lng: info.lng,
+					title: `${seqNum}. ${info.name}`,
+					variant: 'is-shiori-num',
+					badgeNum: seqNum,
+					baseZ: 260 + seqNum,
+					pinSig,
+					data: sp || Object.assign({}, it.place || {}, { place_name: info.name })
+				});
+				sigParts.push(`${key}:${pinSig}`);
+			});
+			const candCoordsSeen = new Set();
+			const addCandidatePin = (sp, it) => {
+				const info = resolveShioriItemCoords(it, sp);
+				if (!info) return;
+				const coordSig = `${info.lat.toFixed(5)},${info.lng.toFixed(5)}`;
+				if (scheduledCoordKeys.has(coordSig) || candCoordsSeen.has(coordSig)) return;
+				candCoordsSeen.add(coordSig);
+				const key = `shiori-cand:${coordSig}`;
+				const pinSig = `${info.lat}:${info.lng}:${info.name}:is-shiori-cand`;
+				desiredEntries.set(key, {
+					type: sp ? 'spot' : 'poi',
+					id: sp ? Number(sp.id) : 0,
+					lat: info.lat,
+					lng: info.lng,
+					title: info.name,
+					variant: 'is-shiori-cand',
+					baseZ: 190,
+					pinSig,
+					data: sp || Object.assign({}, (it && it.place) || {}, { place_name: info.name })
+				});
+				sigParts.push(`${key}:${pinSig}`);
+			};
+			getUnplacedCandidatesForPlan(editPlan).forEach(({ it }) => addCandidatePin(resolveShioriItemSpot(it), it));
+			getLinkedQuestionsForPlan(editPlan).forEach(({ answerSpots }) => {
+				answerSpots.forEach(sp => addCandidatePin(sp, null));
+			});
+		}
+
+		const activePlanForPrivatePins = (!isShioriEditMapMode && state.activeTab === 'plans')
 			? (state.activeShiori || (state.expandedPublicShioriCode
 				? (state.publicPlans.find(p => p.share_code === state.expandedPublicShioriCode)
 					|| ((state.mypageData && Array.isArray(state.mypageData.plans)) ? state.mypageData.plans.find(p => p.share_code === state.expandedPublicShioriCode) : null))
@@ -3262,6 +3528,9 @@
 					showMainSpotDrawer(freshSpot);
 				};
 
+			const pinContent = (entry.variant === 'is-shiori-num' || entry.variant === 'is-shiori-cand')
+				? createShioriEditPinEl(entry.variant, entry.badgeNum, entry.title)
+				: createAdvMarkerPin(entry.variant, entry.title, null);
 			const marker = new AdvancedMarkerElement({
 				position: { lat: entry.lat, lng: entry.lng },
 				map: state.mainMap,
@@ -3269,7 +3538,7 @@
 				zIndex: entry.baseZ,
 				collisionBehavior,
 				gmpClickable: true,
-				content: createAdvMarkerPin(entry.variant, entry.title, null)
+				content: pinContent
 			});
 			marker._ymPinType = entry.type;
 			marker._ymPinId = entry.id;
@@ -4639,9 +4908,19 @@
 			const chunks = [];
 			let prevBoundaryHm = '';
 			let prevBoundaryMin = null;
+			let prevEntryForDist = null;
+			let hasAnyDistSegment = false;
 
 			sortedDay.forEach(({ it, idx }) => {
 				const spot = resolveShioriItemSpot(it);
+				if (prevEntryForDist) {
+					const distHtml = renderTimelineDistanceSegmentHtml(prevEntryForDist.it, prevEntryForDist.spot, it, spot);
+					if (distHtml) {
+						hasAnyDistSegment = true;
+						chunks.push(distHtml);
+					}
+				}
+				prevEntryForDist = { it, spot };
 				const isPrivatePlace = Number(it.spot_id || 0) === 0 && Boolean(it.place && (it.place.place_name || Number(it.place.lat) || Number(it.place.lng)));
 				const title = String(it.custom_title || '').trim() || (spot ? spot.place_name : '予定');
 				const dur = Number(it.duration_minutes || 15);
@@ -4724,7 +5003,10 @@
 					prevBoundaryMin = startMin;
 				}
 			});
-			return `<div class="ym-shiori-view-list">${chunks.join('')}</div>`;
+			const distNoteHtml = hasAnyDistSegment
+				? '<p class="ym-shiori-dist-note">※表示の距離は2点間の直線距離です（実際の道のり・運行状況は「経路」から確認できます）</p>'
+				: '';
+			return `${distNoteHtml}<div class="ym-shiori-view-list">${chunks.join('')}</div>`;
 		};
 
 		if (viewTab === 'matrix' || viewTab === 'all') {
@@ -5195,6 +5477,50 @@
 	const EYE_OPEN_SVG = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
 	const EYE_CLOSED_SVG = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10c2.2 3.2 5.2 4.8 9 4.8s6.8-1.6 9-4.8"/><line x1="6" y1="13.5" x2="4.5" y2="16.5"/><line x1="12" y1="14.8" x2="12" y2="18"/><line x1="18" y1="13.5" x2="19.5" y2="16.5"/></svg>';
 	const CLOSE_X_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+	const CHECK_CIRCLE_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+	const CHEVRON_DOWN_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
+	const CHEVRON_UP_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>';
+
+	function isSpotAlreadyInPlan(plan, spotId) {
+		const sid = Number(spotId || 0);
+		if (!plan || !Array.isArray(plan.items) || sid <= 0) return false;
+		return plan.items.some(it => it && Number(it.spot_id || 0) === sid);
+	}
+
+	function isSpotScheduledInPlan(plan, spotId) {
+		const sid = Number(spotId || 0);
+		if (!plan || !Array.isArray(plan.items) || sid <= 0) return false;
+		return plan.items.some(it => it && !isShioriItemCandidate(it) && Boolean(it.custom_time) && Number(it.spot_id || 0) === sid);
+	}
+
+	function getLinkedQuestionsForPlan(plan) {
+		if (!plan) return [];
+		const planVenueId = Number(plan.venue_id || 0);
+		const entries = [];
+		(state.questions || []).forEach(q => {
+			if (!q) return;
+			if (planVenueId > 0 && Number(q.venue_id || 0) !== planVenueId) return;
+			if (!isMyQuestion(q) && !isQuestionSaved(q.id)) return;
+			const rawAnswers = getAnswersForQuestion(q.id);
+			if (!rawAnswers.length) return;
+			const seen = new Set();
+			const answerSpots = [];
+			rawAnswers.forEach(a => {
+				if (a && a.spot && !seen.has(Number(a.spot.id))) {
+					seen.add(Number(a.spot.id));
+					answerSpots.push(a.spot);
+				}
+			});
+			if (!answerSpots.length) return;
+			const isDecided = answerSpots.some(sp => isSpotScheduledInPlan(plan, sp.id));
+			entries.push({ question: q, answerSpots, isDecided });
+		});
+		entries.sort((a, b) => {
+			if (a.isDecided !== b.isDecided) return a.isDecided ? 1 : -1;
+			return Number(b.question.id || 0) - Number(a.question.id || 0);
+		});
+		return entries;
+	}
 
 	function getUnplacedCandidatesForPlan(plan) {
 		if (!plan || !Array.isArray(plan.items)) return [];
@@ -5214,7 +5540,234 @@
 	}
 
 	function hasUnplacedCandidatesForPlan(plan) {
-		return getUnplacedCandidatesForPlan(plan).length > 0;
+		if (getUnplacedCandidatesForPlan(plan).length > 0) return true;
+		return getLinkedQuestionsForPlan(plan).some(entry => !entry.isDecided);
+	}
+
+	function renderCandidateSectionsHtml(plan, owner, candidates, resolvedSelectedKey, { fromSheet = false } = {}) {
+		const linkedQuestions = getLinkedQuestionsForPlan(plan);
+		const sheetAttr = fromSheet ? ' data-from-candidate-sheet="1"' : '';
+		const ownHtml = renderCandidateChipsHtml(plan, owner, candidates, resolvedSelectedKey, { fromSheet });
+		if (!linkedQuestions.length) {
+			return ownHtml;
+		}
+		const linkedHtml = linkedQuestions.map(({ question, answerSpots, isDecided }) => {
+			const qid = Number(question.id);
+			const isManualExpanded = state.expandedDecidedQuestionIds.has(qid);
+			if (isDecided && !isManualExpanded) {
+				return `
+					<button type="button" class="ym-linked-q-collapsed-row" data-toggle-decided-question="${qid}" aria-expanded="false">
+						<span class="ym-linked-q-check">${CHECK_CIRCLE_SVG}</span>
+						<span class="ym-linked-q-collapsed-title">${escapeHtml(question.title)}</span>
+						<span class="ym-linked-q-done-badge">予定に追加済</span>
+						<span class="ym-linked-q-chevron">${CHEVRON_DOWN_SVG}</span>
+					</button>
+				`;
+			}
+			const rowsHtml = answerSpots.map(sp => {
+				const accent = getCategoryAccentKey(sp.category);
+				const genreLabel = getCategoryObj(sp.category).shortLabel || '';
+				const scheduled = isSpotScheduledInPlan(plan, sp.id);
+				const candFound = (plan.items || []).find(it => it && isShioriItemCandidate(it) && Number(it.spot_id || 0) === Number(sp.id));
+				const candKey = candFound ? getShioriItemKey(candFound) : '';
+				const isTapSelected = Boolean(resolvedSelectedKey && candKey && String(resolvedSelectedKey) === String(candKey));
+				return `
+					<div class="ym-candidate-chip ${isTapSelected ? 'selected-for-tap' : ''}">
+						<div class="ym-candidate-chip-label">
+							<span class="ym-candidate-chip-name" data-cat-accent="${accent}">${escapeHtml(sp.place_name)}</span>
+							<span class="ym-candidate-chip-genre">${escapeHtml(genreLabel)}</span>
+						</div>
+						<div class="ym-candidate-chip-actions">
+							${scheduled ? '<span class="ym-linked-q-done-badge">追加済</span>' : ''}
+							${owner ? `<button type="button" class="${isTapSelected ? 'ym-btn-primary is-active' : 'ym-btn-secondary'}" style="padding:3px 8px; font-size:11px;" data-tap-select-question-spot="${sp.id}"${sheetAttr}>${isTapSelected ? '枠をタップ' : '配置'}</button>` : ''}
+						</div>
+					</div>
+				`;
+			}).join('');
+			return `
+				<div class="ym-linked-q-block">
+					<div class="ym-linked-q-block-head">
+						<span class="ym-linked-q-block-title">${escapeHtml(question.title)}</span>
+						${isDecided ? `<button type="button" class="ym-linked-q-collapse-btn" data-toggle-decided-question="${qid}" aria-expanded="true" aria-label="折りたたむ">${CHEVRON_UP_SVG}</button>` : ''}
+					</div>
+					<div class="ym-candidate-list">${rowsHtml}</div>
+				</div>
+			`;
+		}).join('');
+		return `
+			<div class="ym-cand-section">
+				<div class="ym-cand-section-title">自分の候補</div>
+				<div class="ym-candidate-list">${ownHtml}</div>
+			</div>
+			<div class="ym-cand-section ym-cand-section-linked">
+				<div class="ym-cand-section-title">自分の募集・保存した募集</div>
+				<div class="ym-linked-q-list">${linkedHtml}</div>
+			</div>
+		`;
+	}
+
+	function addSpotAsCandidateToActivePlan(spotId) {
+		if (!state.activeShiori) return false;
+		const spot = getSpotById(Number(spotId || 0));
+		if (!spot) return false;
+		if (isSpotAlreadyInPlan(state.activeShiori, spot.id)) {
+			showToast('すでにしおりに追加されています');
+			return false;
+		}
+		if (!Array.isArray(state.activeShiori.items)) state.activeShiori.items = [];
+		state.activeShiori.items.push({
+			item_type: 'spot',
+			status: 'candidate',
+			spot_id: Number(spot.id),
+			day_number: state.activeShioriDay || 1,
+			custom_time: '',
+			duration_minutes: 60,
+			custom_title: spot.place_name || '',
+			memo: ''
+		});
+		schedulePersistActiveShiori();
+		if (state.addCandidateModalOpen) renderAddCandidateModal();
+		showToast(`「${spot.place_name}」を候補に追加しました`);
+		return true;
+	}
+
+	function ensureAddCandidateModalEl() {
+		let backdrop = document.getElementById('ym-add-candidate-modal');
+		if (!backdrop) {
+			backdrop = document.createElement('div');
+			backdrop.id = 'ym-add-candidate-modal';
+			backdrop.className = 'ym-modal-backdrop';
+			backdrop.innerHTML = `
+				<div class="ym-modal" role="dialog" aria-modal="true" aria-labelledby="ym-add-cand-modal-title">
+					<div class="ym-modal-header">
+						<h2 id="ym-add-cand-modal-title" class="ym-modal-title">候補を追加</h2>
+						<button type="button" id="ym-add-cand-close-btn" class="ym-close-btn" aria-label="閉じる">×</button>
+					</div>
+					<div class="ym-add-cand-tabs" role="tablist">
+						<button type="button" class="ym-add-cand-tab-btn" data-add-cand-tab="spots" role="tab">おすすめスポット</button>
+						<button type="button" class="ym-add-cand-tab-btn" data-add-cand-tab="questions" role="tab">お助け募集</button>
+						<button type="button" class="ym-add-cand-tab-btn" data-add-cand-tab="search" role="tab">地図・場所検索</button>
+					</div>
+					<div id="ym-add-cand-body" class="ym-add-cand-body"></div>
+				</div>
+			`;
+			backdrop.addEventListener('click', e => {
+				if (e.target === backdrop || e.target.closest('#ym-add-cand-close-btn')) {
+					closeAddCandidateModal();
+					return;
+				}
+				const tabBtn = e.target.closest('[data-add-cand-tab]');
+				if (tabBtn) {
+					const tab = tabBtn.dataset.addCandTab || 'spots';
+					if (tab === 'search') {
+						closeAddCandidateModal();
+						if (state.activeShiori) {
+							openSpotModal({
+								mode: 'shiori_candidate',
+								modalTitle: 'しおりに予定・候補を追加',
+								venueId: state.activeShiori.venue_id
+							});
+						}
+						return;
+					}
+					state.addCandidateTab = tab;
+					renderAddCandidateModal();
+					return;
+				}
+				const addSpotBtn = e.target.closest('[data-add-cand-spot-id]');
+				if (addSpotBtn) {
+					e.stopPropagation();
+					addSpotAsCandidateToActivePlan(Number(addSpotBtn.dataset.addCandSpotId || 0));
+				}
+			});
+			document.body.appendChild(backdrop);
+		}
+		return backdrop;
+	}
+
+	function renderAddCandidateModal() {
+		const backdrop = ensureAddCandidateModalEl();
+		const plan = state.activeShiori;
+		if (!state.addCandidateModalOpen || !plan) {
+			backdrop.classList.remove('open');
+			return;
+		}
+		const planVenueId = Number(plan.venue_id || 0);
+		backdrop.querySelectorAll('[data-add-cand-tab]').forEach(btn => {
+			btn.classList.toggle('active', btn.dataset.addCandTab === state.addCandidateTab);
+		});
+		const bodyEl = document.getElementById('ym-add-cand-body');
+		if (!bodyEl) return;
+
+		if (state.addCandidateTab === 'questions') {
+			const venueQs = (state.questions || [])
+				.filter(q => q && (planVenueId === 0 || Number(q.venue_id || 0) === planVenueId))
+				.map(q => ({ q, answers: getAnswersForQuestion(q.id) }))
+				.filter(item => item.answers.length > 0);
+			if (!venueQs.length) {
+				bodyEl.innerHTML = '<p class="ym-add-cand-empty">この会場のお助け募集に寄せられた回答スポットはまだありません。</p>';
+			} else {
+				bodyEl.innerHTML = venueQs.map(({ q, answers }) => {
+					const seen = new Set();
+					const rows = answers.filter(a => a && a.spot && !seen.has(Number(a.spot.id)) && seen.add(Number(a.spot.id))).map(({ spot }) => {
+						const added = isSpotAlreadyInPlan(plan, spot.id);
+						const accent = getCategoryAccentKey(spot.category);
+						return `
+							<div class="ym-add-cand-row">
+								<div class="ym-add-cand-row-main">
+									<span class="ym-candidate-chip-name" data-cat-accent="${accent}">${escapeHtml(spot.place_name)}</span>
+									<span class="ym-add-cand-row-meta">${escapeHtml(getCategoryObj(spot.category).shortLabel || '')}</span>
+								</div>
+								${added
+									? '<span class="ym-add-cand-added-badge">追加済</span>'
+									: `<button type="button" class="ym-btn-secondary ym-add-cand-btn" data-add-cand-spot-id="${spot.id}">候補に追加</button>`}
+							</div>
+						`;
+					}).join('');
+					return `
+						<div class="ym-add-cand-q-group">
+							<div class="ym-add-cand-q-title">${escapeHtml(q.title)}</div>
+							${rows}
+						</div>
+					`;
+				}).join('');
+			}
+		} else {
+			const venueSpots = (state.spots || []).filter(sp => sp && (planVenueId === 0 || Number(sp.venue_id || 0) === planVenueId));
+			if (!venueSpots.length) {
+				bodyEl.innerHTML = '<p class="ym-add-cand-empty">この会場のおすすめスポットはまだ登録されていません。</p>';
+			} else {
+				bodyEl.innerHTML = venueSpots.map(spot => {
+					const added = isSpotAlreadyInPlan(plan, spot.id);
+					const accent = getCategoryAccentKey(spot.category);
+					return `
+						<div class="ym-add-cand-row">
+							<div class="ym-add-cand-row-main">
+								<span class="ym-candidate-chip-name" data-cat-accent="${accent}">${escapeHtml(spot.place_name)}</span>
+								<span class="ym-add-cand-row-meta">${escapeHtml(getCategoryObj(spot.category).shortLabel || '')}</span>
+							</div>
+							${added
+								? '<span class="ym-add-cand-added-badge">追加済</span>'
+								: `<button type="button" class="ym-btn-secondary ym-add-cand-btn" data-add-cand-spot-id="${spot.id}">候補に追加</button>`}
+						</div>
+					`;
+				}).join('');
+			}
+		}
+		backdrop.classList.add('open');
+	}
+
+	function openAddCandidateModal(initialTab = 'spots') {
+		if (!state.activeShiori) return;
+		state.addCandidateTab = initialTab;
+		state.addCandidateModalOpen = true;
+		renderAddCandidateModal();
+	}
+
+	function closeAddCandidateModal() {
+		state.addCandidateModalOpen = false;
+		const backdrop = document.getElementById('ym-add-candidate-modal');
+		if (backdrop) backdrop.classList.remove('open');
 	}
 
 	function renderCandidateChipsHtml(plan, owner, candidates, resolvedSelectedKey, { fromSheet = false } = {}) {
@@ -5313,17 +5866,19 @@
 		const plan = state.activeShiori;
 		const owner = isShioriOwner(plan);
 		const candidates = getUnplacedCandidatesForPlan(plan);
-		if (!candidates.length) {
+		const linkedQuestions = getLinkedQuestionsForPlan(plan);
+		if (!candidates.length && !linkedQuestions.length) {
 			closeCandidateBottomSheet({ resetReopenFlag: true });
 			return;
 		}
+		const totalCount = candidates.length + linkedQuestions.filter(e => !e.isDecided).length;
 		const titleEl = document.getElementById('ym-candidate-sheet-title');
 		const bodyEl = document.getElementById('ym-candidate-sheet-body');
-		if (titleEl) titleEl.textContent = `候補一覧（${candidates.length}件）`;
+		if (titleEl) titleEl.textContent = `候補一覧（${totalCount}件）`;
 		if (bodyEl) {
 			const placingFound = (owner && state.selectedCandidateKey) ? findShioriItemByKey(plan, state.selectedCandidateKey) : null;
 			const resolvedKey = (placingFound && isShioriItemCandidate(placingFound.item)) ? getShioriItemKey(placingFound.item) : '';
-			bodyEl.innerHTML = `<div class="ym-candidate-list">${renderCandidateChipsHtml(plan, owner, candidates, resolvedKey, { fromSheet: true })}</div>`;
+			bodyEl.innerHTML = renderCandidateSectionsHtml(plan, owner, candidates, resolvedKey, { fromSheet: true });
 		}
 		backdrop.classList.add('open');
 		backdrop.setAttribute('aria-hidden', 'false');
@@ -5394,7 +5949,7 @@
 		}
 		const placingSpot = placingItem ? resolveShioriItemSpot(placingItem) : null;
 
-		const candidatesHtml = renderCandidateChipsHtml(plan, owner, candidates, resolvedSelectedKey, { fromSheet: false });
+		const candidatesHtml = renderCandidateSectionsHtml(plan, owner, candidates, resolvedSelectedKey, { fromSheet: false });
 
 		const timelineSlots = buildZoomSlots(state.shioriZoom);
 		const slotIndexMap = new Map(timelineSlots.map((s, i) => [s, i]));
@@ -5593,12 +6148,27 @@
 		});
 
 		const isPlacingMode = Boolean(owner && placingItem);
+		const zoomStepMin = Number(state.shioriZoom || 60);
 		const gridBgHtml = timelineSlots.map((slot, rowIdx) => {
 			const gridRow = rowIdx + 1;
 			const isHourHead = slot.endsWith(':00');
 			const tapReadyClass = isPlacingMode ? 'tap-target-ready' : '';
 			const quarterClass = isHourHead ? '' : 'ym-cal-row-quarter';
-			const outsideClass = (placingSpot && currentDayDate && isSpotOutsideHoursAt(placingSpot, currentDayDate, slot)) ? 'is-outside-hours' : '';
+			let slotHoursStatus = 'unknown';
+			if (isPlacingMode && placingSpot && currentDayDate) {
+				const slotStartMin = timeToMinutes(slot);
+				if (slotStartMin >= 0) {
+					slotHoursStatus = getSlotOpenStatusForCandidate(placingSpot, currentDayDate, slotStartMin, slotStartMin + zoomStepMin);
+				}
+			}
+			const slotHoursClass = slotHoursStatus === 'open'
+				? 'is-slot-open'
+				: (slotHoursStatus === 'closed' ? 'is-slot-closed' : '');
+			const slotHoursBadgeHtml = !occupiedSlotIndexes.has(rowIdx)
+				? (slotHoursStatus === 'open'
+					? '<span class="ym-slot-hours-badge is-open">営業中</span>'
+					: (slotHoursStatus === 'closed' ? '<span class="ym-slot-hours-badge is-closed">時間外</span>' : ''))
+				: '';
 			const isEmptySelected = !isPlacingMode && !occupiedSlotIndexes.has(rowIdx) && state.selectedShioriSlot === slot;
 			const hintText = !occupiedSlotIndexes.has(rowIdx)
 				? (owner ? (isPlacingMode ? 'タップしてここに配置' : (isHourHead ? '予定を追加' : '')) : '')
@@ -5608,10 +6178,10 @@
 				<div class="ym-cal-hour ${quarterClass}" style="grid-row:${gridRow};">
 					<span>${slot}</span>
 				</div>
-				<div class="ym-cal-row ym-cal-slot-bg ${quarterClass} ${tapReadyClass} ${outsideClass}" style="grid-row:${gridRow};" data-cal-hour="${slot}">
+				<div class="ym-cal-row ym-cal-slot-bg ${quarterClass} ${tapReadyClass} ${slotHoursClass}" style="grid-row:${gridRow};" data-cal-hour="${slot}">
 					${isEmptySelected
 						? `<div style="width:100%;">${renderInlineItemsHtml([], slot)}</div>`
-						: (hintText ? `<span class="ym-cal-empty-hint">${hintText}</span>` : '')}
+						: `${hintText ? `<span class="ym-cal-empty-hint">${hintText}</span>` : ''}${slotHoursBadgeHtml}`}
 				</div>
 			`;
 		}).join('');
@@ -5657,6 +6227,24 @@
 				</div>
 			`;
 		}).join('');
+
+		const sortedDayForDist = dayScheduled
+			.slice()
+			.sort((a, b) => String(a.it.custom_time || '').localeCompare(String(b.it.custom_time || '')));
+		const editDistRows = [];
+		for (let i = 1; i < sortedDayForDist.length; i++) {
+			const prev = sortedDayForDist[i - 1];
+			const curr = sortedDayForDist[i];
+			const segHtml = renderTimelineDistanceSegmentHtml(prev.it, resolveShioriItemSpot(prev.it), curr.it, resolveShioriItemSpot(curr.it));
+			if (segHtml) {
+				const pLabel = String(prev.it.custom_title || '').trim() || (resolveShioriItemSpot(prev.it) ? resolveShioriItemSpot(prev.it).place_name : '予定');
+				const cLabel = String(curr.it.custom_title || '').trim() || (resolveShioriItemSpot(curr.it) ? resolveShioriItemSpot(curr.it).place_name : '予定');
+				editDistRows.push(`<div class="ym-shiori-edit-dist-item"><span class="ym-shiori-edit-dist-pair">${i}→${i + 1}: ${escapeHtml(pLabel)} → ${escapeHtml(cLabel)}</span>${segHtml}</div>`);
+			}
+		}
+		const editDistStripHtml = editDistRows.length
+			? `<div class="ym-shiori-edit-dist-box"><p class="ym-shiori-dist-note">※表示の距離は2点間の直線距離です（実際の道のり・運行状況は「経路」から確認できます）</p>${editDistRows.join('')}</div>`
+			: '';
 
 		const calendarRowsHtml = gridBgHtml + gridEventsHtml;
 		const slotDetailHtml = '';
@@ -5706,6 +6294,7 @@
 				}))
 			: (isEditMode
 				? `
+					${editDistStripHtml}
 					<div class="ym-candidate-box">
 						<div class="ym-candidate-box-head">
 							<div class="ym-candidate-heading-group">
@@ -5826,11 +6415,7 @@
 				editFab.textContent = '＋ 予定追加';
 				editFab.addEventListener('click', () => {
 					if (!state.activeShiori) return;
-					openSpotModal({
-						mode: 'shiori_candidate',
-						modalTitle: 'しおりに予定・候補を追加',
-						venueId: state.activeShiori.venue_id
-					});
+					openAddCandidateModal('spots');
 				});
 
 				fabGroup.appendChild(candFab);
@@ -6099,11 +6684,40 @@
 	}
 
 	function rerenderCurrentShioriHost() {
-		if (state.viewMode === 'mypage' && state.mypageShioriFullscreen) {
+		const isMypageFs = state.viewMode === 'mypage' && state.mypageShioriFullscreen;
+		const scrollHost = isMypageFs
+			? document.getElementById('ym-mypage-view')
+			: document.getElementById('ym-map-view');
+		const prevWinY = window.scrollY || window.pageYOffset || 0;
+		const prevHostTop = scrollHost ? scrollHost.scrollTop : 0;
+		const prevCandBox = document.querySelector('.ym-candidate-box');
+		const prevCandHeight = prevCandBox ? prevCandBox.getBoundingClientRect().height : 0;
+
+		if (isMypageFs) {
 			renderMypageView();
 		} else if (state.activeTab === 'plans') {
 			renderActivePanel();
+			if (state.mainMap) {
+				refreshMainMapPins();
+			}
+		} else {
+			return;
 		}
+
+		// innerHTML 再描画による高さ一時縮小・上部候補エリアの高さ変化でのスクロール飛びを防止
+		const restoreScroll = () => {
+			const nextCandBox = document.querySelector('.ym-candidate-box');
+			const nextCandHeight = nextCandBox ? nextCandBox.getBoundingClientRect().height : 0;
+			const deltaY = (prevCandHeight > 0 && nextCandHeight > 0) ? (nextCandHeight - prevCandHeight) : 0;
+			if (scrollHost && prevHostTop > 0) {
+				scrollHost.scrollTop = Math.max(0, prevHostTop + deltaY);
+			}
+			if (prevWinY > 0) {
+				window.scrollTo(0, Math.max(0, prevWinY + deltaY));
+			}
+		};
+		restoreScroll();
+		requestAnimationFrame(restoreScroll);
 	}
 
 	async function persistActiveShioriImmediate() {
@@ -9490,8 +10104,64 @@
 			}
 		}, true);
 
-		// 候補リストの「配置 / 枠をタップ」ボタンを document レベル（capture）で最優先捕捉
+		// 候補リストの「配置 / 枠をタップ」ボタン（募集回答枠の配置・決定済募集の開閉を含む）を document レベル（capture）で最優先捕捉
 		document.addEventListener('click', e => {
+			const toggleDecidedBtn = e.target && e.target.closest ? e.target.closest('[data-toggle-decided-question]') : null;
+			if (toggleDecidedBtn && state.activeShiori) {
+				e.preventDefault();
+				e.stopPropagation();
+				const qid = Number(toggleDecidedBtn.dataset.toggleDecidedQuestion || 0);
+				if (qid > 0) {
+					if (state.expandedDecidedQuestionIds.has(qid)) {
+						state.expandedDecidedQuestionIds.delete(qid);
+					} else {
+						state.expandedDecidedQuestionIds.add(qid);
+					}
+					rerenderCurrentShioriHost();
+				}
+				return;
+			}
+			const tapQSpotBtn = e.target && e.target.closest ? e.target.closest('[data-tap-select-question-spot]') : null;
+			if (tapQSpotBtn && state.activeShiori) {
+				e.preventDefault();
+				e.stopPropagation();
+				const spotId = Number(tapQSpotBtn.dataset.tapSelectQuestionSpot || 0);
+				const spot = getSpotById(spotId);
+				if (!spot) return;
+				if (!Array.isArray(state.activeShiori.items)) state.activeShiori.items = [];
+				let candItem = state.activeShiori.items.find(it => it && isShioriItemCandidate(it) && Number(it.spot_id || 0) === spotId);
+				if (!candItem) {
+					candItem = {
+						item_type: 'spot',
+						status: 'candidate',
+						spot_id: spotId,
+						day_number: state.activeShioriDay || 1,
+						custom_time: '',
+						duration_minutes: 60,
+						custom_title: spot.place_name || '',
+						memo: ''
+					};
+					state.activeShiori.items.push(candItem);
+				}
+				const key = getShioriItemKey(candItem);
+				const fromSheet = tapQSpotBtn.dataset.fromCandidateSheet === '1';
+				const isSame = String(state.selectedCandidateKey || '') === String(key);
+				state.selectedCandidateKey = isSame ? null : key;
+				if (state.selectedCandidateKey) {
+					state.selectedShioriSlot = '';
+					state.expandedCandidateKey = null;
+					if (fromSheet) {
+						state.shouldReopenCandidateSheetAfterPlace = true;
+						closeCandidateBottomSheet({ resetReopenFlag: false });
+					} else {
+						state.shouldReopenCandidateSheetAfterPlace = false;
+					}
+				} else {
+					state.shouldReopenCandidateSheetAfterPlace = false;
+				}
+				rerenderCurrentShioriHost();
+				return;
+			}
 			const tapCandBtn = e.target && e.target.closest ? e.target.closest('[data-tap-select-candidate]') : null;
 			if (!tapCandBtn || !state.activeShiori || !Array.isArray(state.activeShiori.items)) return;
 			const key = String(tapCandBtn.dataset.tapSelectCandidate || '').trim();
@@ -9707,6 +10377,7 @@
 			state.selectedCandidateKey = null;
 			state.expandedCandidateKey = null;
 			state.selectedShioriSlot = '';
+			state.shouldReopenCandidateSheetAfterPlace = false;
 			const target = found.item;
 			const sid = Number(target.spot_id || 0);
 			const spot = resolveShioriItemSpot(target);
@@ -10836,11 +11507,9 @@
 			}
 
 			if (e.target.id === 'ym-shiori-add-point-btn' || e.target.id === 'ym-shiori-add-candidate-btn') {
-				openSpotModal({
-					mode: 'shiori_candidate',
-					modalTitle: '予定・拠点を追加',
-					venueId: state.activeShiori ? state.activeShiori.venue_id : state.selectedVenueId
-				});
+				if (state.activeShiori) {
+					openAddCandidateModal('spots');
+				}
 				return;
 			}
 
