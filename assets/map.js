@@ -3067,21 +3067,56 @@
 		return results;
 	}
 
-	function createClusterPinEl(count, isExpanded, hasVenue = false) {
+	function buildClusterPinLabel(members) {
+		const list = Array.isArray(members) ? members : [];
+		const total = list.length;
+		const ariaLabel = `${total}件のピンをまとめて表示（タップで展開）`;
+		const seqSet = new Set();
+		list.forEach(item => {
+			const num = Number(item && item.marker ? item.marker._ymBadgeNum : 0);
+			if (num > 0) seqSet.add(num);
+		});
+		if (seqSet.size === 0) {
+			return { label: `${total}件`, isShioriCluster: false, ariaLabel };
+		}
+
+		const seqNums = Array.from(seqSet).sort((a, b) => a - b);
+		const isAllConsecutive = seqNums.length === total
+			&& (seqNums[seqNums.length - 1] - seqNums[0] === seqNums.length - 1);
+		if (isAllConsecutive && seqNums.length >= 2) {
+			return {
+				label: `${seqNums[0]}–${seqNums[seqNums.length - 1]}`,
+				isShioriCluster: true,
+				ariaLabel
+			};
+		}
+
+		const shown = seqNums.slice(0, 2);
+		const rest = total - shown.length;
+		const label = rest > 0 ? `${shown.join(',')} 他${rest}` : shown.join(',');
+		return { label, isShioriCluster: true, ariaLabel };
+	}
+
+	function createClusterPinEl(members, isExpanded, hasVenue = false) {
 		const el = document.createElement('button');
 		el.type = 'button';
+		const info = buildClusterPinLabel(members);
 		const classes = ['ym-map-cluster-pin'];
-		if (isExpanded) classes.push('is-expanded');
+		if (isExpanded) {
+			classes.push('is-expanded');
+		} else if (info.isShioriCluster) {
+			classes.push('is-shiori-cluster');
+		}
 		if (hasVenue) classes.push('has-venue');
 		el.className = classes.join(' ');
 		if (isExpanded) {
 			el.textContent = '×';
 			el.title = '閉じる';
-			el.setAttribute('aria-label', '展開したスポットを閉じる');
+			el.setAttribute('aria-label', '展開したピンを閉じる');
 		} else {
-			el.textContent = String(count);
-			el.title = `${count}件のスポットを展開`;
-			el.setAttribute('aria-label', `${count}件のスポットを展開`);
+			el.textContent = info.label;
+			el.title = info.ariaLabel;
+			el.setAttribute('aria-label', info.ariaLabel);
 		}
 		return el;
 	}
@@ -3177,11 +3212,11 @@
 				const clusterMarker = new AdvMarker({
 					position: { lat: group.anchorLat, lng: group.anchorLng },
 					map: state.mainMap,
-					title: isExpanded ? '閉じる' : `${count}件のスポットを展開`,
+					title: isExpanded ? '閉じる' : `${count}件のピンをまとめて表示（タップで展開）`,
 					zIndex: isExpanded ? 420 : 280,
 					collisionBehavior,
 					gmpClickable: true,
-					content: createClusterPinEl(count, isExpanded, hasVenue)
+					content: createClusterPinEl(group.items, isExpanded, hasVenue)
 				});
 				clusterMarker.addListener('gmp-click', () => {
 					state.expandedClusterId = isExpanded ? null : group.id;
@@ -4610,6 +4645,7 @@
 			marker._ymPinType = entry.type;
 			marker._ymPinId = entry.id;
 			marker._ymMarkerKey = key;
+			marker._ymBadgeNum = Number(entry.badgeNum || 0);
 			marker._ymBaseZIndex = entry.baseZ;
 			marker._ymPinSig = entry.pinSig;
 			marker._ymOrigLat = entry.lat;

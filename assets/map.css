@@ -720,19 +720,20 @@ body.ym-fullscreen-body #wpadminbar {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 34px;
-	height: 34px;
-	padding: 0;
-	border-radius: 50%;
-	background-color: #333333;
-	color: #f7f7f7;
-	border: 2px solid #f7f7f7;
-	font-size: 12px;
+	min-width: 38px;
+	height: 38px;
+	padding: 0 6px;
+	border-radius: 999px;
+	background-color: #fafafa;
+	color: #333333;
+	border: 2px solid #333333;
+	font-size: 11.5px;
 	font-weight: 700;
 	line-height: 1;
-	box-shadow: 0 2px 8px rgba(51, 51, 51, 0.32);
+	white-space: nowrap;
+	box-shadow: 0 0 0 2px #fafafa, 0 0 0 4px #cccccc, 0 2px 6px rgba(51, 51, 51, 0.24);
 	transform: translateY(50%);
-	transition: transform 0.16s ease, background-color 0.16s ease, width 0.16s ease, height 0.16s ease;
+	transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
 }
 
 .ym-map-cluster-pin:hover {
@@ -741,14 +742,33 @@ body.ym-fullscreen-body #wpadminbar {
 
 .ym-map-cluster-pin.has-venue {
 	border-color: #5cc8b2;
+	box-shadow: 0 0 0 2px #fafafa, 0 0 0 4px #5cc8b2, 0 2px 6px rgba(51, 51, 51, 0.24);
+}
+
+.ym-map-cluster-pin.is-shiori-cluster {
+	min-width: 44px;
+	height: 32px;
+	padding: 0 10px;
+	background-color: #fafafa;
+	color: #3b719f;
+	border-color: #3b719f;
+	box-shadow: 0 0 0 2px #fafafa, 0 0 0 4px #cccccc, 0 2px 6px rgba(51, 51, 51, 0.24);
+}
+
+.ym-map-cluster-pin.is-shiori-cluster.has-venue {
+	border-color: #5cc8b2;
+	box-shadow: 0 0 0 2px #fafafa, 0 0 0 4px #5cc8b2, 0 2px 6px rgba(51, 51, 51, 0.24);
 }
 
 .ym-map-cluster-pin.is-expanded {
+	min-width: 24px;
 	width: 24px;
 	height: 24px;
+	padding: 0;
 	background-color: #666666;
 	color: #f7f7f7;
 	border: 2px solid #f7f7f7;
+	box-shadow: 0 2px 6px rgba(51, 51, 51, 0.3);
 	font-size: 13px;
 }
 
