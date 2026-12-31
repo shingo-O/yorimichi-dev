@@ -421,6 +421,114 @@ class YM_API {
 		return true;
 	}
 
+	/**
+	 * 誤爆の少ない厳選NGワード初期プリセット（35語・飲食/遠征の一般語は含めない）
+	 *
+	 * @return string[]
+	 */
+	public static function get_default_ng_words_preset(): array {
+		return array(
+			'殺す',
+			'ころす',
+			'死ね',
+			'しね',
+			'殺害予告',
+			'爆破予告',
+			'襲撃予告',
+			'火をつける',
+			'放火する',
+			'自殺しろ',
+			'消えろクズ',
+			'きえろくず',
+			'くたばれ',
+			'ゴミクズ',
+			'キチガイ',
+			'きちがい',
+			'池沼',
+			'ガイジ',
+			'がいじ',
+			'ブス死ね',
+			'デブ死ね',
+			'援交',
+			'援助交際',
+			'パパ活募集',
+			'ママ活募集',
+			'裏垢女子',
+			'無修正動画',
+			'児童ポルノ',
+			'違法薬物',
+			'大麻販売',
+			'覚醒剤',
+			'闇バイト',
+			'即日融資',
+			'副業で月収',
+			'LINE誘導',
+		);
+	}
+
+	/**
+	 * NGワード照合用の正規化（全角英数→半角、半角カナ→全角、小文字化、カタカナ→ひらがな、長音以外の記号・空白除去）
+	 */
+	public static function normalize_for_ng_check( string $text ): string {
+		$s = mb_convert_kana( $text, 'asKV', 'UTF-8' );
+		$s = mb_strtolower( $s, 'UTF-8' );
+		$s = mb_convert_kana( $s, 'c', 'UTF-8' );
+		$s = preg_replace( '/[^\p{L}\p{N}ー]+/u', '', $s );
+		return is_string( $s ) ? $s : '';
+	}
+
+	/**
+	 * 管理画面保存時のNGワード整形（前後空白トリム・空行除去・重複排除）
+	 */
+	public static function sanitize_ng_words_option( string $raw ): string {
+		$lines = preg_split( '/\r\n|\r|\n/u', $raw ) ?: array();
+		$seen  = array();
+		$clean = array();
+		foreach ( $lines as $line ) {
+			$w = trim( sanitize_text_field( (string) $line ) );
+			if ( '' === $w ) {
+				continue;
+			}
+			$norm = self::normalize_for_ng_check( $w );
+			if ( '' === $norm || isset( $seen[ $norm ] ) ) {
+				continue;
+			}
+			$seen[ $norm ] = true;
+			$clean[]       = $w;
+		}
+		return implode( "\n", $clean );
+	}
+
+	/**
+	 * 管理画面の簡易テスト用：入力テキストがどの登録NGワードに一致するか検証
+	 */
+	public static function test_ng_words_text( string $text ): array {
+		$raw_ng = (string) get_option( 'ym_ng_words', '' );
+		if ( '' === trim( $raw_ng ) ) {
+			return array( 'blocked' => false, 'matched' => array() );
+		}
+		$normalized_text = self::normalize_for_ng_check( $text );
+		if ( '' === $normalized_text ) {
+			return array( 'blocked' => false, 'matched' => array() );
+		}
+		$raw_words = preg_split( '/[\r\n,、]+/u', $raw_ng ) ?: array();
+		$matched   = array();
+		foreach ( $raw_words as $rw ) {
+			$rw = trim( (string) $rw );
+			if ( '' === $rw ) {
+				continue;
+			}
+			$norm_ng = self::normalize_for_ng_check( $rw );
+			if ( '' !== $norm_ng && false !== mb_strpos( $normalized_text, $norm_ng, 0, 'UTF-8' ) ) {
+				$matched[] = $rw;
+			}
+		}
+		return array(
+			'blocked' => ! empty( $matched ),
+			'matched' => array_values( array_unique( $matched ) ),
+		);
+	}
+
 	public static function check_ng_words( array $texts ) {
 		$raw_ng = (string) get_option( 'ym_ng_words', '' );
 		if ( '' === trim( $raw_ng ) ) {
@@ -433,7 +541,7 @@ class YM_API {
 				array_map(
 					static function ( $w ) {
 						$w = trim( (string) $w );
-						return '' !== $w ? mb_strtolower( mb_convert_kana( $w, 'KVas', 'UTF-8' ), 'UTF-8' ) : '';
+						return '' !== $w ? self::normalize_for_ng_check( $w ) : '';
 					},
 					$words
 				)
@@ -453,7 +561,10 @@ class YM_API {
 			}
 		}
 
-		$normalized = mb_strtolower( mb_convert_kana( $combined, 'KVas', 'UTF-8' ), 'UTF-8' );
+		$normalized = self::normalize_for_ng_check( $combined );
+		if ( '' === $normalized ) {
+			return true;
+		}
 		foreach ( $words as $ng ) {
 			if ( false !== mb_strpos( $normalized, $ng, 0, 'UTF-8' ) ) {
 				return new WP_Error(
@@ -2870,7 +2981,7 @@ class YM_API {
 		$ip_hash = YM_Security::get_ip_hash();
 		$t_abuse = $wpdb->prefix . 'ym_abuse_reports';
 
-		$wpdb->query(
+		$inserted = $wpdb->query(
 			$wpdb->prepare(
 				"INSERT IGNORE INTO {$t_abuse} (target_type, target_id, ip_hash, reason, created_at) VALUES (%s, %d, %s, %s, %s)",
 				$target_type,
@@ -2881,6 +2992,27 @@ class YM_API {
 			)
 		);
 		YM_Security::consume_rate_limit( 'abuse_hour', HOUR_IN_SECONDS );
+
+		// 新規通報時のメール通知（ON時：個別指定メール優先、未入力時は admin_email へフォールバック）
+		if ( $inserted && $wpdb->rows_affected > 0 && '1' === (string) get_option( 'ym_report_notify_enabled', '0' ) ) {
+			$notify_to = sanitize_email( (string) get_option( 'ym_abuse_notify_email', '' ) );
+			if ( '' === $notify_to ) {
+				$notify_to = sanitize_email( (string) get_option( 'admin_email', '' ) );
+			}
+			if ( '' !== $notify_to && is_email( $notify_to ) ) {
+				$site_title = (string) get_option( 'ym_site_title', 'アピクラ 寄り道お助けマップ' );
+				$subject    = '[' . $site_title . '] 新規通報を受け付けました（' . $target_type . ' #' . $target_id . '）';
+				$body_lines = array(
+					'新しい通報が送信されました。',
+					'',
+					'対象種別: ' . $target_type,
+					'対象ID: ' . $target_id,
+					'通報理由: ' . ( '' !== $reason ? $reason : '（未入力）' ),
+					'管理画面: ' . admin_url( 'options-general.php?page=ym-settings&ym_tab=abuse#ym-all-posts' ),
+				);
+				wp_mail( $notify_to, $subject, implode( "\n", $body_lines ) );
+			}
+		}
 
 		$count = (int) $wpdb->get_var(
 			$wpdb->prepare( "SELECT COUNT(*) FROM {$t_abuse} WHERE target_type = %s AND target_id = %d", $target_type, $target_id )

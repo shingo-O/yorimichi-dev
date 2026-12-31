@@ -3268,9 +3268,9 @@
 				let prev = null;
 				dayItems.forEach(it => {
 					const spot = resolveShioriItemSpot(it);
-					const info = resolveShioriItemCoords(it, spot);
+					const info = resolveShioriItemCoords(it, spot, plan);
 					if (prev) {
-						const prevInfo = resolveShioriItemCoords(prev.it, prev.spot);
+						const prevInfo = resolveShioriItemCoords(prev.it, prev.spot, plan);
 						if (prevInfo && info) {
 							const meters = calcStraightDistanceMeters(prevInfo.lat, prevInfo.lng, info.lat, info.lng);
 							if (meters !== null && meters >= 10) {
@@ -3373,12 +3373,27 @@
 		return `直線 約${(meters / 1000).toFixed(1)}km`;
 	}
 
-	function resolveShioriItemCoords(it, spot) {
+	function isVenueLocationShioriItem(it) {
+		if (!it) return false;
+		const itemType = String(it.item_type || '').toLowerCase();
+		if (itemType === 'live' || itemType === 'official' || itemType === 'goods' || itemType === 'venue') {
+			return true;
+		}
+		const cat = String(it.category || '').toLowerCase();
+		if (cat === 'live_official' || cat === 'goods') {
+			return true;
+		}
+		const title = String(it.custom_title || '').trim();
+		if (!title) return false;
+		return /(?:会場|開場|開演|終演|ライブ|公演|グッズ|物販)/.test(title);
+	}
+
+	function resolveShioriItemCoords(it, spot, planOrVenue = null) {
 		if (spot && Number(spot.lat) && Number(spot.lng)) {
 			return {
 				lat: Number(spot.lat),
 				lng: Number(spot.lng),
-				name: String(spot.place_name || it.custom_title || ''),
+				name: String(spot.place_name || (it && it.custom_title) || ''),
 				placeId: String(spot.google_place_id || '')
 			};
 		}
@@ -3389,6 +3404,27 @@
 				name: String(it.place.place_name || it.custom_title || ''),
 				placeId: String(it.place.google_place_id || '')
 			};
+		}
+		if (isVenueLocationShioriItem(it)) {
+			let venue = null;
+			if (planOrVenue && Number(planOrVenue.lat) && Number(planOrVenue.lng)) {
+				venue = planOrVenue;
+			} else if (planOrVenue && Number(planOrVenue.venue_id)) {
+				venue = getVenueById(planOrVenue.venue_id);
+			} else if (state.activeShiori && Number(state.activeShiori.venue_id)) {
+				venue = getVenueById(state.activeShiori.venue_id);
+			} else if (Number(state.selectedVenueId) > 0) {
+				venue = getVenueById(state.selectedVenueId);
+			}
+			if (venue && Number(venue.lat) && Number(venue.lng)) {
+				return {
+					lat: Number(venue.lat),
+					lng: Number(venue.lng),
+					name: getVenueTitle(venue),
+					placeId: '',
+					isVenueFallback: true
+				};
+			}
 		}
 		return null;
 	}
@@ -3409,9 +3445,9 @@
 		return `https://www.google.com/maps/dir/?${params.toString()}`;
 	}
 
-	function renderTimelineDistanceSegmentHtml(fromItem, fromSpot, toItem, toSpot) {
-		const fromInfo = resolveShioriItemCoords(fromItem, fromSpot);
-		const toInfo = resolveShioriItemCoords(toItem, toSpot);
+	function renderTimelineDistanceSegmentHtml(fromItem, fromSpot, toItem, toSpot, planOrVenue = null) {
+		const fromInfo = resolveShioriItemCoords(fromItem, fromSpot, planOrVenue);
+		const toInfo = resolveShioriItemCoords(toItem, toSpot, planOrVenue);
 		if (!fromInfo || !toInfo) return '';
 		const meters = calcStraightDistanceMeters(fromInfo.lat, fromInfo.lng, toInfo.lat, toInfo.lng);
 		if (meters === null || meters < 10) return '';
@@ -3514,10 +3550,11 @@
 			let seqNum = 0;
 			dayItems.forEach((it, idx) => {
 				const sp = resolveShioriItemSpot(it);
-				const info = resolveShioriItemCoords(it, sp);
+				const info = resolveShioriItemCoords(it, sp, editPlan);
 				if (!info) return;
 				seqNum += 1;
 				const coordSig = `${info.lat.toFixed(5)},${info.lng.toFixed(5)}`;
+				if (scheduledCoordKeys.has(coordSig)) return;
 				scheduledCoordKeys.add(coordSig);
 				const key = `shiori-num:${seqNum}:${idx}`;
 				const pinSig = `${info.lat}:${info.lng}:${seqNum}:${info.name}:is-shiori-num`;
@@ -5048,7 +5085,7 @@
 			sortedDay.forEach(({ it, idx }) => {
 				const spot = resolveShioriItemSpot(it);
 				if (prevEntryForDist) {
-					const distHtml = renderTimelineDistanceSegmentHtml(prevEntryForDist.it, prevEntryForDist.spot, it, spot);
+					const distHtml = renderTimelineDistanceSegmentHtml(prevEntryForDist.it, prevEntryForDist.spot, it, spot, plan);
 					if (distHtml) {
 						hasAnyDistSegment = true;
 						chunks.push(distHtml);
@@ -6472,7 +6509,7 @@
 		for (let i = 1; i < sortedDayForDist.length; i++) {
 			const prev = sortedDayForDist[i - 1];
 			const curr = sortedDayForDist[i];
-			const segHtml = renderTimelineDistanceSegmentHtml(prev.it, resolveShioriItemSpot(prev.it), curr.it, resolveShioriItemSpot(curr.it));
+			const segHtml = renderTimelineDistanceSegmentHtml(prev.it, resolveShioriItemSpot(prev.it), curr.it, resolveShioriItemSpot(curr.it), plan);
 			if (segHtml) {
 				const pLabel = String(prev.it.custom_title || '').trim() || (resolveShioriItemSpot(prev.it) ? resolveShioriItemSpot(prev.it).place_name : '予定');
 				const cLabel = String(curr.it.custom_title || '').trim() || (resolveShioriItemSpot(curr.it) ? resolveShioriItemSpot(curr.it).place_name : '予定');

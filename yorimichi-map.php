@@ -517,7 +517,18 @@ function ym_register_settings(): void {
 	register_setting( 'ym_settings_group', 'ym_main_blog_url', 'ym_sanitize_url_http' );
 	register_setting( 'ym_settings_group', 'ym_hashtag', 'sanitize_text_field' );
 	register_setting( 'ym_settings_group', 'ym_abuse_notify_email', 'sanitize_email' );
-	register_setting( 'ym_settings_group', 'ym_ng_words', 'sanitize_textarea_field' );
+	register_setting(
+		'ym_settings_group',
+		'ym_report_notify_enabled',
+		static fn( $val ) => ! empty( $val ) ? '1' : '0'
+	);
+	register_setting(
+		'ym_settings_group',
+		'ym_ng_words',
+		static fn( $val ) => class_exists( 'YM_API' ) && method_exists( 'YM_API', 'sanitize_ng_words_option' )
+			? YM_API::sanitize_ng_words_option( (string) $val )
+			: sanitize_textarea_field( (string) $val )
+	);
 	register_setting( 'ym_settings_group', 'ym_turnstile_site_key', 'sanitize_text_field' );
 	register_setting( 'ym_settings_group', 'ym_turnstile_secret_key', 'sanitize_text_field' );
 }
@@ -622,12 +633,60 @@ function ym_handle_admin_post_action(): void {
 	$filter = sanitize_key( (string) ( $_POST['ym_filter'] ?? 'all' ) );
 	$paged  = max( 1, absint( $_POST['paged'] ?? 1 ) );
 
-	$valid_tabs = array( 'spots', 'questions', 'reports', 'plans', 'abuse' );
+	$valid_tabs = array( 'spots', 'questions', 'reports', 'plans', 'abuse', 'images' );
 	if ( ! in_array( $tab, $valid_tabs, true ) ) {
 		$tab = 'spots';
 	}
 
 	switch ( $action ) {
+		case 'restore_ng_preset':
+			if ( class_exists( 'YM_API' ) && method_exists( 'YM_API', 'get_default_ng_words_preset' ) ) {
+				$preset = implode( "\n", YM_API::get_default_ng_words_preset() );
+				update_option( 'ym_ng_words', $preset );
+				ym_set_admin_notice( 'success', 'NGワードの初期プリセット（' . count( YM_API::get_default_ng_words_preset() ) . '語）を復元しました。' );
+			}
+			break;
+
+		case 'test_ng_words':
+			$sample = sanitize_textarea_field( (string) ( $_POST['ym_ng_test_text'] ?? '' ) );
+			if ( '' === trim( $sample ) ) {
+				ym_set_admin_notice( 'error', 'テストする文章を入力してください。' );
+			} elseif ( class_exists( 'YM_API' ) && method_exists( 'YM_API', 'test_ng_words_text' ) ) {
+				$res = YM_API::test_ng_words_text( $sample );
+				if ( ! empty( $res['blocked'] ) ) {
+					ym_set_admin_notice( 'error', 'NGワード判定テスト結果: 【ブロック対象】一致ワード: ' . implode( ' / ', (array) $res['matched'] ) );
+				} else {
+					ym_set_admin_notice( 'success', 'NGワード判定テスト結果: 【通過OK】一致するNGワードはありませんでした。' );
+				}
+			}
+			break;
+
+		case 'delete_image_only':
+			$img_type = sanitize_key( (string) ( $_POST['target_type'] ?? '' ) );
+			$img_id   = absint( $_POST['target_id'] ?? 0 );
+			if ( in_array( $img_type, array( 'spot', 'report' ), true ) && $img_id > 0 ) {
+				$tbl     = 'spot' === $img_type ? "{$p}ym_spots" : "{$p}ym_spot_reports";
+				$img_url = (string) $wpdb->get_var( $wpdb->prepare( "SELECT image_url FROM {$tbl} WHERE id = %d", $img_id ) );
+				if ( '' !== $img_url ) {
+					ym_delete_image_file_if_present( $img_url );
+				}
+				$wpdb->update( $tbl, array( 'image_url' => '' ), array( 'id' => $img_id ), array( '%s' ), array( '%d' ) );
+				ym_rebuild_snapshot();
+				ym_set_admin_notice( 'success', "画像（{$img_type} #{$img_id}）を削除し、キャッシュを再生成しました。" );
+			}
+			break;
+
+		case 'hide_image_post':
+			$img_type = sanitize_key( (string) ( $_POST['target_type'] ?? '' ) );
+			$img_id   = absint( $_POST['target_id'] ?? 0 );
+			if ( in_array( $img_type, array( 'spot', 'report' ), true ) && $img_id > 0 ) {
+				$tbl = 'spot' === $img_type ? "{$p}ym_spots" : "{$p}ym_spot_reports";
+				$wpdb->update( $tbl, array( 'is_hidden' => 1 ), array( 'id' => $img_id ), array( '%d' ), array( '%d' ) );
+				ym_rebuild_snapshot();
+				ym_set_admin_notice( 'success', "投稿（{$img_type} #{$img_id}）を非表示確定し、キャッシュを再生成しました。" );
+			}
+			break;
+
 		case 'clear_legacy_api_key':
 			delete_option( 'ym_google_maps_api_key' );
 			ym_set_admin_notice( 'success', '旧共用キー（ym_google_maps_api_key）を削除しました。以降はブラウザ用・サーバー用の2キーで運用されます。' );
@@ -989,7 +1048,7 @@ function ym_render_settings_page(): void {
 	$paged      = max( 1, absint( $_GET['paged'] ?? 1 ) );
 	$offset     = ( $paged - 1 ) * $per_page;
 
-	if ( ! in_array( $active_tab, array( 'spots', 'questions', 'reports', 'plans', 'abuse' ), true ) ) {
+	if ( ! in_array( $active_tab, array( 'spots', 'questions', 'reports', 'plans', 'abuse', 'images' ), true ) ) {
 		$active_tab = 'spots';
 	}
 
@@ -1018,8 +1077,10 @@ function ym_render_settings_page(): void {
 	$count_reports   = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$p}ym_spot_reports" );
 	$count_plans     = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$p}ym_plans" );
 
-	$abuse_all   = method_exists( 'YM_API', 'get_abuse_reports_summary' ) ? (array) YM_API::get_abuse_reports_summary() : array();
-	$count_abuse = count( $abuse_all );
+	$abuse_all    = method_exists( 'YM_API', 'get_abuse_reports_summary' ) ? (array) YM_API::get_abuse_reports_summary() : array();
+	$count_abuse  = count( $abuse_all );
+	$count_images = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$p}ym_spots WHERE image_url <> ''" )
+		+ (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$p}ym_spot_reports WHERE image_url <> ''" );
 
 	$type_labels = array(
 		'question'   => 'お助け募集',
@@ -1210,14 +1271,21 @@ function ym_render_settings_page(): void {
 					<th>通報通知先メールアドレス</th>
 					<td>
 						<input type="email" name="ym_abuse_notify_email" value="<?php echo esc_attr( (string) get_option( 'ym_abuse_notify_email', '' ) ); ?>" class="regular-text" placeholder="例：admin@example.com" autocomplete="email">
-						<p class="description">通報により自動一時非表示が発動した瞬間にメール通知します。未入力（空欄）の場合は自動通知を行いません（WordPress管理者アドレスへは自動送信しません）。</p>
+						<div style="margin-top:6px;">
+							<label><input type="checkbox" name="ym_report_notify_enabled" value="1" <?php checked( '1', (string) get_option( 'ym_report_notify_enabled', '0' ) ); ?>> 新規通報を受け付けたら即座にメール通知する（アドレス未入力時はWordPress管理者メールへ送信）</label>
+						</div>
 					</td>
 				</tr>
 				<tr>
 					<th>NGワード設定</th>
 					<td>
-						<textarea name="ym_ng_words" rows="4" class="large-text" placeholder="1行に1ワード、またはカンマ区切りで入力してください"><?php echo esc_textarea( (string) get_option( 'ym_ng_words', '' ) ); ?></textarea>
-						<p class="description">ここに登録した単語を含む投稿は送信時に自動ブロックされます。</p>
+						<?php
+						$ng_raw   = (string) get_option( 'ym_ng_words', '' );
+						$ng_lines = array_values( array_filter( array_map( 'trim', preg_split( '/\r\n|\r|\n/u', $ng_raw ) ?: array() ) ) );
+						?>
+						<div style="margin-bottom:4px; font-size:12px;">現在登録中: <strong><?php echo esc_html( (string) count( $ng_lines ) ); ?> 語</strong>（全角/半角・カタカナ/ひらがな・記号を正規化して照合します）</div>
+						<textarea name="ym_ng_words" rows="5" class="large-text" placeholder="1行に1ワードを入力してください"><?php echo esc_textarea( $ng_raw ); ?></textarea>
+						<p class="description">空行・前後空白・重複は保存時に自動整理されます。誤爆防止のため、飲食・遠征の一般語は入れないことを推奨します。</p>
 					</td>
 				</tr>
 				<tr>
@@ -1237,10 +1305,21 @@ function ym_render_settings_page(): void {
 			<?php submit_button( '設定を保存する' ); ?>
 		</form>
 
-		<form method="post" action="<?php echo esc_url( $admin_post_url ); ?>" style="margin:8px 0 16px;">
-			<?php ym_render_hidden_action_fields( 'send_test_abuse_email', $active_tab, $filter, $paged ); ?>
-			<button type="submit" class="button button-secondary">保存済みの通報通知先へテストメールを送信</button>
-		</form>
+		<div class="ym-admin-action-row" style="margin:8px 0 16px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+			<form method="post" action="<?php echo esc_url( $admin_post_url ); ?>">
+				<?php ym_render_hidden_action_fields( 'send_test_abuse_email', $active_tab, $filter, $paged ); ?>
+				<button type="submit" class="button button-secondary">保存済みの通報通知先へテストメールを送信</button>
+			</form>
+			<form method="post" action="<?php echo esc_url( $admin_post_url ); ?>" onsubmit="return confirm('NGワードを厳選初期プリセット（35語）で上書き復元しますか？');">
+				<?php ym_render_hidden_action_fields( 'restore_ng_preset', $active_tab, $filter, $paged ); ?>
+				<button type="submit" class="button button-secondary">NGワード初期プリセットを復元</button>
+			</form>
+			<form method="post" action="<?php echo esc_url( $admin_post_url ); ?>" style="display:flex; gap:6px; align-items:center;">
+				<?php ym_render_hidden_action_fields( 'test_ng_words', $active_tab, $filter, $paged ); ?>
+				<input type="text" name="ym_ng_test_text" class="regular-text" placeholder="NGワード判定テスト用の文章を入力">
+				<button type="submit" class="button">NGワードをテスト</button>
+			</form>
+		</div>
 
 		<hr>
 
@@ -1303,6 +1382,7 @@ function ym_render_settings_page(): void {
 				'reports'   => "コメント・回答（{$count_reports}）",
 				'plans'     => "旅のしおり（{$count_plans}）",
 				'abuse'     => "通報管理（{$count_abuse}）",
+				'images'    => "投稿画像監視（{$count_images}）",
 			);
 			foreach ( $tab_defs as $t_key => $t_label ) :
 				$t_url = add_query_arg(
@@ -1687,6 +1767,79 @@ function ym_render_settings_page(): void {
 				</tbody>
 			</table>
 			<?php ym_render_admin_pagination( $count_abuse, $per_page, $paged, 'abuse', $filter ); ?>
+
+		<?php elseif ( 'images' === $active_tab ) : ?>
+			<?php
+			$img_per_page = 24;
+			$img_offset   = ( $paged - 1 ) * $img_per_page;
+			$where_img    = '';
+			if ( 'visible' === $filter ) {
+				$where_img = ' AND is_hidden = 0';
+			} elseif ( 'hidden' === $filter ) {
+				$where_img = ' AND is_hidden = 1';
+			}
+			$img_total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$p}ym_spots WHERE image_url <> ''{$where_img}" )
+				+ (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$p}ym_spot_reports WHERE image_url <> ''{$where_img}" );
+			$img_rows  = (array) $wpdb->get_results(
+				$wpdb->prepare(
+					"(SELECT 'spot' AS target_type, id, place_name AS label, image_url, is_hidden, created_at FROM {$p}ym_spots WHERE image_url <> ''{$where_img})
+					 UNION ALL
+					 (SELECT 'report' AS target_type, id, comment AS label, image_url, is_hidden, created_at FROM {$p}ym_spot_reports WHERE image_url <> ''{$where_img})
+					 ORDER BY created_at DESC
+					 LIMIT %d OFFSET %d",
+					$img_per_page,
+					$img_offset
+				),
+				ARRAY_A
+			);
+			?>
+			<div style="margin:8px 0 12px; display:flex; gap:6px; align-items:center;">
+				<a href="<?php echo esc_url( add_query_arg( array( 'page' => 'ym-settings', 'ym_tab' => 'images', 'ym_filter' => 'all' ), admin_url( 'options-general.php' ) ) . '#ym-all-posts' ); ?>" class="button <?php echo 'all' === $filter ? 'button-primary' : ''; ?>">すべて</a>
+				<a href="<?php echo esc_url( add_query_arg( array( 'page' => 'ym-settings', 'ym_tab' => 'images', 'ym_filter' => 'visible' ), admin_url( 'options-general.php' ) ) . '#ym-all-posts' ); ?>" class="button <?php echo 'visible' === $filter ? 'button-primary' : ''; ?>">公開中のみ</a>
+				<a href="<?php echo esc_url( add_query_arg( array( 'page' => 'ym-settings', 'ym_tab' => 'images', 'ym_filter' => 'hidden' ), admin_url( 'options-general.php' ) ) . '#ym-all-posts' ); ?>" class="button <?php echo 'hidden' === $filter ? 'button-primary' : ''; ?>">非表示のみ</a>
+			</div>
+			<?php if ( empty( $img_rows ) ) : ?>
+				<p>該当する投稿画像はありません。</p>
+			<?php else : ?>
+				<div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:12px;">
+					<?php foreach ( $img_rows as $ir ) : ?>
+						<?php
+						$t_label = 'spot' === $ir['target_type'] ? 'スポット' : '追記レポ';
+						$excerpt = mb_substr( trim( (string) ( $ir['label'] ?? '' ) ), 0, 40 );
+						?>
+						<div style="border:1px solid #cccccc; border-radius:6px; background:#fafafa; padding:10px; display:flex; flex-direction:column; gap:6px;">
+							<a href="<?php echo esc_url( (string) $ir['image_url'] ); ?>" target="_blank" rel="noopener noreferrer" style="display:block;">
+								<img src="<?php echo esc_url( (string) $ir['image_url'] ); ?>" alt="" style="width:100%; height:140px; object-fit:cover; border-radius:4px; display:block;" loading="lazy">
+							</a>
+							<div style="font-size:11.5px; color:#666666;">
+								<strong><?php echo esc_html( $t_label ); ?> #<?php echo esc_html( (string) $ir['id'] ); ?></strong>
+								<?php if ( ! empty( $ir['is_hidden'] ) ) : ?>
+									<span class="ym-pill ym-pill-err">非表示中</span>
+								<?php else : ?>
+									<span class="ym-pill ym-pill-ok">公開中</span>
+								<?php endif; ?>
+							</div>
+							<div style="font-size:12px; color:#333333; word-break:break-word;"><?php echo esc_html( $excerpt ); ?></div>
+							<div style="font-size:11px; color:#666666;"><?php echo esc_html( (string) $ir['created_at'] ); ?></div>
+							<div style="display:flex; gap:6px; margin-top:auto;">
+								<form method="post" action="<?php echo esc_url( $admin_post_url ); ?>" onsubmit="return confirm('この画像ファイルと参照を削除しますか？');" style="flex:1;">
+									<?php ym_render_hidden_action_fields( 'delete_image_only', 'images', $filter, $paged ); ?>
+									<input type="hidden" name="target_type" value="<?php echo esc_attr( (string) $ir['target_type'] ); ?>">
+									<input type="hidden" name="target_id" value="<?php echo esc_attr( (string) $ir['id'] ); ?>">
+									<button type="submit" class="button button-small ym-full ym-admin-btn-danger">画像のみ削除</button>
+								</form>
+								<form method="post" action="<?php echo esc_url( $admin_post_url ); ?>" onsubmit="return confirm('この投稿ごと非表示にしますか？');" style="flex:1;">
+									<?php ym_render_hidden_action_fields( 'hide_image_post', 'images', $filter, $paged ); ?>
+									<input type="hidden" name="target_type" value="<?php echo esc_attr( (string) $ir['target_type'] ); ?>">
+									<input type="hidden" name="target_id" value="<?php echo esc_attr( (string) $ir['id'] ); ?>">
+									<button type="submit" class="button button-small ym-full" <?php disabled( ! empty( $ir['is_hidden'] ) ); ?>>投稿ごと非表示</button>
+								</form>
+							</div>
+						</div>
+					<?php endforeach; ?>
+				</div>
+				<?php ym_render_admin_pagination( $img_total, $img_per_page, $paged, 'images', $filter ); ?>
+			<?php endif; ?>
 		<?php endif; ?>
 
 		<hr class="ym-admin-sep">
