@@ -3607,6 +3607,202 @@
 		return `https://www.google.com/maps/search/?${params.toString()}`;
 	}
 
+	function buildGoogleMapsFullRouteUrl(entries) {
+		if (!Array.isArray(entries) || entries.length === 0) {
+			return { url: '', truncated: false };
+		}
+		if (entries.length === 1) {
+			const e = entries[0];
+			const url = buildGoogleMapsSearchUrl({
+				lat: e.lat,
+				lng: e.lng,
+				name: e.name,
+				placeId: e.spot ? (e.spot.google_place_id || '') : ''
+			});
+			return { url, truncated: false };
+		}
+
+		const MAX_ROUTE_POINTS = 10;
+		let selected = entries;
+		let truncated = false;
+		if (entries.length > MAX_ROUTE_POINTS) {
+			truncated = true;
+			const middleCount = MAX_ROUTE_POINTS - 2;
+			const middle = [];
+			for (let i = 1; i <= middleCount; i += 1) {
+				const idx = Math.round((i * (entries.length - 1)) / (middleCount + 1));
+				middle.push(entries[idx]);
+			}
+			selected = [entries[0], ...middle, entries[entries.length - 1]];
+		}
+
+		const origin = `${selected[0].lat},${selected[0].lng}`;
+		const destination = `${selected[selected.length - 1].lat},${selected[selected.length - 1].lng}`;
+		const params = new URLSearchParams({
+			api: '1',
+			origin,
+			destination,
+			travelmode: 'transit'
+		});
+		if (selected.length > 2) {
+			const waypoints = selected.slice(1, -1).map(e => `${e.lat},${e.lng}`).join('|');
+			params.set('waypoints', waypoints);
+		}
+		return {
+			url: `https://www.google.com/maps/dir/?${params.toString()}`,
+			truncated
+		};
+	}
+
+	function renderShioriOverviewSvgHtml(entries) {
+		if (!Array.isArray(entries) || entries.length === 0) return '';
+		const svgW = 640;
+		const svgH = 240;
+		const padX = 52;
+		const padY = 44;
+
+		const avgLat = entries.reduce((acc, e) => acc + e.lat, 0) / entries.length;
+		const avgLng = entries.reduce((acc, e) => acc + e.lng, 0) / entries.length;
+		const cosLat = Math.max(0.2, Math.cos((avgLat * Math.PI) / 180));
+
+		const planar = entries.map(e => ({
+			entry: e,
+			mx: (e.lng - avgLng) * cosLat,
+			my: -(e.lat - avgLat)
+		}));
+
+		let minX = Infinity;
+		let maxX = -Infinity;
+		let minY = Infinity;
+		let maxY = -Infinity;
+		planar.forEach(p => {
+			if (p.mx < minX) minX = p.mx;
+			if (p.mx > maxX) maxX = p.mx;
+			if (p.my < minY) minY = p.my;
+			if (p.my > maxY) maxY = p.my;
+		});
+
+		const spanX = maxX - minX;
+		const spanY = maxY - minY;
+		const isSinglePoint = spanX < 1e-6 && spanY < 1e-6;
+		const drawW = svgW - padX * 2;
+		const drawH = svgH - padY * 2;
+		const scale = isSinglePoint
+			? 1
+			: Math.min(drawW / Math.max(spanX, 1e-6), drawH / Math.max(spanY, 1e-6));
+		const midX = (minX + maxX) / 2;
+		const midY = (minY + maxY) / 2;
+
+		const projected = planar.map(p => ({
+			entry: p.entry,
+			px: isSinglePoint ? svgW / 2 : (svgW / 2 + (p.mx - midX) * scale),
+			py: isSinglePoint ? svgH / 2 : (svgH / 2 + (p.my - midY) * scale),
+			dx: 0,
+			dy: 0
+		}));
+
+		// 近接・同座標のピン番号が印刷時に重ならないようSVG内で放射状にずらす
+		const OVERLAP_PX = 26;
+		const visited = new Array(projected.length).fill(false);
+		for (let i = 0; i < projected.length; i += 1) {
+			if (visited[i]) continue;
+			visited[i] = true;
+			const cluster = [projected[i]];
+			for (let j = i + 1; j < projected.length; j += 1) {
+				if (visited[j]) continue;
+				if (Math.hypot(projected[i].px - projected[j].px, projected[i].py - projected[j].py) <= OVERLAP_PX) {
+					visited[j] = true;
+					cluster.push(projected[j]);
+				}
+			}
+			if (cluster.length === 1) {
+				cluster[0].dx = cluster[0].px;
+				cluster[0].dy = cluster[0].py;
+			} else if (cluster.length === 2) {
+				cluster[0].dx = cluster[0].px - 16;
+				cluster[0].dy = cluster[0].py;
+				cluster[1].dx = cluster[1].px + 16;
+				cluster[1].dy = cluster[1].py;
+			} else {
+				const r = 20;
+				cluster.forEach((pt, idx) => {
+					const angle = -Math.PI / 2 + (idx * 2 * Math.PI) / cluster.length;
+					pt.dx = pt.px + Math.cos(angle) * r;
+					pt.dy = pt.py + Math.sin(angle) * r;
+				});
+			}
+		}
+
+		// 概算スケールバー算出
+		let scaleBarPx = 80;
+		let scaleBarLabel = '200m';
+		if (!isSinglePoint && scale > 0) {
+			const metersPerPx = 111320 / scale;
+			const candidates = [50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000];
+			const chosen = candidates.find(m => (m / metersPerPx) >= 50 && (m / metersPerPx) <= 130)
+				|| candidates[candidates.length - 1];
+			scaleBarPx = Math.max(40, Math.min(130, Math.round(chosen / metersPerPx)));
+			scaleBarLabel = chosen >= 1000 ? `${chosen / 1000}km` : `${chosen}m`;
+		}
+
+		const routePointsAttr = projected.map(p => `${p.px.toFixed(1)},${p.py.toFixed(1)}`).join(' ');
+		const guideLinesSvg = projected
+			.filter(p => Math.hypot(p.dx - p.px, p.dy - p.py) > 2)
+			.map(p => `<line x1="${p.px.toFixed(1)}" y1="${p.py.toFixed(1)}" x2="${p.dx.toFixed(1)}" y2="${p.dy.toFixed(1)}" stroke="#979f9a" stroke-width="1" stroke-dasharray="2 2"/>`)
+			.join('');
+
+		const pinsSvg = projected.map(p => {
+			const e = p.entry;
+			const fill = e.isVenue ? '#5cc8b2' : '#3b719f';
+			const stroke = e.isVenue ? '#333333' : '#f7f7f7';
+			const textFill = e.isVenue ? '#333333' : '#f7f7f7';
+			const numStr = String(e.seqNum);
+			const fontSize = numStr.length >= 2 ? '9.5' : '11';
+			const tx = (p.dx - 12).toFixed(1);
+			const ty = (p.dy - 30).toFixed(1);
+			return `<g transform="translate(${tx},${ty})"><path d="M12 1C6.2 1 1.5 5.7 1.5 11.5C1.5 19.2 12 29.5 12 29.5C12 29.5 22.5 19.2 22.5 11.5C22.5 5.7 17.8 1 12 1Z" fill="${fill}" stroke="${stroke}" stroke-width="1.6" stroke-linejoin="round"/><text x="12" y="12" text-anchor="middle" dominant-baseline="central" fill="${textFill}" font-size="${fontSize}" font-weight="700" font-family="sans-serif">${escapeHtml(numStr)}</text></g>`;
+		}).join('');
+
+		const routeInfo = buildGoogleMapsFullRouteUrl(entries);
+		const safeRouteUrl = /^https:\/\/www\.google\.com\/maps\//.test(routeInfo.url) ? routeInfo.url : '';
+		const routeLinkLabel = entries.length >= 2 ? 'Googleマップで全体ルートを開く' : 'Googleマップで場所を開く';
+		const legendListHtml = entries.map(e => `<li class="ym-print-overview-item"><span class="ym-print-overview-num${e.isVenue ? ' is-venue' : ''}">${e.seqNum}</span><span>${escapeHtml(e.name)}</span></li>`).join('');
+
+		return `
+			<section class="ym-print-overview">
+				<div class="ym-print-overview-head">
+					<h2 class="ym-print-day-title">全域ルート概略図</h2>
+					<div class="ym-print-overview-legend">
+						<span class="ym-print-legend-chip"><span class="ym-print-legend-dot is-venue"></span>会場</span>
+						<span class="ym-print-legend-chip"><span class="ym-print-legend-dot"></span>予定</span>
+					</div>
+				</div>
+				<div class="ym-print-overview-map">
+					<svg viewBox="0 0 ${svgW} ${svgH}" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="旅のしおり全域ルート概略図">
+						<rect x="0.5" y="0.5" width="${svgW - 1}" height="${svgH - 1}" rx="6" fill="#fafafa" stroke="#dddddd" stroke-width="1"/>
+						<line x1="${svgW / 2}" y1="10" x2="${svgW / 2}" y2="${svgH - 10}" stroke="#e9e9e9" stroke-width="1" stroke-dasharray="3 4"/>
+						<line x1="10" y1="${svgH / 2}" x2="${svgW - 10}" y2="${svgH / 2}" stroke="#e9e9e9" stroke-width="1" stroke-dasharray="3 4"/>
+						${projected.length >= 2 ? `<polyline points="${routePointsAttr}" fill="none" stroke="#979f9a" stroke-width="2" stroke-dasharray="5 4" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
+						${guideLinesSvg}
+						${pinsSvg}
+						<g transform="translate(${svgW - 28}, 16)">
+							<path d="M8 2L12 13L8 10.5L4 13Z" fill="#333333"/>
+							<text x="8" y="23" text-anchor="middle" fill="#666666" font-size="9" font-weight="700" font-family="sans-serif">N</text>
+						</g>
+						<g transform="translate(14, ${svgH - 18})">
+							<line x1="0" y1="6" x2="${scaleBarPx}" y2="6" stroke="#333333" stroke-width="1.5"/>
+							<line x1="0" y1="2" x2="0" y2="9" stroke="#333333" stroke-width="1.5"/>
+							<line x1="${scaleBarPx}" y1="2" x2="${scaleBarPx}" y2="9" stroke="#333333" stroke-width="1.5"/>
+							<text x="${scaleBarPx + 6}" y="9" fill="#666666" font-size="9.5" font-family="sans-serif">約${escapeHtml(scaleBarLabel)}</text>
+						</g>
+					</svg>
+				</div>
+				<ul class="ym-print-overview-list">${legendListHtml}</ul>
+				${safeRouteUrl ? `<div class="ym-print-overview-link-row"><a href="${escapeHtml(safeRouteUrl)}" target="_blank" rel="noopener noreferrer" class="ym-print-route-link">${routeLinkLabel}</a>${routeInfo.truncated ? '<span class="ym-print-overview-note">（経由地上限のため最大10地点を抽出）</span>' : ''}</div>` : ''}
+			</section>
+		`;
+	}
+
 	function renderShioriPrintSheet(plan) {
 		if (!plan) return null;
 		let sheet = document.getElementById('ym-shiori-print-sheet');
@@ -3653,10 +3849,11 @@
 							if (meters !== null && meters >= 10) {
 								const distLabel = formatStraightDistanceLabel(meters);
 								const dirUrl = buildGoogleMapsDirectionsUrl(prevInfo, info, meters);
+								const safeDirUrl = /^https:\/\/www\.google\.com\/maps\//.test(dirUrl) ? dirUrl : '';
 								rowsHtml += `
 									<div class="ym-print-dist-row">
 										<span>↓ ${escapeHtml(distLabel)}</span>
-										<a href="${escapeHtml(dirUrl)}" target="_blank" rel="noopener noreferrer">経路を開く</a>
+										${safeDirUrl ? `<a href="${escapeHtml(safeDirUrl)}" target="_blank" rel="noopener noreferrer" class="ym-print-dir-link">経路を開く</a>` : ''}
 									</div>
 								`;
 							}
@@ -3668,6 +3865,7 @@
 					const title = String(it.custom_title || '').trim() || (spot ? spot.place_name : '予定');
 					const catLabel = getShioriItemGenreLabel(it, spot);
 					const mapUrl = buildGoogleMapsSearchUrl(info);
+					const safeMapUrl = /^https:\/\/www\.google\.com\/maps\//.test(mapUrl) ? mapUrl : '';
 					const memo = String(it.memo || '').trim();
 					rowsHtml += `
 						<div class="ym-print-item">
@@ -3675,7 +3873,7 @@
 								<span class="ym-print-item-time">${escapeHtml(timeLabel)}</span>
 								<strong class="ym-print-item-title">${escapeHtml(title)}</strong>
 								${catLabel ? `<span class="ym-print-item-cat">${escapeHtml(catLabel)}</span>` : ''}
-								${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="ym-print-item-link">地図を開く</a>` : ''}
+								${safeMapUrl ? `<a href="${escapeHtml(safeMapUrl)}" target="_blank" rel="noopener noreferrer" class="ym-print-item-link">Googleマップを開く</a>` : ''}
 							</div>
 							${memo ? `<div class="ym-print-item-memo">${escapeHtml(memo)}</div>` : ''}
 						</div>
@@ -3691,6 +3889,9 @@
 			`);
 		}
 
+		const printNumbering = buildShioriNumberedPinEntries(plan, { showAllDays: true, activeDay: 1 });
+		const overviewHtml = renderShioriOverviewSvgHtml(printNumbering.entries);
+
 		sheet.innerHTML = `
 			<header class="ym-print-header">
 				<h1 class="ym-print-title">${escapeHtml(plan.title || '旅のしおり')}</h1>
@@ -3700,6 +3901,7 @@
 					<span>出力: ${escapeHtml(printedAt)}</span>
 				</div>
 			</header>
+			${overviewHtml}
 			<div class="ym-print-body">${daySections.join('')}</div>
 			<footer class="ym-print-footer">
 				<p>※表示の距離は2点間の直線距離です（実際の道のり・運行状況は各リンクからGoogleマップで確認できます）</p>
@@ -3714,14 +3916,18 @@
 		renderShioriPrintSheet(plan);
 		showToast('印刷画面で「PDFとして保存」（iPhoneはプレビューを2本指で拡大）を選ぶとオフライン保存できます');
 		document.body.classList.add('ym-printing-shiori-sheet');
+		let cleaned = false;
 		const cleanup = () => {
+			if (cleaned) return;
+			cleaned = true;
 			document.body.classList.remove('ym-printing-shiori-sheet');
 			const sheet = document.getElementById('ym-shiori-print-sheet');
 			if (sheet) sheet.innerHTML = '';
 		};
 		window.addEventListener('afterprint', cleanup, { once: true });
 		window.print();
-		setTimeout(cleanup, 1500);
+		// afterprint が発火しない一部モバイルブラウザ向けの安全フォールバック（印刷プレビュー中に消えないよう十分長く確保）
+		setTimeout(cleanup, 60000);
 	}
 
 	function calcStraightDistanceMeters(lat1, lng1, lat2, lng2) {

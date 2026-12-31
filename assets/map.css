@@ -8633,22 +8633,135 @@ body.ym-fullscreen-body .ym-plan-flat-item.is-map-preview-active {
 }
 
 @media print {
+	html,
+	body.ym-printing-shiori-sheet {
+		height: auto !important;
+		min-height: 0 !important;
+		overflow: visible !important;
+		transform: none !important;
+		filter: none !important;
+	}
 	body.ym-printing-shiori-sheet > *:not(#ym-shiori-print-sheet) {
 		display: none !important;
 	}
 	body.ym-printing-shiori-sheet #ym-shiori-print-sheet {
 		display: block !important;
+		position: static !important;
+		overflow: visible !important;
+		transform: none !important;
+		filter: none !important;
+		opacity: 1 !important;
+		box-shadow: none !important;
+		pointer-events: auto !important;
 		background: transparent;
 		color: #333333;
 		font-size: 12px;
 		line-height: 1.5;
 	}
-	#ym-shiori-print-sheet a {
-		color: #333333;
-		text-decoration: underline;
+	#ym-shiori-print-sheet a,
+	#ym-shiori-print-sheet .ym-print-item-link,
+	#ym-shiori-print-sheet .ym-print-dir-link,
+	#ym-shiori-print-sheet .ym-print-route-link {
+		display: inline-block;
+		color: #333333 !important;
+		text-decoration: underline !important;
+		pointer-events: auto !important;
+		cursor: pointer;
+		transform: none !important;
+		filter: none !important;
+		opacity: 1 !important;
+		box-shadow: none !important;
 	}
 	#ym-shiori-print-sheet a::after {
 		content: none !important;
+	}
+	.ym-print-overview {
+		break-inside: avoid;
+		page-break-inside: avoid;
+		margin-bottom: 14px;
+		print-color-adjust: exact;
+		-webkit-print-color-adjust: exact;
+	}
+	.ym-print-overview-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		margin-bottom: 6px;
+	}
+	.ym-print-overview-head .ym-print-day-title {
+		margin: 0;
+		border-bottom: none;
+		padding: 0;
+	}
+	.ym-print-overview-legend {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		font-size: 10.5px;
+		color: #666666;
+	}
+	.ym-print-legend-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+	}
+	.ym-print-legend-dot {
+		display: inline-block;
+		width: 10px;
+		height: 10px;
+		border-radius: 50%;
+		background-color: #3b719f;
+	}
+	.ym-print-legend-dot.is-venue {
+		background-color: #5cc8b2;
+		border: 1px solid #333333;
+	}
+	.ym-print-overview-map {
+		width: 100%;
+		margin-bottom: 6px;
+	}
+	.ym-print-overview-list {
+		list-style: none;
+		margin: 0 0 6px;
+		padding: 0;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 12px;
+		font-size: 11px;
+		color: #333333;
+	}
+	.ym-print-overview-item {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+	}
+	.ym-print-overview-num {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 16px;
+		height: 16px;
+		border-radius: 50%;
+		background-color: #3b719f;
+		color: #f7f7f7;
+		font-size: 10px;
+		font-weight: 700;
+		line-height: 1;
+	}
+	.ym-print-overview-num.is-venue {
+		background-color: #5cc8b2;
+		color: #333333;
+		border: 1px solid #333333;
+	}
+	.ym-print-overview-link-row {
+		font-size: 11.5px;
+		color: #333333;
+	}
+	.ym-print-overview-note {
+		margin-left: 6px;
+		font-size: 10.5px;
+		color: #666666;
 	}
 	.ym-print-header {
 		border-bottom: 1.5px solid #cccccc;
