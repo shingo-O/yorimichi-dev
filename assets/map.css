@@ -739,6 +739,10 @@ body.ym-fullscreen-body #wpadminbar {
 	transform: translateY(50%) scale(1.08);
 }
 
+.ym-map-cluster-pin.has-venue {
+	border-color: #5cc8b2;
+}
+
 .ym-map-cluster-pin.is-expanded {
 	width: 24px;
 	height: 24px;

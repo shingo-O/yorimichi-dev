@@ -2950,7 +2950,7 @@
 		}
 	}
 
-	const CLUSTER_PIXEL_RADIUS = 34;
+	const CLUSTER_PIXEL_RADIUS = 52;
 	const CLUSTER_ZOOM_DEBOUNCE_MS = 130;
 	const CLUSTER_MIN_COUNT = 4;
 	const PETAL_PAIR_ANGLE_DEG = 36;
@@ -2973,60 +2973,54 @@
 	function groupDenseMapPins(pins, zoom, radiusPx = CLUSTER_PIXEL_RADIUS) {
 		if (!Array.isArray(pins) || pins.length === 0) return [];
 		const safeZoom = Number.isFinite(Number(zoom)) ? Number(zoom) : 14;
-		const groups = [];
+		const validPins = [];
 
 		pins.forEach(pin => {
 			if (!pin || !Number.isFinite(Number(pin.lat)) || !Number.isFinite(Number(pin.lng))) return;
 			const lat = Number(pin.lat);
 			const lng = Number(pin.lng);
 			const pt = latLngToWorldPixel(lat, lng, safeZoom);
+			validPins.push({ pin, lat, lng, x: pt.x, y: pt.y });
+		});
 
-			let matched = null;
-			let bestDist = Infinity;
-			for (let i = 0; i < groups.length; i += 1) {
-				const g = groups[i];
-				const dist = Math.hypot(pt.x - g.centerX, pt.y - g.centerY);
-				if (dist <= radiusPx && dist < bestDist) {
-					bestDist = dist;
-					matched = g;
+		const n = validPins.length;
+		const visited = new Array(n).fill(false);
+		const groups = [];
+
+		// 画面上で閾値以内のピン同士を連結成分（BFS）で連鎖結合し、隣接する小グループ同士の重なりを防ぐ
+		for (let i = 0; i < n; i += 1) {
+			if (visited[i]) continue;
+			visited[i] = true;
+			const queue = [i];
+			const members = [];
+
+			while (queue.length > 0) {
+				const currIdx = queue.shift();
+				const curr = validPins[currIdx];
+				members.push(curr);
+				for (let j = 0; j < n; j += 1) {
+					if (visited[j]) continue;
+					const cand = validPins[j];
+					if (Math.hypot(curr.x - cand.x, curr.y - cand.y) <= radiusPx) {
+						visited[j] = true;
+						queue.push(j);
+					}
 				}
 			}
 
-			if (matched) {
-				matched.items.push(pin);
-				const count = matched.items.length;
-				matched.sumLat += lat;
-				matched.sumLng += lng;
-				matched.sumX += pt.x;
-				matched.sumY += pt.y;
-				matched.anchorLat = matched.sumLat / count;
-				matched.anchorLng = matched.sumLng / count;
-				matched.centerX = matched.sumX / count;
-				matched.centerY = matched.sumY / count;
-			} else {
-				groups.push({
-					items: [pin],
-					sumLat: lat,
-					sumLng: lng,
-					sumX: pt.x,
-					sumY: pt.y,
-					anchorLat: lat,
-					anchorLng: lng,
-					centerX: pt.x,
-					centerY: pt.y
-				});
-			}
-		});
-
-		return groups.map(g => {
-			const keys = g.items.map(it => String(it.key || '')).sort();
-			return {
+			const sumLat = members.reduce((acc, m) => acc + m.lat, 0);
+			const sumLng = members.reduce((acc, m) => acc + m.lng, 0);
+			const items = members.map(m => m.pin);
+			const keys = items.map(it => String(it.key || '')).sort();
+			groups.push({
 				id: `cluster:${keys.join(',')}`,
-				anchorLat: g.anchorLat,
-				anchorLng: g.anchorLng,
-				items: g.items
-			};
-		});
+				anchorLat: sumLat / members.length,
+				anchorLng: sumLng / members.length,
+				items
+			});
+		}
+
+		return groups;
 	}
 
 	function computePetalOffsets(count, isExpandedCluster = false) {
@@ -3073,10 +3067,13 @@
 		return results;
 	}
 
-	function createClusterPinEl(count, isExpanded) {
+	function createClusterPinEl(count, isExpanded, hasVenue = false) {
 		const el = document.createElement('button');
 		el.type = 'button';
-		el.className = isExpanded ? 'ym-map-cluster-pin is-expanded' : 'ym-map-cluster-pin';
+		const classes = ['ym-map-cluster-pin'];
+		if (isExpanded) classes.push('is-expanded');
+		if (hasVenue) classes.push('has-venue');
+		el.className = classes.join(' ');
 		if (isExpanded) {
 			el.textContent = '×';
 			el.title = '閉じる';
@@ -3118,9 +3115,31 @@
 		state.mainClusterMarkers = [];
 	}
 
+	function isMapPinClusteringEnabled() {
+		return state.activeTab === 'plans'
+			&& !state.activeShiori
+			&& Number(state.mapPreviewPlanId) > 0;
+	}
+
 	function applyMainMapPinClustering() {
 		if (!state.mainMap) return;
 		clearMainClusterMarkers();
+
+		if (!isMapPinClusteringEnabled()) {
+			state.expandedClusterId = null;
+			state.lastClusterZoom = null;
+			state.mainMarkersMap.forEach(marker => {
+				if (!marker) return;
+				marker.position = { lat: Number(marker._ymOrigLat || 0), lng: Number(marker._ymOrigLng || 0) };
+				marker.map = state.mainMap;
+				marker._ymClusterGroupId = null;
+				marker._ymClusterExpanded = false;
+				marker._ymExpandedZIndex = null;
+				setMarkerPetalOffset(marker, 0, 0, 0, false, false);
+			});
+			syncSelectedMapPinUi();
+			return;
+		}
 
 		const zoom = Number(state.mainMap.getZoom() || 14);
 		state.lastClusterZoom = zoom;
@@ -3173,49 +3192,18 @@
 				return;
 			}
 
-			// 4個以上の密集時は会場ピンを独立表示として残し、複数ある場合は会場ピン同士で回転花びら展開して重なりを防ぐ
-			const venueItems = group.items.filter(it => it.marker._ymPinType === 'venue');
-			const nonVenueItems = group.items.filter(it => it.marker._ymPinType !== 'venue');
-			if (venueItems.length === 1) {
-				const item = venueItems[0];
-				item.marker.position = { lat: item.lat, lng: item.lng };
-				item.marker.map = state.mainMap;
-				item.marker._ymClusterExpanded = false;
-				item.marker._ymExpandedZIndex = null;
-				setMarkerPetalOffset(item.marker, 0, 0, 0, false, false);
-			} else if (venueItems.length >= 2) {
-				const vSumLat = venueItems.reduce((acc, it) => acc + it.lat, 0);
-				const vSumLng = venueItems.reduce((acc, it) => acc + it.lng, 0);
-				const vOffsets = computePetalOffsets(venueItems.length, false);
-				venueItems.forEach((item, idx) => {
-					const offset = vOffsets[idx] || { x: 0, y: 0, angle: 0 };
-					item.marker.position = { lat: vSumLat / venueItems.length, lng: vSumLng / venueItems.length };
-					item.marker.map = state.mainMap;
-					item.marker._ymClusterExpanded = false;
-					item.marker._ymExpandedZIndex = null;
-					setMarkerPetalOffset(item.marker, offset.x, offset.y, offset.angle, true, false);
-				});
-			}
-
-			if (nonVenueItems.length === 0) return;
-			if (nonVenueItems.length < CLUSTER_MIN_COUNT) {
-				const sumLat = nonVenueItems.reduce((acc, it) => acc + it.lat, 0);
-				const sumLng = nonVenueItems.reduce((acc, it) => acc + it.lng, 0);
-				renderSmallGroup(nonVenueItems, sumLat / nonVenueItems.length, sumLng / nonVenueItems.length);
-				return;
-			}
-
-			const clusterCount = nonVenueItems.length;
+			// 4個以上の密集時は会場ピン・通常ピンを問わず1つのまとめピンへ集約する
+			const hasVenue = group.items.some(it => it.marker._ymPinType === 'venue');
 			const isExpanded = state.expandedClusterId === group.id;
 			if (AdvMarker) {
 				const clusterMarker = new AdvMarker({
 					position: { lat: group.anchorLat, lng: group.anchorLng },
 					map: state.mainMap,
-					title: isExpanded ? '閉じる' : `${clusterCount}件のスポットを展開`,
+					title: isExpanded ? '閉じる' : `${count}件のスポットを展開`,
 					zIndex: isExpanded ? 420 : 280,
 					collisionBehavior,
 					gmpClickable: true,
-					content: createClusterPinEl(clusterCount, isExpanded)
+					content: createClusterPinEl(count, isExpanded, hasVenue)
 				});
 				clusterMarker.addListener('gmp-click', () => {
 					state.expandedClusterId = isExpanded ? null : group.id;
@@ -3225,8 +3213,8 @@
 			}
 
 			if (isExpanded) {
-				const offsets = computePetalOffsets(clusterCount, true);
-				nonVenueItems.forEach((item, idx) => {
+				const offsets = computePetalOffsets(count, true);
+				group.items.forEach((item, idx) => {
 					const offset = offsets[idx] || { x: 0, y: 0, angle: 0 };
 					item.marker.position = { lat: group.anchorLat, lng: group.anchorLng };
 					item.marker.map = state.mainMap;
@@ -3236,7 +3224,7 @@
 					setMarkerPetalOffset(item.marker, offset.x, offset.y, offset.angle, true, true);
 				});
 			} else {
-				nonVenueItems.forEach(item => {
+				group.items.forEach(item => {
 					item.marker.map = null;
 					item.marker._ymClusterGroupId = group.id;
 					item.marker._ymClusterExpanded = false;
@@ -3250,13 +3238,13 @@
 	}
 
 	function scheduleMainMapClusterRefresh() {
-		if (!state.mainMap) return;
+		if (!state.mainMap || !isMapPinClusteringEnabled()) return;
 		if (state.mainMapZoomTimer) {
 			clearTimeout(state.mainMapZoomTimer);
 		}
 		state.mainMapZoomTimer = setTimeout(() => {
 			state.mainMapZoomTimer = null;
-			if (!state.mainMap) return;
+			if (!state.mainMap || !isMapPinClusteringEnabled()) return;
 			const nextZoom = Number(state.mainMap.getZoom() || 14);
 			if (state.lastClusterZoom !== null && Math.round(nextZoom * 10) === Math.round(state.lastClusterZoom * 10)) {
 				return;
@@ -3327,7 +3315,7 @@
 				return Math.abs(Number(m._ymOrigLat || 0) - info.lat) < 0.00005 && Math.abs(Number(m._ymOrigLng || 0) - info.lng) < 0.00005;
 			});
 
-		if (matchedMarker && matchedMarker._ymClusterGroupId && !matchedMarker.map) {
+		if (isMapPinClusteringEnabled() && matchedMarker && matchedMarker._ymClusterGroupId && !matchedMarker.map) {
 			state.expandedClusterId = matchedMarker._ymClusterGroupId;
 			applyMainMapPinClustering();
 		}
@@ -4205,7 +4193,11 @@
 			if (targetVenue && targetVenue.lat && isQuestionFocusMode) {
 				state.mainMap.panTo({ lat: Number(targetVenue.lat), lng: Number(targetVenue.lng) });
 			}
-			syncSelectedMapPinUi();
+			if (!isMapPinClusteringEnabled() && (state.mainClusterMarkers.length > 0 || state.expandedClusterId)) {
+				applyMainMapPinClustering();
+			} else {
+				syncSelectedMapPinUi();
+			}
 			return;
 		}
 
