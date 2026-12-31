@@ -3128,15 +3128,7 @@
 			if (!marker) return;
 			const origLat = Number(marker._ymOrigLat || 0);
 			const origLng = Number(marker._ymOrigLng || 0);
-			// 会場ピンは常に独立表示とし、まとめピンへ吸収しない
-			if (marker._ymPinType === 'venue') {
-				marker.position = { lat: origLat, lng: origLng };
-				marker.map = state.mainMap;
-				marker._ymClusterExpanded = false;
-				marker._ymExpandedZIndex = null;
-				setMarkerPetalOffset(marker, 0, 0, false, false);
-				return;
-			}
+			marker._ymClusterGroupId = null;
 			clusterable.push({
 				key,
 				lat: origLat,
@@ -3149,10 +3141,10 @@
 		const AdvMarker = cachedAdvancedMarkerClass;
 		const collisionBehavior = getMarkerCollisionBehavior();
 
-		groups.forEach(group => {
-			const count = group.items.length;
-			if (count === 1) {
-				const item = group.items[0];
+		const renderSmallGroup = (items, anchorLat, anchorLng) => {
+			const n = items.length;
+			if (n === 1) {
+				const item = items[0];
 				item.marker.position = { lat: item.lat, lng: item.lng };
 				item.marker.map = state.mainMap;
 				item.marker._ymClusterExpanded = false;
@@ -3160,31 +3152,55 @@
 				setMarkerPetalOffset(item.marker, 0, 0, false, false);
 				return;
 			}
+			const offsets = computePetalOffsets(n);
+			items.forEach((item, idx) => {
+				const offset = offsets[idx] || { x: 0, y: 0 };
+				item.marker.position = { lat: anchorLat, lng: anchorLng };
+				item.marker.map = state.mainMap;
+				item.marker._ymClusterExpanded = false;
+				item.marker._ymExpandedZIndex = null;
+				setMarkerPetalOffset(item.marker, offset.x, offset.y, true, false);
+			});
+		};
 
+		groups.forEach(group => {
+			const count = group.items.length;
 			if (count < CLUSTER_MIN_COUNT) {
-				// 2〜3個は最初から花びら状に展開表示
-				const offsets = computePetalOffsets(count);
-				group.items.forEach((item, idx) => {
-					const offset = offsets[idx] || { x: 0, y: 0 };
-					item.marker.position = { lat: group.anchorLat, lng: group.anchorLng };
-					item.marker.map = state.mainMap;
-					item.marker._ymClusterExpanded = false;
-					item.marker._ymExpandedZIndex = null;
-					setMarkerPetalOffset(item.marker, offset.x, offset.y, true, false);
-				});
+				// 1個はそのまま、2〜3個は会場ピンも含めて最初から花びら状に展開表示
+				renderSmallGroup(group.items, group.anchorLat, group.anchorLng);
 				return;
 			}
 
+			// 4個以上の密集時は会場ピンを独立表示として残し、位置関係を見失わないようにする
+			const venueItems = group.items.filter(it => it.marker._ymPinType === 'venue');
+			const nonVenueItems = group.items.filter(it => it.marker._ymPinType !== 'venue');
+			venueItems.forEach(item => {
+				item.marker.position = { lat: item.lat, lng: item.lng };
+				item.marker.map = state.mainMap;
+				item.marker._ymClusterExpanded = false;
+				item.marker._ymExpandedZIndex = null;
+				setMarkerPetalOffset(item.marker, 0, 0, false, false);
+			});
+
+			if (nonVenueItems.length === 0) return;
+			if (nonVenueItems.length < CLUSTER_MIN_COUNT) {
+				const sumLat = nonVenueItems.reduce((acc, it) => acc + it.lat, 0);
+				const sumLng = nonVenueItems.reduce((acc, it) => acc + it.lng, 0);
+				renderSmallGroup(nonVenueItems, sumLat / nonVenueItems.length, sumLng / nonVenueItems.length);
+				return;
+			}
+
+			const clusterCount = nonVenueItems.length;
 			const isExpanded = state.expandedClusterId === group.id;
 			if (AdvMarker) {
 				const clusterMarker = new AdvMarker({
 					position: { lat: group.anchorLat, lng: group.anchorLng },
 					map: state.mainMap,
-					title: isExpanded ? '閉じる' : `${count}件のスポットを展開`,
+					title: isExpanded ? '閉じる' : `${clusterCount}件のスポットを展開`,
 					zIndex: isExpanded ? 420 : 280,
 					collisionBehavior,
 					gmpClickable: true,
-					content: createClusterPinEl(count, isExpanded)
+					content: createClusterPinEl(clusterCount, isExpanded)
 				});
 				clusterMarker.addListener('gmp-click', () => {
 					state.expandedClusterId = isExpanded ? null : group.id;
@@ -3194,18 +3210,20 @@
 			}
 
 			if (isExpanded) {
-				const offsets = computePetalOffsets(count);
-				group.items.forEach((item, idx) => {
+				const offsets = computePetalOffsets(clusterCount);
+				nonVenueItems.forEach((item, idx) => {
 					const offset = offsets[idx] || { x: 0, y: 0 };
 					item.marker.position = { lat: group.anchorLat, lng: group.anchorLng };
 					item.marker.map = state.mainMap;
+					item.marker._ymClusterGroupId = group.id;
 					item.marker._ymClusterExpanded = true;
 					item.marker._ymExpandedZIndex = 450 + idx;
 					setMarkerPetalOffset(item.marker, offset.x, offset.y, true, true);
 				});
 			} else {
-				group.items.forEach(item => {
+				nonVenueItems.forEach(item => {
 					item.marker.map = null;
+					item.marker._ymClusterGroupId = group.id;
 					item.marker._ymClusterExpanded = false;
 					item.marker._ymExpandedZIndex = null;
 					setMarkerPetalOffset(item.marker, 0, 0, false, false);
@@ -3237,11 +3255,16 @@
 		const sel = state.selectedPin;
 		const applyToMarker = m => {
 			if (!m || !m.content) return;
-			const isMatch = Boolean(
-				sel &&
-				m._ymPinType === sel.type &&
-				(sel.type === 'poi' || Number(m._ymPinId) === Number(sel.id))
-			);
+			let isMatch = false;
+			if (sel && m._ymPinType === sel.type) {
+				if (sel.type === 'poi') {
+					isMatch = (sel.lat !== undefined && sel.lng !== undefined)
+						? (Math.abs(Number(m._ymOrigLat || 0) - Number(sel.lat)) < 0.00005 && Math.abs(Number(m._ymOrigLng || 0) - Number(sel.lng)) < 0.00005)
+						: true;
+				} else {
+					isMatch = Number(m._ymPinId) === Number(sel.id);
+				}
+			}
 			m.content.classList.toggle('is-selected', isMatch);
 			if (isMatch) {
 				m.zIndex = 500;
@@ -3255,6 +3278,41 @@
 		if (state.mainPoiTempMarker) {
 			applyToMarker(state.mainPoiTempMarker);
 		}
+	}
+
+	function focusMapOnShioriItem(plan, itemIdx) {
+		if (!state.mainMap || state.mapCollapsed) return;
+		if (itemIdx === null || itemIdx === undefined || itemIdx < 0 || !plan) {
+			state.selectedPin = null;
+			syncSelectedMapPinUi();
+			return;
+		}
+		const it = Array.isArray(plan.items) ? plan.items[itemIdx] : null;
+		if (!it) return;
+		const sp = resolveShioriItemSpot(it);
+		const info = resolveShioriItemCoords(it, sp, plan);
+		if (!info || !Number.isFinite(info.lat) || !Number.isFinite(info.lng)) return;
+
+		const targetType = info.isVenueFallback ? 'venue' : (sp ? 'spot' : 'poi');
+		const targetId = info.isVenueFallback ? Number(plan.venue_id || 0) : (sp ? Number(sp.id || 0) : 0);
+
+		const matchedMarker = state.mainMarkers.find(m => {
+			if (!m) return false;
+			if (targetType === 'venue') return m._ymPinType === 'venue' && Number(m._ymPinId) === targetId;
+			if (targetType === 'spot') return m._ymPinType === 'spot' && Number(m._ymPinId) === targetId;
+			return Math.abs(Number(m._ymOrigLat || 0) - info.lat) < 0.00005 && Math.abs(Number(m._ymOrigLng || 0) - info.lng) < 0.00005;
+		});
+
+		if (matchedMarker && matchedMarker._ymClusterGroupId && !matchedMarker.map) {
+			state.expandedClusterId = matchedMarker._ymClusterGroupId;
+			applyMainMapPinClustering();
+		}
+
+		state.mainMap.panTo({ lat: info.lat, lng: info.lng });
+		state.selectedPin = targetType === 'poi'
+			? { type: 'poi', id: 0, lat: info.lat, lng: info.lng }
+			: { type: targetType, id: targetId };
+		syncSelectedMapPinUi();
 	}
 
 	async function setMainPoiTempMarker(lat, lng, title) {
@@ -3786,13 +3844,89 @@
 		`;
 	}
 
+	function buildShioriNumberedPinEntries(plan, options = {}) {
+		const entries = [];
+		const byItemIndex = new Map();
+		let venueEntry = null;
+		if (!plan || !Array.isArray(plan.items)) {
+			return { entries, byItemIndex, venueEntry };
+		}
+		const showAllDays = Boolean(options.showAllDays);
+		const activeDay = Number(options.activeDay || 1);
+		const scheduledItems = plan.items
+			.map((it, idx) => ({ it, idx }))
+			.filter(({ it }) => {
+				if (!it || isShioriItemCandidate(it) || !it.custom_time) return false;
+				return showAllDays || Number(it.day_number || 1) === activeDay;
+			})
+			.sort((a, b) => {
+				const dayDiff = Number(a.it.day_number || 1) - Number(b.it.day_number || 1);
+				if (dayDiff !== 0) return dayDiff;
+				return String(a.it.custom_time || '').localeCompare(String(b.it.custom_time || ''));
+			});
+
+		const scheduledCoordKeys = new Set();
+		let seqNum = 0;
+
+		scheduledItems.forEach(({ it, idx }) => {
+			const sp = resolveShioriItemSpot(it);
+			const info = resolveShioriItemCoords(it, sp, plan);
+			if (!info) return;
+			// 別場所座標を持たず会場座標へフォールバックしたグッズ予定はピン除外（欠番なしで採番）
+			if (isGoodsShioriItem(it) && info.isVenueFallback) return;
+
+			if (info.isVenueFallback && venueEntry) {
+				// 同一しおり内の2件目以降の会場予定（開場・開演等）は最初の1ピンに代表させ重複採番しない
+				return;
+			}
+
+			const coordSig = `${info.lat.toFixed(5)},${info.lng.toFixed(5)}`;
+			if (scheduledCoordKeys.has(coordSig)) return;
+			scheduledCoordKeys.add(coordSig);
+			seqNum += 1;
+
+			const entry = {
+				seqNum,
+				idx,
+				item: it,
+				spot: sp,
+				lat: info.lat,
+				lng: info.lng,
+				name: info.name,
+				isVenue: Boolean(info.isVenueFallback),
+				coordSig
+			};
+			entries.push(entry);
+			byItemIndex.set(idx, entry);
+			if (entry.isVenue) {
+				venueEntry = entry;
+			}
+		});
+
+		return { entries, byItemIndex, venueEntry };
+	}
+
+	function renderShioriSeqBadgeHtml(seqEntry) {
+		if (!seqEntry || !seqEntry.seqNum) return '';
+		const venueCls = seqEntry.isVenue ? ' is-venue' : '';
+		return `<span class="ym-shiori-item-seq-badge${venueCls}" aria-hidden="true">${seqEntry.seqNum}</span>`;
+	}
+
 	function createShioriEditPinEl(variant, badgeNum, title) {
 		const el = document.createElement('div');
-		el.className = variant === 'is-shiori-num' ? 'ym-shiori-num-pin' : 'ym-shiori-cand-pin';
-		el.title = title || '';
-		if (variant === 'is-shiori-num') {
-			el.textContent = String(badgeNum || '');
+		if (variant === 'is-shiori-venue-num' || variant === 'is-shiori-num') {
+			const isVenueNum = variant === 'is-shiori-venue-num';
+			const numStr = String(badgeNum || '');
+			const fillColor = isVenueNum ? '#5cc8b2' : '#333333';
+			const strokeColor = isVenueNum ? '#333333' : '#f7f7f7';
+			const textColor = isVenueNum ? '#333333' : '#f7f7f7';
+			const fontSize = numStr.length >= 2 ? '10.5' : '12.5';
+			el.className = isVenueNum ? 'ym-shiori-num-pin is-venue-num' : 'ym-shiori-num-pin';
+			el.innerHTML = `<svg class="ym-map-pin-svg" viewBox="0 0 28 36" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M14 1.5C7.1 1.5 1.5 7.1 1.5 14C1.5 22.8 14 34.5 14 34.5C14 34.5 26.5 22.8 26.5 14C26.5 7.1 20.9 1.5 14 1.5Z" fill="${fillColor}" stroke="${strokeColor}" stroke-width="2" stroke-linejoin="round"/><text x="14" y="14.5" text-anchor="middle" dominant-baseline="central" fill="${textColor}" font-size="${fontSize}" font-weight="700" font-family="sans-serif">${escapeHtml(numStr)}</text></svg>`;
+		} else {
+			el.className = 'ym-shiori-cand-pin';
 		}
+		el.title = title || '';
 		return el;
 	}
 
@@ -3851,8 +3985,16 @@
 		const desiredEntries = new Map();
 		const sigParts = [];
 
+		const shioriShowAllDays = Boolean(listPreviewPlan) || (!isShioriEditMapMode && state.shioriViewMode === 'matrix');
+		const shioriNumbering = shioriPlanForPins
+			? buildShioriNumberedPinEntries(shioriPlanForPins, { showAllDays: shioriShowAllDays, activeDay: state.activeShioriDay })
+			: null;
+		const hasNumberedVenuePin = Boolean(shioriNumbering && shioriNumbering.venueEntry);
+
 		venuesToPin.forEach(v => {
 			if (!v || !v.lat || !v.lng) return;
+			// しおり連動で会場連番ピンを描画する場合は、番号なし会場ピンとの二重表示を防ぐ
+			if (hasNumberedVenuePin && targetVenue && Number(v.id) === Number(targetVenue.id)) return;
 			const vName = getVenueTitle(v);
 			const key = `v:${v.id}`;
 			const pinSig = `${Number(v.lat)}:${Number(v.lng)}:${vName}:is-venue`;
@@ -3871,50 +4013,47 @@
 		});
 
 		const shioriPinPoints = [];
-		if (shioriPlanForPins) {
+		if (shioriPlanForPins && shioriNumbering) {
 			const activePlan = shioriPlanForPins;
-			const showAllDays = Boolean(listPreviewPlan) || (!isShioriEditMapMode && state.shioriViewMode === 'matrix');
-			const scheduledItems = (activePlan.items || [])
-				.filter(it => {
-					if (!it || isShioriItemCandidate(it) || !it.custom_time) return false;
-					return showAllDays || Number(it.day_number || 1) === state.activeShioriDay;
-				})
-				.slice()
-				.sort((a, b) => {
-					const dayDiff = Number(a.day_number || 1) - Number(b.day_number || 1);
-					if (dayDiff !== 0) return dayDiff;
-					return String(a.custom_time || '').localeCompare(String(b.custom_time || ''));
-				});
 			const scheduledCoordKeys = new Set();
-			let seqNum = 0;
-			scheduledItems.forEach((it, idx) => {
-				const sp = resolveShioriItemSpot(it);
-				const info = resolveShioriItemCoords(it, sp, activePlan);
-				if (!info) return;
-				// 別場所座標を持たず会場座標へフォールバックしたグッズ予定はピン除外（欠番なしで採番）
-				if (isGoodsShioriItem(it) && info.isVenueFallback) return;
-				const coordSig = `${info.lat.toFixed(5)},${info.lng.toFixed(5)}`;
-				if (scheduledCoordKeys.has(coordSig)) return;
-				scheduledCoordKeys.add(coordSig);
-				seqNum += 1;
-				shioriPinPoints.push({ lat: info.lat, lng: info.lng });
-				const timePrefix = it.custom_time ? `${it.custom_time} ` : '';
-				const pinTitle = `${seqNum}. ${timePrefix}${info.name}`;
-				const key = `shiori-num:${seqNum}:${idx}`;
-				const pinSig = `${info.lat}:${info.lng}:${seqNum}:${pinTitle}:is-shiori-num`;
-				desiredEntries.set(key, {
-					type: sp ? 'spot' : 'poi',
-					id: sp ? Number(sp.id) : 0,
-					lat: info.lat,
-					lng: info.lng,
-					title: pinTitle,
-					variant: 'is-shiori-num',
-					badgeNum: seqNum,
-					baseZ: 260 + seqNum,
-					pinSig,
-					data: sp || Object.assign({}, it.place || {}, { place_name: info.name })
-				});
-				sigParts.push(`${key}:${pinSig}`);
+			shioriNumbering.entries.forEach(entry => {
+				scheduledCoordKeys.add(entry.coordSig);
+				shioriPinPoints.push({ lat: entry.lat, lng: entry.lng });
+				const timePrefix = entry.item.custom_time ? `${entry.item.custom_time} ` : '';
+				const pinTitle = `${entry.seqNum}. ${timePrefix}${entry.name}`;
+				if (entry.isVenue && targetVenue) {
+					const key = `v:${targetVenue.id}`;
+					const pinSig = `${entry.lat}:${entry.lng}:${entry.seqNum}:${pinTitle}:is-shiori-venue-num`;
+					desiredEntries.set(key, {
+						type: 'venue',
+						id: Number(targetVenue.id),
+						lat: entry.lat,
+						lng: entry.lng,
+						title: pinTitle,
+						variant: 'is-shiori-venue-num',
+						badgeNum: entry.seqNum,
+						baseZ: 300,
+						pinSig,
+						data: targetVenue
+					});
+					sigParts.push(`${key}:${pinSig}`);
+				} else {
+					const key = `shiori-num:${entry.seqNum}:${entry.idx}`;
+					const pinSig = `${entry.lat}:${entry.lng}:${entry.seqNum}:${pinTitle}:is-shiori-num`;
+					desiredEntries.set(key, {
+						type: entry.spot ? 'spot' : 'poi',
+						id: entry.spot ? Number(entry.spot.id) : 0,
+						lat: entry.lat,
+						lng: entry.lng,
+						title: pinTitle,
+						variant: 'is-shiori-num',
+						badgeNum: entry.seqNum,
+						baseZ: 260 + entry.seqNum,
+						pinSig,
+						data: entry.spot || Object.assign({}, entry.item.place || {}, { place_name: entry.name })
+					});
+					sigParts.push(`${key}:${pinSig}`);
+				}
 			});
 			if (isShioriEditMapMode) {
 				const candCoordsSeen = new Set();
@@ -4049,7 +4188,7 @@
 					showMainSpotDrawer(freshSpot);
 				};
 
-			const pinContent = (entry.variant === 'is-shiori-num' || entry.variant === 'is-shiori-cand')
+			const pinContent = (entry.variant === 'is-shiori-num' || entry.variant === 'is-shiori-venue-num' || entry.variant === 'is-shiori-cand')
 				? createShioriEditPinEl(entry.variant, entry.badgeNum, entry.title)
 				: createAdvMarkerPin(entry.variant, entry.title, null);
 			const marker = new AdvancedMarkerElement({
@@ -5411,6 +5550,9 @@
 		const openAttr = mode === 'workspace' ? 'data-open-slot-detail' : 'data-open-preview-detail';
 		const closeAttr = mode === 'workspace' ? 'data-close-slot-detail="1"' : 'data-close-preview-detail="1"';
 		const keyPrefix = mode === 'workspace' ? 'view' : `prev:${plan.share_code || plan.id}`;
+		const tlShowAllDays = (mode !== 'workspace') || viewTab === 'matrix' || viewTab === 'all';
+		const tlActiveDay = tlShowAllDays ? 1 : Number(viewTab || 1);
+		const tlNumbering = buildShioriNumberedPinEntries(plan, { showAllDays: tlShowAllDays, activeDay: tlActiveDay });
 
 		const renderDayRows = (dayNum, sortedDay) => {
 			if (!sortedDay.length) {
@@ -5474,6 +5616,8 @@
 				const placeUrl = isPrivatePlace ? buildGoogleMapsPlaceUrl(it.place) : '';
 				const hoursHtml = spot ? renderBusinessHoursHtml(spot, true) : '';
 				const itemAccent = getShioriItemAccentKey(it, spot);
+				const seqBadgeHtml = renderShioriSeqBadgeHtml(tlNumbering.byItemIndex.get(idx));
+				const planCodeAttr = escapeHtml(plan.share_code || '');
 
 				const detailBoxHtml = isOpen ? `
 					<div class="ym-cal-inline-detail ym-shiori-tl-detail">
@@ -5502,12 +5646,12 @@
 						chunks.push(renderBoundaryRow(startHm || it.custom_time));
 					}
 					chunks.push(`
-						<div class="ym-shiori-tl-segment ${isOpen ? 'is-detail-open' : ''}" data-cat-accent="${itemAccent}" ${openAttr}="${escapeHtml(detailKey)}">
+						<div class="ym-shiori-tl-segment ${isOpen ? 'is-detail-open' : ''}" data-cat-accent="${itemAccent}" ${openAttr}="${escapeHtml(detailKey)}" data-shiori-item-idx="${idx}" data-shiori-plan-code="${planCodeAttr}">
 							<div class="ym-shiori-tl-time"></div>
 							<div class="ym-shiori-tl-axis" aria-hidden="true"><span class="ym-shiori-tl-bar"></span></div>
 							<div class="ym-shiori-tl-main">
 								<div class="ym-cal-event-head">
-									<strong class="ym-shiori-tl-title">${escapeHtml(title)}</strong>
+									<span class="ym-shiori-tl-title-wrap">${seqBadgeHtml}<strong class="ym-shiori-tl-title">${escapeHtml(title)}</strong></span>
 									<span class="ym-shiori-tl-head-right">${buildGcalStatusBadgeHtml(getShioriItemGcalStatus(plan, it, spot))}<span class="ym-shiori-tl-toggle">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span></span>
 								</div>
 								${(!isOpen && memoText) ? `<div class="ym-cal-event-memo-preview">${escapeHtml(memoText)}</div>` : ''}
@@ -5520,12 +5664,12 @@
 					prevBoundaryMin = endMin;
 				} else {
 					chunks.push(`
-						<div class="ym-shiori-tl-point ${isOpen ? 'is-detail-open' : ''}" data-cat-accent="${itemAccent}" ${openAttr}="${escapeHtml(detailKey)}">
+						<div class="ym-shiori-tl-point ${isOpen ? 'is-detail-open' : ''}" data-cat-accent="${itemAccent}" ${openAttr}="${escapeHtml(detailKey)}" data-shiori-item-idx="${idx}" data-shiori-plan-code="${planCodeAttr}">
 							<div class="ym-shiori-tl-time">${escapeHtml(startHm || it.custom_time || '')}</div>
 							<div class="ym-shiori-tl-axis" aria-hidden="true"><span class="ym-shiori-tl-dot"></span></div>
 							<div class="ym-shiori-tl-main">
 								<div class="ym-cal-event-head">
-									<strong class="ym-shiori-tl-title">${escapeHtml(title)}</strong>
+									<span class="ym-shiori-tl-title-wrap">${seqBadgeHtml}<strong class="ym-shiori-tl-title">${escapeHtml(title)}</strong></span>
 									<span class="ym-shiori-tl-head-right">${buildGcalStatusBadgeHtml(getShioriItemGcalStatus(plan, it, spot))}<span class="ym-shiori-tl-toggle">${isOpen ? '閉じる ▴' : '詳細 ▾'}</span></span>
 								</div>
 								${(!isOpen && memoText) ? `<div class="ym-cal-event-memo-preview">${escapeHtml(memoText)}</div>` : ''}
@@ -6853,12 +6997,14 @@
 
 			const firstAccent = getShioriItemAccentKey(first.it, firstSpot);
 			const isInlineTitleEditable = isEditMode && isOpen && g.items.length === 1 && !isProtectedLiveScheduleItem(first.it);
+			const editNumbering = buildShioriNumberedPinEntries(plan, { showAllDays: false, activeDay: state.activeShioriDay });
+			const editSeqBadgeHtml = renderShioriSeqBadgeHtml(editNumbering.byItemIndex.get(first.idx));
 			return `
-				<div class="ym-cal-event-card ym-cal-event-block ${isOpen ? 'is-detail-open' : ''}" data-cat-accent="${firstAccent}" style="grid-row:${g.startIdx + 1} / span ${span};" data-open-slot-detail="${g.key}">
+				<div class="ym-cal-event-card ym-cal-event-block ${isOpen ? 'is-detail-open' : ''}" data-cat-accent="${firstAccent}" style="grid-row:${g.startIdx + 1} / span ${span};" data-open-slot-detail="${g.key}" data-shiori-item-idx="${first.idx}">
 					<div class="ym-cal-event-head">
 						${isInlineTitleEditable
-							? `<input type="text" class="ym-cal-inline-title-input" maxlength="80" value="${escapeHtml(first.it.custom_title || '')}" placeholder="予定内容（空欄で場所名）" data-slot-title-idx="${first.idx}">`
-							: `<span class="ym-cal-event-head-title">${headerLabel}</span>`}
+							? `<span class="ym-shiori-tl-title-wrap">${editSeqBadgeHtml}<input type="text" class="ym-cal-inline-title-input" maxlength="80" value="${escapeHtml(first.it.custom_title || '')}" placeholder="予定内容（空欄で場所名）" data-slot-title-idx="${first.idx}"></span>`
+							: `<span class="ym-shiori-tl-title-wrap">${editSeqBadgeHtml}<span class="ym-cal-event-head-title">${headerLabel}</span></span>`}
 						<div class="ym-cal-event-head-actions">
 							${buildGcalStatusBadgeHtml(getShioriItemGcalStatus(plan, first.it, firstSpot))}
 							${(isEditMode && g.items.length === 1)
@@ -11568,8 +11714,22 @@
 			if (openPreviewDetailEl && !e.target.closest('button') && !e.target.closest('a') && !e.target.closest('.ym-cal-inline-detail')) {
 				e.stopPropagation();
 				const key = openPreviewDetailEl.dataset.openPreviewDetail || '';
-				state.planPreviewOpenDetailKey = (state.planPreviewOpenDetailKey === key) ? '' : key;
+				const isOpening = state.planPreviewOpenDetailKey !== key;
+				state.planPreviewOpenDetailKey = isOpening ? key : '';
 				renderActivePanel();
+				if (isOpening) {
+					const planCode = openPreviewDetailEl.dataset.shioriPlanCode || '';
+					const itemIdx = Number(openPreviewDetailEl.dataset.shioriItemIdx);
+					const myPlansAll = (state.mypageData && Array.isArray(state.mypageData.plans)) ? state.mypageData.plans : [];
+					const targetPlan = state.publicPlans.find(p => p.share_code === planCode)
+						|| myPlansAll.find(p => p.share_code === planCode)
+						|| getMapPreviewPlanById(state.mapPreviewPlanId);
+					if (targetPlan && Number.isFinite(itemIdx)) {
+						focusMapOnShioriItem(targetPlan, itemIdx);
+					}
+				} else {
+					focusMapOnShioriItem(null, null);
+				}
 				return;
 			}
 
@@ -12076,8 +12236,17 @@
 			if (openSlotDetailEl && state.activeShiori && !e.target.closest('button') && !e.target.closest('a') && !e.target.closest('select') && !e.target.closest('textarea') && !e.target.closest('input') && !e.target.closest('.ym-cal-inline-detail')) {
 				e.stopPropagation();
 				const slot = openSlotDetailEl.dataset.openSlotDetail;
-				state.selectedShioriSlot = (state.selectedShioriSlot === slot) ? '' : slot;
+				const isOpening = state.selectedShioriSlot !== slot;
+				state.selectedShioriSlot = isOpening ? slot : '';
 				rerenderCurrentShioriHost();
+				if (isOpening) {
+					const itemIdx = Number(openSlotDetailEl.dataset.shioriItemIdx);
+					if (Number.isFinite(itemIdx)) {
+						focusMapOnShioriItem(state.activeShiori, itemIdx);
+					}
+				} else {
+					focusMapOnShioriItem(null, null);
+				}
 				return;
 			}
 
