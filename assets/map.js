@@ -3212,6 +3212,140 @@
 
 	const ARROW_DOWN_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>';
 	const EXT_LINK_SVG = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>';
+	const PRINT_DOC_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>';
+
+	function buildGoogleMapsSearchUrl(info) {
+		if (!info) return '';
+		const params = new URLSearchParams({ api: '1' });
+		if (info.lat && info.lng) {
+			params.set('query', `${info.lat},${info.lng}`);
+		} else if (info.name) {
+			params.set('query', info.name);
+		} else {
+			return '';
+		}
+		if (info.placeId) {
+			params.set('query_place_id', info.placeId);
+		}
+		return `https://www.google.com/maps/search/?${params.toString()}`;
+	}
+
+	function renderShioriPrintSheet(plan) {
+		if (!plan) return null;
+		let sheet = document.getElementById('ym-shiori-print-sheet');
+		if (!sheet) {
+			sheet = document.createElement('div');
+			sheet.id = 'ym-shiori-print-sheet';
+			sheet.className = 'ym-shiori-print-sheet';
+			document.body.appendChild(sheet);
+		}
+		const v = getVenueById(plan.venue_id);
+		const venueTitle = v ? getVenueTitle(v) : '';
+		const daysCount = Math.max(1, Number(plan.days_count || 1));
+		const startIso = getPlanDayIso(plan, 1);
+		const endIso = getPlanDayIso(plan, daysCount);
+		const dateRangeLabel = startIso
+			? (daysCount > 1 && endIso ? `${startIso.replace(/-/g, '/')} 〜 ${endIso.replace(/-/g, '/')}` : startIso.replace(/-/g, '/'))
+			: `${daysCount}日間`;
+		const now = new Date();
+		const printedAt = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+		const daySections = [];
+		for (let d = 1; d <= daysCount; d++) {
+			const dayItems = (plan.items || [])
+				.filter(it => it && !isShioriItemCandidate(it) && Number(it.day_number || 1) === d && it.custom_time)
+				.slice()
+				.sort((a, b) => String(a.custom_time || '').localeCompare(String(b.custom_time || '')));
+			const dayIso = getPlanDayIso(plan, d);
+			const dayHeading = dayIso
+				? `${dayIso.replace(/-/g, '/')}（${WEEKDAY_JA[new Date(`${dayIso}T00:00:00`).getDay()]}）`
+				: `${d}日目`;
+
+			let rowsHtml = '';
+			if (!dayItems.length) {
+				rowsHtml = '<p class="ym-print-empty">この日の予定はありません</p>';
+			} else {
+				let prev = null;
+				dayItems.forEach(it => {
+					const spot = resolveShioriItemSpot(it);
+					const info = resolveShioriItemCoords(it, spot);
+					if (prev) {
+						const prevInfo = resolveShioriItemCoords(prev.it, prev.spot);
+						if (prevInfo && info) {
+							const meters = calcStraightDistanceMeters(prevInfo.lat, prevInfo.lng, info.lat, info.lng);
+							if (meters !== null && meters >= 10) {
+								const distLabel = formatStraightDistanceLabel(meters);
+								const dirUrl = buildGoogleMapsDirectionsUrl(prevInfo, info, meters);
+								rowsHtml += `
+									<div class="ym-print-dist-row">
+										<span>↓ ${escapeHtml(distLabel)}</span>
+										<a href="${escapeHtml(dirUrl)}" target="_blank" rel="noopener noreferrer">経路を開く</a>
+									</div>
+								`;
+							}
+						}
+					}
+					const dur = Number(it.duration_minutes || 15);
+					const endTime = it.end_time || computeEndTime(it.custom_time, dur);
+					const timeLabel = endTime ? `${it.custom_time}〜${endTime}` : it.custom_time;
+					const title = String(it.custom_title || '').trim() || (spot ? spot.place_name : '予定');
+					const catLabel = getShioriItemGenreLabel(it, spot);
+					const mapUrl = buildGoogleMapsSearchUrl(info);
+					const memo = String(it.memo || '').trim();
+					rowsHtml += `
+						<div class="ym-print-item">
+							<div class="ym-print-item-head">
+								<span class="ym-print-item-time">${escapeHtml(timeLabel)}</span>
+								<strong class="ym-print-item-title">${escapeHtml(title)}</strong>
+								${catLabel ? `<span class="ym-print-item-cat">${escapeHtml(catLabel)}</span>` : ''}
+								${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="ym-print-item-link">地図を開く</a>` : ''}
+							</div>
+							${memo ? `<div class="ym-print-item-memo">${escapeHtml(memo)}</div>` : ''}
+						</div>
+					`;
+					prev = { it, spot };
+				});
+			}
+			daySections.push(`
+				<section class="ym-print-day">
+					<h2 class="ym-print-day-title">${escapeHtml(dayHeading)}</h2>
+					${rowsHtml}
+				</section>
+			`);
+		}
+
+		sheet.innerHTML = `
+			<header class="ym-print-header">
+				<h1 class="ym-print-title">${escapeHtml(plan.title || '旅のしおり')}</h1>
+				<div class="ym-print-meta">
+					${venueTitle ? `<span>会場: ${escapeHtml(venueTitle)}</span>` : ''}
+					<span>日程: ${escapeHtml(dateRangeLabel)}</span>
+					<span>出力: ${escapeHtml(printedAt)}</span>
+				</div>
+			</header>
+			<div class="ym-print-body">${daySections.join('')}</div>
+			<footer class="ym-print-footer">
+				<p>※表示の距離は2点間の直線距離です（実際の道のり・運行状況は各リンクからGoogleマップで確認できます）</p>
+				<p>アピクラ 寄り道お助けマップ（非公式・個人運営）</p>
+			</footer>
+		`;
+		return sheet;
+	}
+
+	function triggerShioriPrint(plan) {
+		if (!plan) return;
+		renderShioriPrintSheet(plan);
+		showToast('印刷画面で「PDFとして保存」（iPhoneはプレビューを2本指で拡大）を選ぶとオフライン保存できます');
+		document.body.classList.add('ym-printing-shiori-sheet');
+		const cleanup = () => {
+			document.body.classList.remove('ym-printing-shiori-sheet');
+			const sheet = document.getElementById('ym-shiori-print-sheet');
+			if (sheet) sheet.innerHTML = '';
+		};
+		window.addEventListener('afterprint', cleanup, { once: true });
+		window.print();
+		setTimeout(cleanup, 1500);
+	}
 
 	function calcStraightDistanceMeters(lat1, lng1, lat2, lng2) {
 		const aLat = Number(lat1);
@@ -6444,6 +6578,7 @@
 								<div class="ym-shiori-top-actions-main">
 									<button type="button" id="ym-shiori-share-preview-btn" class="ym-shiori-flat-icon-btn" aria-label="共有" title="共有・印刷表示">${SHARE_SVG}</button>
 									<button type="button" class="ym-btn-secondary" data-open-gcal-export="1" style="padding:6px 10px; font-size:12px;">カレンダー保存 (.ics)</button>
+									<button type="button" class="ym-btn-secondary ym-shiori-print-btn" data-print-shiori="1">${PRINT_DOC_SVG}<span>PDF保存 / 印刷</span></button>
 									${!owner ? `<button type="button" class="ym-icon-btn ${state.likedPlanIds.has(Number(plan.id)) ? 'is-active' : ''}" data-like-shiori-code="${escapeHtml(plan.share_code)}" aria-label="いいね">${state.likedPlanIds.has(Number(plan.id)) ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${plan.likes_count || 0}</span></button>` : ''}
 									${!owner ? `<button type="button" class="ym-btn-primary" style="padding:7px 12px; font-size:12px;" data-clone-shiori-code="${escapeHtml(plan.share_code)}">コピーして使う</button>` : ''}
 									${owner ? `<button type="button" class="ym-btn-primary ym-shiori-save-btn" style="padding:7px 12px; font-size:12px;" data-enter-shiori-edit="1">編集する</button>` : ''}
@@ -9748,6 +9883,10 @@
 		});
 
 		document.getElementById('ym-share-print-btn').addEventListener('click', () => {
+			if (state.activeShiori) {
+				triggerShioriPrint(state.activeShiori);
+				return;
+			}
 			document.body.classList.add('ym-printing-shiori');
 			const cleanup = () => {
 				document.body.classList.remove('ym-printing-shiori');
@@ -9755,6 +9894,15 @@
 			window.addEventListener('afterprint', cleanup, { once: true });
 			window.print();
 			setTimeout(cleanup, 1500);
+		});
+
+		document.addEventListener('click', e => {
+			const printBtn = e.target && e.target.closest ? e.target.closest('[data-print-shiori]') : null;
+			if (printBtn && state.activeShiori) {
+				e.preventDefault();
+				e.stopPropagation();
+				triggerShioriPrint(state.activeShiori);
+			}
 		});
 
 		// メインパネル内イベント
