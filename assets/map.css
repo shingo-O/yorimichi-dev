@@ -669,16 +669,77 @@ body.ym-fullscreen-body #wpadminbar {
 	height: 36px;
 	filter: var(--ym-shadow-pin);
 	transform-origin: center bottom;
+	transform: translate(var(--ym-petal-x, 0px), var(--ym-petal-y, 0px));
 	transition: transform 0.16s ease, filter 0.16s ease;
 }
 
 .ym-map-pin-wrap:hover {
-	transform: scale(1.1);
+	transform: translate(var(--ym-petal-x, 0px), var(--ym-petal-y, 0px)) scale(1.1);
 }
 
 .ym-map-pin-wrap.is-selected {
-	transform: scale(1.32);
+	transform: translate(var(--ym-petal-x, 0px), var(--ym-petal-y, 0px)) scale(1.32);
 	filter: drop-shadow(0 4px 8px rgba(30, 58, 58, 0.35));
+}
+
+.ym-map-pin-wrap.is-petal-expanded {
+	animation: ym-petal-pop 0.18s ease-out;
+}
+
+@keyframes ym-petal-pop {
+	from {
+		opacity: 0;
+		transform: translate(0px, 0px) scale(0.7);
+	}
+	to {
+		opacity: 1;
+		transform: translate(var(--ym-petal-x, 0px), var(--ym-petal-y, 0px)) scale(1);
+	}
+}
+
+@keyframes ym-petal-pop-round {
+	from {
+		opacity: 0;
+		transform: translate(0px, 50%) scale(0.7);
+	}
+	to {
+		opacity: 1;
+		transform: translate(var(--ym-petal-x, 0px), calc(var(--ym-petal-y, 0px) + 50%)) scale(1);
+	}
+}
+
+.ym-map-cluster-pin {
+	pointer-events: auto;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 34px;
+	height: 34px;
+	padding: 0;
+	border-radius: 50%;
+	background-color: #333333;
+	color: #f7f7f7;
+	border: 2px solid #f7f7f7;
+	font-size: 12px;
+	font-weight: 700;
+	line-height: 1;
+	box-shadow: 0 2px 8px rgba(51, 51, 51, 0.32);
+	transform: translateY(50%);
+	transition: transform 0.16s ease, background-color 0.16s ease, width 0.16s ease, height 0.16s ease;
+}
+
+.ym-map-cluster-pin:hover {
+	transform: translateY(50%) scale(1.08);
+}
+
+.ym-map-cluster-pin.is-expanded {
+	width: 24px;
+	height: 24px;
+	background-color: #666666;
+	color: #f7f7f7;
+	border: 2px solid #f7f7f7;
+	font-size: 13px;
 }
 
 .ym-map-pin-wrap.is-venue {
@@ -8092,7 +8153,17 @@ body.ym-candidate-sheet-open {
 	font-weight: 700;
 	line-height: 1;
 	box-shadow: 0 2px 6px rgba(51, 51, 51, 0.35);
+	transform: translate(var(--ym-petal-x, 0px), calc(var(--ym-petal-y, 0px) + 50%));
+	transition: transform 0.18s ease;
 	cursor: pointer;
+}
+
+.ym-shiori-num-pin:hover {
+	transform: translate(var(--ym-petal-x, 0px), calc(var(--ym-petal-y, 0px) + 50%)) scale(1.1);
+}
+
+.ym-shiori-num-pin.is-selected {
+	transform: translate(var(--ym-petal-x, 0px), calc(var(--ym-petal-y, 0px) + 50%)) scale(1.2);
 }
 
 .ym-shiori-cand-pin {
@@ -8102,7 +8173,22 @@ body.ym-candidate-sheet-open {
 	background-color: #d97706;
 	border: 2px solid #333333;
 	box-shadow: 0 1px 4px rgba(51, 51, 51, 0.3);
+	transform: translate(var(--ym-petal-x, 0px), calc(var(--ym-petal-y, 0px) + 50%));
+	transition: transform 0.18s ease;
 	cursor: pointer;
+}
+
+.ym-shiori-cand-pin:hover {
+	transform: translate(var(--ym-petal-x, 0px), calc(var(--ym-petal-y, 0px) + 50%)) scale(1.15);
+}
+
+.ym-shiori-cand-pin.is-selected {
+	transform: translate(var(--ym-petal-x, 0px), calc(var(--ym-petal-y, 0px) + 50%)) scale(1.25);
+}
+
+.ym-shiori-num-pin.is-petal-expanded,
+.ym-shiori-cand-pin.is-petal-expanded {
+	animation: ym-petal-pop-round 0.18s ease-out;
 }
 
 .ym-shiori-dist-note {
@@ -8329,6 +8415,92 @@ body.ym-candidate-sheet-open {
 .ym-placing-cancel-btn:focus-visible {
 	outline: 2px solid #f7f7f7;
 	outline-offset: 2px;
+}
+
+/* しおり編集中の削除（ごみ箱）ボタンを赤線SVGフラットアイコンへ統一 */
+body.ym-fullscreen-body .ym-shiori-delete-icon-btn,
+body.ym-fullscreen-body .ym-shiori-edit-trash-btn,
+.ym-shiori-workspace .ym-shiori-delete-icon-btn,
+.ym-shiori-workspace .ym-shiori-edit-trash-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 36px;
+	min-height: 36px;
+	padding: 0;
+	border: none;
+	border-radius: 8px;
+	background: transparent;
+	color: #dc2626;
+	cursor: pointer;
+	flex-shrink: 0;
+	-webkit-tap-highlight-color: transparent;
+	transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+body.ym-fullscreen-body .ym-shiori-delete-icon-btn svg,
+body.ym-fullscreen-body .ym-shiori-edit-trash-btn svg,
+.ym-shiori-workspace .ym-shiori-delete-icon-btn svg,
+.ym-shiori-workspace .ym-shiori-edit-trash-btn svg {
+	width: 17px;
+	height: 17px;
+}
+
+body.ym-fullscreen-body .ym-shiori-delete-icon-btn:hover,
+body.ym-fullscreen-body .ym-shiori-delete-icon-btn:focus-visible,
+body.ym-fullscreen-body .ym-shiori-edit-trash-btn:hover,
+body.ym-fullscreen-body .ym-shiori-edit-trash-btn:focus-visible,
+.ym-shiori-workspace .ym-shiori-delete-icon-btn:hover,
+.ym-shiori-workspace .ym-shiori-delete-icon-btn:focus-visible,
+.ym-shiori-workspace .ym-shiori-edit-trash-btn:hover,
+.ym-shiori-workspace .ym-shiori-edit-trash-btn:focus-visible {
+	color: #b91c1c;
+	background-color: #fef2f2;
+}
+
+body.ym-fullscreen-body .ym-shiori-delete-icon-btn:focus-visible,
+body.ym-fullscreen-body .ym-shiori-edit-trash-btn:focus-visible,
+.ym-shiori-workspace .ym-shiori-delete-icon-btn:focus-visible,
+.ym-shiori-workspace .ym-shiori-edit-trash-btn:focus-visible {
+	outline: 2px solid #dc2626;
+	outline-offset: 2px;
+}
+
+/* しおり一覧カードの「地図に反映」トグルボタン ＆ アクティブ枠 */
+body.ym-fullscreen-body .ym-plan-map-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 38px;
+	min-height: 38px;
+	padding: 0;
+	border: none;
+	border-radius: 8px;
+	background: transparent;
+	color: #333333;
+	cursor: pointer;
+	flex-shrink: 0;
+	-webkit-tap-highlight-color: transparent;
+	transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+body.ym-fullscreen-body .ym-plan-map-btn:hover {
+	background-color: #e9e9e9;
+}
+
+body.ym-fullscreen-body .ym-plan-map-btn.is-active {
+	background-color: #333333;
+	color: #f7f7f7;
+}
+
+body.ym-fullscreen-body .ym-plan-map-btn:focus-visible {
+	outline: 2px solid #333333;
+	outline-offset: 2px;
+}
+
+body.ym-fullscreen-body .ym-plan-flat-item.is-map-preview-active {
+	border-color: #333333;
+	border-left: 3px solid #333333;
 }
 
 .ym-shiori-print-btn {

@@ -322,6 +322,7 @@
 		mypageShioriFullscreen: false,
 		mypageShioriDefaultExpandAll: false,
 		mypageShioriCollapsedDetailKeys: new Set(),
+		mapPreviewPlanId: 0,
 		shioriZoom: 60,
 		selectedShioriSlot: '',
 		shioriSaveState: '',
@@ -336,6 +337,10 @@
 		mainMap: null,
 		mainMarkers: [],
 		mainMarkersMap: new Map(),
+		mainClusterMarkers: [],
+		expandedClusterId: null,
+		mainMapZoomTimer: null,
+		lastClusterZoom: null,
 		lastPinSignature: '',
 		lastPinMapInstance: null,
 		mainPoiTempMarker: null,
@@ -2945,6 +2950,289 @@
 		}
 	}
 
+	const CLUSTER_PIXEL_RADIUS = 34;
+	const CLUSTER_ZOOM_DEBOUNCE_MS = 130;
+	const CLUSTER_MIN_COUNT = 4;
+	const PETAL_PAIR_OFFSET_PX = 20;
+	const PETAL_TRIO_RADIUS_PX = 23;
+	const CLUSTER_EXPAND_INNER_LIMIT = 8;
+	const CLUSTER_EXPAND_BASE_RADIUS_PX = 34;
+	const CLUSTER_EXPAND_RING1_COUNT = 6;
+	const CLUSTER_EXPAND_RING1_RADIUS_PX = 36;
+	const CLUSTER_EXPAND_RING2_COUNT = 14;
+	const CLUSTER_EXPAND_RING2_RADIUS_PX = 66;
+	const CLUSTER_EXPAND_RING3_RADIUS_PX = 94;
+
+	let cachedAdvancedMarkerClass = null;
+
+	function latLngToWorldPixel(lat, lng, zoom) {
+		const scale = 256 * Math.pow(2, zoom);
+		const x = ((lng + 180) / 360) * scale;
+		const sinLat = Math.sin((lat * Math.PI) / 180);
+		const clampedSin = Math.max(-0.9999, Math.min(0.9999, sinLat));
+		const y = (0.5 - Math.log((1 + clampedSin) / (1 - clampedSin)) / (4 * Math.PI)) * scale;
+		return { x, y };
+	}
+
+	function groupDenseMapPins(pins, zoom, radiusPx = CLUSTER_PIXEL_RADIUS) {
+		if (!Array.isArray(pins) || pins.length === 0) return [];
+		const safeZoom = Number.isFinite(Number(zoom)) ? Number(zoom) : 14;
+		const groups = [];
+
+		pins.forEach(pin => {
+			if (!pin || !Number.isFinite(Number(pin.lat)) || !Number.isFinite(Number(pin.lng))) return;
+			const lat = Number(pin.lat);
+			const lng = Number(pin.lng);
+			const pt = latLngToWorldPixel(lat, lng, safeZoom);
+
+			let matched = null;
+			let bestDist = Infinity;
+			for (let i = 0; i < groups.length; i += 1) {
+				const g = groups[i];
+				const dist = Math.hypot(pt.x - g.centerX, pt.y - g.centerY);
+				if (dist <= radiusPx && dist < bestDist) {
+					bestDist = dist;
+					matched = g;
+				}
+			}
+
+			if (matched) {
+				matched.items.push(pin);
+				const count = matched.items.length;
+				matched.sumLat += lat;
+				matched.sumLng += lng;
+				matched.sumX += pt.x;
+				matched.sumY += pt.y;
+				matched.anchorLat = matched.sumLat / count;
+				matched.anchorLng = matched.sumLng / count;
+				matched.centerX = matched.sumX / count;
+				matched.centerY = matched.sumY / count;
+			} else {
+				groups.push({
+					items: [pin],
+					sumLat: lat,
+					sumLng: lng,
+					sumX: pt.x,
+					sumY: pt.y,
+					anchorLat: lat,
+					anchorLng: lng,
+					centerX: pt.x,
+					centerY: pt.y
+				});
+			}
+		});
+
+		return groups.map(g => {
+			const keys = g.items.map(it => String(it.key || '')).sort();
+			return {
+				id: `cluster:${keys.join(',')}`,
+				anchorLat: g.anchorLat,
+				anchorLng: g.anchorLng,
+				items: g.items
+			};
+		});
+	}
+
+	function computePetalOffsets(count) {
+		if (count <= 1) return [{ x: 0, y: 0 }];
+		if (count === 2) {
+			return [
+				{ x: -PETAL_PAIR_OFFSET_PX, y: 0 },
+				{ x: PETAL_PAIR_OFFSET_PX, y: 0 }
+			];
+		}
+		if (count === 3) {
+			return [0, 1, 2].map(idx => {
+				const angle = -Math.PI / 2 + (idx * 2 * Math.PI) / 3;
+				return {
+					x: Math.round(Math.cos(angle) * PETAL_TRIO_RADIUS_PX * 10) / 10,
+					y: Math.round(Math.sin(angle) * PETAL_TRIO_RADIUS_PX * 10) / 10
+				};
+			});
+		}
+		if (count <= CLUSTER_EXPAND_INNER_LIMIT) {
+			const radius = CLUSTER_EXPAND_BASE_RADIUS_PX + (count - CLUSTER_MIN_COUNT) * 2;
+			return Array.from({ length: count }, (_, idx) => {
+				const angle = -Math.PI / 2 + (idx * 2 * Math.PI) / count;
+				return {
+					x: Math.round(Math.cos(angle) * radius * 10) / 10,
+					y: Math.round(Math.sin(angle) * radius * 10) / 10
+				};
+			});
+		}
+
+		// 9件以上は同心円（2重・超過分は3重）で重なりを防ぐ
+		const offsets = [];
+		const ringSpecs = [
+			{ cap: CLUSTER_EXPAND_RING1_COUNT, radius: CLUSTER_EXPAND_RING1_RADIUS_PX, phase: -Math.PI / 2 },
+			{ cap: CLUSTER_EXPAND_RING2_COUNT, radius: CLUSTER_EXPAND_RING2_RADIUS_PX, phase: -Math.PI / 2 + Math.PI / CLUSTER_EXPAND_RING2_COUNT },
+			{ cap: Math.max(1, count - CLUSTER_EXPAND_RING1_COUNT - CLUSTER_EXPAND_RING2_COUNT), radius: CLUSTER_EXPAND_RING3_RADIUS_PX, phase: -Math.PI / 2 }
+		];
+		let remaining = count;
+		for (let r = 0; r < ringSpecs.length && remaining > 0; r += 1) {
+			const spec = ringSpecs[r];
+			const n = Math.min(remaining, spec.cap);
+			for (let idx = 0; idx < n; idx += 1) {
+				const angle = spec.phase + (idx * 2 * Math.PI) / n;
+				offsets.push({
+					x: Math.round(Math.cos(angle) * spec.radius * 10) / 10,
+					y: Math.round(Math.sin(angle) * spec.radius * 10) / 10
+				});
+			}
+			remaining -= n;
+		}
+		return offsets;
+	}
+
+	function createClusterPinEl(count, isExpanded) {
+		const el = document.createElement('button');
+		el.type = 'button';
+		el.className = isExpanded ? 'ym-map-cluster-pin is-expanded' : 'ym-map-cluster-pin';
+		if (isExpanded) {
+			el.textContent = '×';
+			el.title = '閉じる';
+			el.setAttribute('aria-label', '展開したスポットを閉じる');
+		} else {
+			el.textContent = String(count);
+			el.title = `${count}件のスポットを展開`;
+			el.setAttribute('aria-label', `${count}件のスポットを展開`);
+		}
+		return el;
+	}
+
+	function setMarkerPetalOffset(marker, xPx, yPx, isPetalItem, isClusterExpanded) {
+		if (!marker || !marker.content) return;
+		const el = marker.content;
+		el.style.setProperty('--ym-petal-x', `${xPx}px`);
+		el.style.setProperty('--ym-petal-y', `${yPx}px`);
+		el.classList.toggle('is-petal-item', Boolean(isPetalItem));
+		el.classList.toggle('is-petal-expanded', Boolean(isClusterExpanded));
+	}
+
+	function clearMainClusterMarkers() {
+		state.mainClusterMarkers.forEach(m => {
+			m.map = null;
+		});
+		state.mainClusterMarkers = [];
+	}
+
+	function applyMainMapPinClustering() {
+		if (!state.mainMap) return;
+		clearMainClusterMarkers();
+
+		const zoom = Number(state.mainMap.getZoom() || 14);
+		state.lastClusterZoom = zoom;
+
+		const clusterable = [];
+		state.mainMarkersMap.forEach((marker, key) => {
+			if (!marker) return;
+			const origLat = Number(marker._ymOrigLat || 0);
+			const origLng = Number(marker._ymOrigLng || 0);
+			// 会場ピンは常に独立表示とし、まとめピンへ吸収しない
+			if (marker._ymPinType === 'venue') {
+				marker.position = { lat: origLat, lng: origLng };
+				marker.map = state.mainMap;
+				marker._ymClusterExpanded = false;
+				marker._ymExpandedZIndex = null;
+				setMarkerPetalOffset(marker, 0, 0, false, false);
+				return;
+			}
+			clusterable.push({
+				key,
+				lat: origLat,
+				lng: origLng,
+				marker
+			});
+		});
+
+		const groups = groupDenseMapPins(clusterable, zoom, CLUSTER_PIXEL_RADIUS);
+		const AdvMarker = cachedAdvancedMarkerClass;
+		const collisionBehavior = getMarkerCollisionBehavior();
+
+		groups.forEach(group => {
+			const count = group.items.length;
+			if (count === 1) {
+				const item = group.items[0];
+				item.marker.position = { lat: item.lat, lng: item.lng };
+				item.marker.map = state.mainMap;
+				item.marker._ymClusterExpanded = false;
+				item.marker._ymExpandedZIndex = null;
+				setMarkerPetalOffset(item.marker, 0, 0, false, false);
+				return;
+			}
+
+			if (count < CLUSTER_MIN_COUNT) {
+				// 2〜3個は最初から花びら状に展開表示
+				const offsets = computePetalOffsets(count);
+				group.items.forEach((item, idx) => {
+					const offset = offsets[idx] || { x: 0, y: 0 };
+					item.marker.position = { lat: group.anchorLat, lng: group.anchorLng };
+					item.marker.map = state.mainMap;
+					item.marker._ymClusterExpanded = false;
+					item.marker._ymExpandedZIndex = null;
+					setMarkerPetalOffset(item.marker, offset.x, offset.y, true, false);
+				});
+				return;
+			}
+
+			const isExpanded = state.expandedClusterId === group.id;
+			if (AdvMarker) {
+				const clusterMarker = new AdvMarker({
+					position: { lat: group.anchorLat, lng: group.anchorLng },
+					map: state.mainMap,
+					title: isExpanded ? '閉じる' : `${count}件のスポットを展開`,
+					zIndex: isExpanded ? 420 : 280,
+					collisionBehavior,
+					gmpClickable: true,
+					content: createClusterPinEl(count, isExpanded)
+				});
+				clusterMarker.addListener('gmp-click', () => {
+					state.expandedClusterId = isExpanded ? null : group.id;
+					applyMainMapPinClustering();
+				});
+				state.mainClusterMarkers.push(clusterMarker);
+			}
+
+			if (isExpanded) {
+				const offsets = computePetalOffsets(count);
+				group.items.forEach((item, idx) => {
+					const offset = offsets[idx] || { x: 0, y: 0 };
+					item.marker.position = { lat: group.anchorLat, lng: group.anchorLng };
+					item.marker.map = state.mainMap;
+					item.marker._ymClusterExpanded = true;
+					item.marker._ymExpandedZIndex = 450 + idx;
+					setMarkerPetalOffset(item.marker, offset.x, offset.y, true, true);
+				});
+			} else {
+				group.items.forEach(item => {
+					item.marker.map = null;
+					item.marker._ymClusterExpanded = false;
+					item.marker._ymExpandedZIndex = null;
+					setMarkerPetalOffset(item.marker, 0, 0, false, false);
+				});
+			}
+		});
+
+		syncSelectedMapPinUi();
+	}
+
+	function scheduleMainMapClusterRefresh() {
+		if (!state.mainMap) return;
+		if (state.mainMapZoomTimer) {
+			clearTimeout(state.mainMapZoomTimer);
+		}
+		state.mainMapZoomTimer = setTimeout(() => {
+			state.mainMapZoomTimer = null;
+			if (!state.mainMap) return;
+			const nextZoom = Number(state.mainMap.getZoom() || 14);
+			if (state.lastClusterZoom !== null && Math.round(nextZoom * 10) === Math.round(state.lastClusterZoom * 10)) {
+				return;
+			}
+			state.expandedClusterId = null;
+			applyMainMapPinClustering();
+		}, CLUSTER_ZOOM_DEBOUNCE_MS);
+	}
+
 	function syncSelectedMapPinUi() {
 		const sel = state.selectedPin;
 		const applyToMarker = m => {
@@ -2955,7 +3243,13 @@
 				(sel.type === 'poi' || Number(m._ymPinId) === Number(sel.id))
 			);
 			m.content.classList.toggle('is-selected', isMatch);
-			m.zIndex = isMatch ? 500 : (m._ymBaseZIndex || 100);
+			if (isMatch) {
+				m.zIndex = 500;
+			} else if (m._ymClusterExpanded) {
+				m.zIndex = m._ymExpandedZIndex || 450;
+			} else {
+				m.zIndex = m._ymBaseZIndex || 100;
+			}
 		};
 		state.mainMarkers.forEach(applyToMarker);
 		if (state.mainPoiTempMarker) {
@@ -3163,6 +3457,9 @@
 			m.map = null;
 		});
 		state.mainMarkersMap.clear();
+		clearMainClusterMarkers();
+		state.expandedClusterId = null;
+		state.lastClusterZoom = null;
 		state.mainMarkers = [];
 		state.lastPinSignature = '';
 		state.lastPinMapInstance = null;
@@ -3179,8 +3476,16 @@
 			clickableIcons: true
 		});
 
+		state.mainMap.addListener('zoom_changed', () => {
+			scheduleMainMapClusterRefresh();
+		});
+
 		state.mainMap.addListener('click', async ev => {
 			if (!ev.placeId) {
+				if (state.expandedClusterId) {
+					state.expandedClusterId = null;
+					applyMainMapPinClustering();
+				}
 				closeMainSpotDrawer();
 				return;
 			}
@@ -3213,6 +3518,25 @@
 	const ARROW_DOWN_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>';
 	const EXT_LINK_SVG = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>';
 	const PRINT_DOC_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>';
+	const MAP_PIN_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>';
+
+	function isGoodsShioriItem(it) {
+		if (!it) return false;
+		const itemType = String(it.item_type || '').toLowerCase();
+		const cat = String(it.category || '').toLowerCase();
+		if (itemType === 'goods' || cat === 'goods') return true;
+		const title = String(it.custom_title || '').trim();
+		return Boolean(title && /(?:グッズ|物販)/.test(title));
+	}
+
+	function getMapPreviewPlanById(planId) {
+		const pid = Number(planId || 0);
+		if (pid <= 0) return null;
+		const myPlans = (state.mypageData && Array.isArray(state.mypageData.plans)) ? state.mypageData.plans : [];
+		return myPlans.find(p => Number(p.id) === pid)
+			|| (state.publicPlans || []).find(p => Number(p.id) === pid)
+			|| null;
+	}
 
 	function buildGoogleMapsSearchUrl(info) {
 		if (!info) return '';
@@ -3483,9 +3807,13 @@
 
 		const isShioriDetailMapMode = state.activeTab === 'plans' && Boolean(state.activeShiori);
 		const isShioriEditMapMode = isShioriDetailMapMode && isShioriEditing();
-		if (isShioriDetailMapMode) {
+		const listPreviewPlan = (!isShioriDetailMapMode && state.activeTab === 'plans' && Number(state.mapPreviewPlanId) > 0)
+			? getMapPreviewPlanById(state.mapPreviewPlanId)
+			: null;
+		const shioriPlanForPins = isShioriDetailMapMode ? state.activeShiori : listPreviewPlan;
+		if (shioriPlanForPins) {
 			isQuestionFocusMode = true;
-			targetVenue = getVenueById(state.activeShiori.venue_id) || targetVenue;
+			targetVenue = getVenueById(shioriPlanForPins.venue_id) || targetVenue;
 			spotsToPin = [];
 		} else if (state.activeTab === 'questions' && Number(state.expandedQuestionId) > 0) {
 			const expandedQ = getQuestionById(state.expandedQuestionId);
@@ -3542,9 +3870,9 @@
 		});
 
 		const shioriPinPoints = [];
-		if (isShioriDetailMapMode && state.activeShiori) {
-			const activePlan = state.activeShiori;
-			const showAllDays = !isShioriEditMapMode && state.shioriViewMode === 'matrix';
+		if (shioriPlanForPins) {
+			const activePlan = shioriPlanForPins;
+			const showAllDays = Boolean(listPreviewPlan) || (!isShioriEditMapMode && state.shioriViewMode === 'matrix');
 			const scheduledItems = (activePlan.items || [])
 				.filter(it => {
 					if (!it || isShioriItemCandidate(it) || !it.custom_time) return false;
@@ -3562,10 +3890,12 @@
 				const sp = resolveShioriItemSpot(it);
 				const info = resolveShioriItemCoords(it, sp, activePlan);
 				if (!info) return;
-				seqNum += 1;
+				// 別場所座標を持たず会場座標へフォールバックしたグッズ予定はピン除外（欠番なしで採番）
+				if (isGoodsShioriItem(it) && info.isVenueFallback) return;
 				const coordSig = `${info.lat.toFixed(5)},${info.lng.toFixed(5)}`;
 				if (scheduledCoordKeys.has(coordSig)) return;
 				scheduledCoordKeys.add(coordSig);
+				seqNum += 1;
 				shioriPinPoints.push({ lat: info.lat, lng: info.lng });
 				const timePrefix = it.custom_time ? `${it.custom_time} ` : '';
 				const pinTitle = `${seqNum}. ${timePrefix}${info.name}`;
@@ -3679,8 +4009,12 @@
 		}
 
 		const { AdvancedMarkerElement } = await google.maps.importLibrary('marker');
+		cachedAdvancedMarkerClass = AdvancedMarkerElement;
 		if (seq !== refreshPinsSeq) return;
 		const collisionBehavior = getMarkerCollisionBehavior();
+
+		state.expandedClusterId = null;
+		clearMainClusterMarkers();
 
 		if (state.lastPinMapInstance !== state.mainMap) {
 			state.mainMarkersMap.forEach(m => {
@@ -3730,6 +4064,8 @@
 			marker._ymPinId = entry.id;
 			marker._ymBaseZIndex = entry.baseZ;
 			marker._ymPinSig = entry.pinSig;
+			marker._ymOrigLat = entry.lat;
+			marker._ymOrigLng = entry.lng;
 			marker.addListener('gmp-click', onClick);
 			state.mainMarkersMap.set(key, marker);
 		});
@@ -3738,7 +4074,7 @@
 		state.lastPinSignature = nextSignature;
 		state.lastPinMapInstance = state.mainMap;
 
-		if (isShioriDetailMapMode && !state.mapCollapsed && shioriPinPoints.length > 0 && window.google && window.google.maps) {
+		if (shioriPlanForPins && !state.mapCollapsed && shioriPinPoints.length > 0 && window.google && window.google.maps) {
 			if (shioriPinPoints.length >= 2) {
 				const bounds = new window.google.maps.LatLngBounds();
 				shioriPinPoints.forEach(pt => bounds.extend(pt));
@@ -3752,7 +4088,7 @@
 		} else if (targetVenue && targetVenue.lat && isQuestionFocusMode) {
 			state.mainMap.panTo({ lat: Number(targetVenue.lat), lng: Number(targetVenue.lng) });
 		}
-		syncSelectedMapPinUi();
+		applyMainMapPinClustering();
 	}
 
 	function getFilteredSpots() {
@@ -5274,13 +5610,19 @@
 		const previewHtml = `<div class="ym-plan-flat-preview">${scheduleHtml}</div>`;
 
 		const daysAccent = getPlanDaysAccentKey(pl.days_count);
+		const isMapPreviewActive = Number(pl.id) > 0 && Number(state.mapPreviewPlanId) === Number(pl.id);
+		const mapPreviewBtnHtml = Number(pl.id) > 0
+			? `<button type="button" class="ym-plan-map-btn ${isMapPreviewActive ? 'is-active' : ''}" data-map-preview-plan-id="${pl.id}" data-map-preview-plan-code="${escapeHtml(code)}" aria-label="${isMapPreviewActive ? '地図表示を解除' : '地図に表示'}" title="${isMapPreviewActive ? '地図表示を解除' : '地図に表示'}" aria-pressed="${isMapPreviewActive ? 'true' : 'false'}">${MAP_PIN_SVG}</button>`
+			: '';
+
 		if (isMine) {
 			const displayTitle = formatPlanDisplayTitle(pl, showVenueName ? venueTitle : '');
 			return `
-				<section class="ym-plan-flat-item">
+				<section class="ym-plan-flat-item ${isMapPreviewActive ? 'is-map-preview-active' : ''}">
 					<div class="ym-plan-mine-title-row">
 						<h3 class="ym-plan-flat-title ym-plan-flat-head" data-days-accent="${daysAccent}">${escapeHtml(displayTitle)}</h3>
 						<div class="ym-plan-mine-icon-actions">
+							${mapPreviewBtnHtml}
 							<button type="button" class="ym-plan-mine-action-btn is-edit" data-edit-shiori-code="${escapeHtml(code)}" aria-label="編集" title="編集">${EDIT_PEN_SVG}</button>
 							${Number(pl.id) > 0 ? `<button type="button" class="ym-plan-mine-action-btn is-delete ym-plan-trash-btn" data-request-delete-shiori="${pl.id}" data-delete-shiori-code="${escapeHtml(code)}" data-delete-shiori-title="${escapeHtml(pl.title)}" aria-label="削除" title="削除">${TRASH_SVG}</button>` : ''}
 						</div>
@@ -5294,6 +5636,7 @@
 		}
 
 		const actionsHtml = `
+			${mapPreviewBtnHtml}
 			<button type="button" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;" data-clone-shiori-code="${escapeHtml(code)}">コピーして使う</button>
 			<button type="button" class="ym-icon-btn ym-icon-btn-sm ${isLiked ? 'is-active' : ''}" data-like-shiori-code="${escapeHtml(code)}" aria-label="いいね">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${pl.likes_count || 0}</span></button>
 			<details class="ym-more-menu" data-stop-card-click="1">
@@ -5306,7 +5649,7 @@
 		`;
 
 		return `
-			<section class="ym-plan-flat-item">
+			<section class="ym-plan-flat-item ${isMapPreviewActive ? 'is-map-preview-active' : ''}">
 				<div class="ym-plan-flat-head">
 					<div class="ym-plan-flat-meta">${escapeHtml(metaParts.join(' / '))}</div>
 					<h3 class="ym-plan-flat-title" data-days-accent="${daysAccent}">${escapeHtml(pl.title)}</h3>
@@ -6375,7 +6718,7 @@
 									${placeUrl ? `<a href="${placeUrl}" target="_blank" rel="noopener noreferrer" class="ym-shiori-route-link" style="margin:0;">Googleマップ ↗</a>` : ''}
 									${routeUrl ? `<a href="${routeUrl}" target="_blank" rel="noopener noreferrer" class="ym-shiori-route-link" style="margin:0;">経路 ↗</a>` : ''}
 									${buildGcalItemLinkHtml(plan, it, spot, true)}
-									${(owner && !isProtected) ? `<button type="button" class="ym-shiori-cancel-item-btn" data-cancel-shiori-item-key="${escapeHtml(itemKey)}">${(sid > 0 || isGoods) ? '候補に戻す' : '予定を削除'}</button>` : ''}
+									${(owner && !isProtected) ? ((sid > 0 || isGoods) ? `<button type="button" class="ym-shiori-cancel-item-btn" data-cancel-shiori-item-key="${escapeHtml(itemKey)}">候補に戻す</button>` : `<button type="button" class="ym-shiori-edit-trash-btn" data-cancel-shiori-item-key="${escapeHtml(itemKey)}" aria-label="予定を削除" title="予定を削除">${TRASH_SVG}</button>`) : ''}
 								</div>
 							</div>
 							${officialTimeNote}
@@ -8005,6 +8348,7 @@
 	async function enterMypageView(pushHistory = true) {
 		markWelcomeSeen();
 		state.returnToSpotContext = null;
+		state.mapPreviewPlanId = 0;
 		state.viewMode = 'mypage';
 		closeMainSpotDrawer();
 		if (pushHistory) {
@@ -8843,6 +9187,7 @@
 		document.getElementById('ym-venue-select').addEventListener('change', async e => {
 			state.selectedVenueId = Number(e.target.value || 0);
 			state.returnToSpotContext = null;
+			state.mapPreviewPlanId = 0;
 			closeMainSpotDrawer();
 			const v = getVenueById(state.selectedVenueId);
 			if (state.mainMap && v && v.lat) {
@@ -8894,6 +9239,7 @@
 			}
 			state.activeTab = nextTab;
 			state.returnToSpotContext = null;
+			state.mapPreviewPlanId = 0;
 			closeMainSpotDrawer();
 			syncTabButtons();
 			await refreshMainMapPins();
@@ -11153,6 +11499,35 @@
 				return;
 			}
 
+			const mapPreviewBtn = e.target.closest('[data-map-preview-plan-id]');
+			if (mapPreviewBtn) {
+				e.preventDefault();
+				e.stopPropagation();
+				const pid = Number(mapPreviewBtn.dataset.mapPreviewPlanId || 0);
+				const code = String(mapPreviewBtn.dataset.mapPreviewPlanCode || '').trim();
+				if (pid <= 0) return;
+				if (Number(state.mapPreviewPlanId) === pid) {
+					state.mapPreviewPlanId = 0;
+					await refreshMainMapPins();
+					renderActivePanel();
+					return;
+				}
+				state.mapPreviewPlanId = pid;
+				const targetPlan = getMapPreviewPlanById(pid);
+				if (targetPlan && !Array.isArray(targetPlan.items) && Number(targetPlan.item_count || 0) > 0 && code) {
+					try {
+						const res = await apiFetch(`/shiori/${encodeURIComponent(code)}`, { method: 'GET' });
+						if (res && res.plan) {
+							upsertMyPlanInState(res.plan);
+						}
+					} catch (err) {}
+				}
+				await ensureMapVisible({ openMapIfCollapsed: true });
+				await refreshMainMapPins();
+				renderActivePanel();
+				return;
+			}
+
 			const editShioriBtn = e.target.closest('[data-edit-shiori-code]');
 			if (editShioriBtn) {
 				e.stopPropagation();
@@ -11356,63 +11731,7 @@
 					const editedCode = state.activeShiori ? String(state.activeShiori.share_code || '') : '';
 					const ok = await flushActiveShioriEdits(rootEl);
 					if (!ok) return;
-
-					// 未ログインのゲストしおり、または公開設定確認済みの2回目以降は確認モーダルをスキップして終了
-					if (!(state.auth && state.auth.user) || hasShioriPublishPrompted(editedCode)) {
-						await completeExitEdit(editedCode, '編集を終了しました（保存済み）');
-						return;
-					}
-
-					// ログインユーザーは公開設定を確認して保存・終了
-					let finishModal = document.getElementById('ym-shiori-finish-modal');
-					if (!finishModal) {
-						finishModal = document.createElement('div');
-						finishModal.id = 'ym-shiori-finish-modal';
-						finishModal.className = 'ym-modal-backdrop';
-						finishModal.innerHTML = `
-							<div class="ym-modal" style="max-width:360px;">
-								<div class="ym-modal-header">
-									<h2 class="ym-modal-title">保存して編集を終える</h2>
-									<button type="button" class="ym-close-btn" data-finish-modal-close="1" aria-label="閉じる">×</button>
-								</div>
-								<p style="font-size:12.5px; color:var(--ym-color-text-muted); margin:0 0 14px; line-height:1.5;">
-									このしおりを「みんなのしおり」へ公開しますか？<br>（あとからマイページでもいつでも切り替えられます）
-								</p>
-								<div style="display:flex; flex-direction:column; gap:8px;">
-									<button type="button" class="ym-btn-primary" id="ym-finish-save-private-btn">非公開で保存して終了</button>
-									<button type="button" class="ym-btn-secondary" id="ym-finish-save-public-btn">公開して保存・終了</button>
-								</div>
-							</div>
-						`;
-						document.body.appendChild(finishModal);
-					}
-					finishModal.classList.add('open');
-
-					const closeFinishModal = () => finishModal.classList.remove('open');
-					const runFinalize = async (nextPublic) => {
-						closeFinishModal();
-						if (!state.activeShiori) return;
-						markShioriPublishPrompted(editedCode);
-						if (Number(state.activeShiori.is_public ? 1 : 0) !== nextPublic) {
-							state.activeShiori.is_public = nextPublic;
-							markActiveShioriDirty();
-							await persistActiveShioriImmediate();
-						}
-						await completeExitEdit(
-							editedCode,
-							nextPublic ? '公開して保存・終了しました' : '非公開で保存して終了しました'
-						);
-					};
-
-					const privBtn = document.getElementById('ym-finish-save-private-btn');
-					const pubBtn = document.getElementById('ym-finish-save-public-btn');
-					const closeBtn = finishModal.querySelector('[data-finish-modal-close]');
-					if (privBtn) privBtn.onclick = () => runFinalize(0);
-					if (pubBtn) pubBtn.onclick = () => runFinalize(1);
-					if (closeBtn) closeBtn.onclick = closeFinishModal;
-					finishModal.onclick = ev => {
-						if (ev.target === finishModal) closeFinishModal();
-					};
+					await completeExitEdit(editedCode, '編集を終了しました（保存済み）');
 				});
 				return;
 			}
