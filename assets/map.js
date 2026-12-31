@@ -3115,31 +3115,9 @@
 		state.mainClusterMarkers = [];
 	}
 
-	function isMapPinClusteringEnabled() {
-		return state.activeTab === 'plans'
-			&& !state.activeShiori
-			&& Number(state.mapPreviewPlanId) > 0;
-	}
-
 	function applyMainMapPinClustering() {
 		if (!state.mainMap) return;
 		clearMainClusterMarkers();
-
-		if (!isMapPinClusteringEnabled()) {
-			state.expandedClusterId = null;
-			state.lastClusterZoom = null;
-			state.mainMarkersMap.forEach(marker => {
-				if (!marker) return;
-				marker.position = { lat: Number(marker._ymOrigLat || 0), lng: Number(marker._ymOrigLng || 0) };
-				marker.map = state.mainMap;
-				marker._ymClusterGroupId = null;
-				marker._ymClusterExpanded = false;
-				marker._ymExpandedZIndex = null;
-				setMarkerPetalOffset(marker, 0, 0, 0, false, false);
-			});
-			syncSelectedMapPinUi();
-			return;
-		}
 
 		const zoom = Number(state.mainMap.getZoom() || 14);
 		state.lastClusterZoom = zoom;
@@ -3238,13 +3216,13 @@
 	}
 
 	function scheduleMainMapClusterRefresh() {
-		if (!state.mainMap || !isMapPinClusteringEnabled()) return;
+		if (!state.mainMap) return;
 		if (state.mainMapZoomTimer) {
 			clearTimeout(state.mainMapZoomTimer);
 		}
 		state.mainMapZoomTimer = setTimeout(() => {
 			state.mainMapZoomTimer = null;
-			if (!state.mainMap || !isMapPinClusteringEnabled()) return;
+			if (!state.mainMap) return;
 			const nextZoom = Number(state.mainMap.getZoom() || 14);
 			if (state.lastClusterZoom !== null && Math.round(nextZoom * 10) === Math.round(state.lastClusterZoom * 10)) {
 				return;
@@ -3315,7 +3293,7 @@
 				return Math.abs(Number(m._ymOrigLat || 0) - info.lat) < 0.00005 && Math.abs(Number(m._ymOrigLng || 0) - info.lng) < 0.00005;
 			});
 
-		if (isMapPinClusteringEnabled() && matchedMarker && matchedMarker._ymClusterGroupId && !matchedMarker.map) {
+		if (matchedMarker && matchedMarker._ymClusterGroupId && !matchedMarker.map) {
 			state.expandedClusterId = matchedMarker._ymClusterGroupId;
 			applyMainMapPinClustering();
 		}
@@ -4193,11 +4171,7 @@
 			if (targetVenue && targetVenue.lat && isQuestionFocusMode) {
 				state.mainMap.panTo({ lat: Number(targetVenue.lat), lng: Number(targetVenue.lng) });
 			}
-			if (!isMapPinClusteringEnabled() && (state.mainClusterMarkers.length > 0 || state.expandedClusterId)) {
-				applyMainMapPinClustering();
-			} else {
-				syncSelectedMapPinUi();
-			}
+			syncSelectedMapPinUi();
 			return;
 		}
 
