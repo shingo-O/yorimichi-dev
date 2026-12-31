@@ -709,6 +709,55 @@ function ym_handle_admin_post_action(): void {
 			}
 			break;
 
+		case 'refresh_venue_coords':
+			$lock_key = 'ym_venue_coords_sync_lock';
+			if ( get_transient( $lock_key ) ) {
+				ym_set_admin_notice( 'error', '会場座標の再取得を実行中です。多重送信防止のため少し待ってから再度お試しください。' );
+				break;
+			}
+			if ( ! class_exists( 'YM_Places_Client' ) || ! method_exists( 'YM_Places_Client', 'refresh_tour_venue_coordinates' ) ) {
+				ym_set_admin_notice( 'error', 'YM_Places_Client::refresh_tour_venue_coordinates() が見つかりません。' );
+				break;
+			}
+			set_transient( $lock_key, '1', 30 );
+			$mode    = sanitize_key( wp_unslash( $_POST['ym_venue_coords_mode'] ?? 'dry_run' ) );
+			$dry_run = ( 'apply' !== $mode );
+			$report  = YM_Places_Client::refresh_tour_venue_coordinates( $dry_run );
+			delete_transient( $lock_key );
+
+			if ( ! empty( $report['error'] ) ) {
+				ym_set_admin_notice( 'error', (string) $report['error'] );
+				break;
+			}
+			set_transient( 'ym_venue_coords_report_' . get_current_user_id(), $report, 30 * MINUTE_IN_SECONDS );
+			$sum = $report['summary'] ?? array();
+			if ( $dry_run ) {
+				ym_set_admin_notice(
+					'success',
+					sprintf(
+						'全%d会場の座標ドライランを完了しました（更新候補: %d件 / 変化なし: %d件 / 要確認スキップ: %d件 / 失敗: %d件）。DBは未更新です。',
+						(int) ( $sum['total'] ?? 0 ),
+						(int) ( $sum['updated'] ?? 0 ),
+						(int) ( $sum['unchanged'] ?? 0 ),
+						(int) ( $sum['review_skip'] ?? 0 ),
+						(int) ( $sum['failed'] ?? 0 )
+					)
+				);
+			} else {
+				ym_set_admin_notice(
+					'success',
+					sprintf(
+						'全%d会場の座標を再取得しDB・キャッシュを更新しました（更新済: %d件 / 変化なし: %d件 / 要確認スキップ: %d件 / 失敗: %d件）。',
+						(int) ( $sum['total'] ?? 0 ),
+						(int) ( $sum['updated'] ?? 0 ),
+						(int) ( $sum['unchanged'] ?? 0 ),
+						(int) ( $sum['review_skip'] ?? 0 ),
+						(int) ( $sum['failed'] ?? 0 )
+					)
+				);
+			}
+			break;
+
 		case 'send_test_abuse_email':
 			$to = sanitize_email( (string) get_option( 'ym_abuse_notify_email', '' ) );
 			if ( '' === $to || ! is_email( $to ) ) {
@@ -1331,6 +1380,73 @@ function ym_render_settings_page(): void {
 				<?php ym_render_hidden_action_fields( 'seed_tour_venues', $active_tab, $filter, $paged ); ?>
 				<button type="submit" class="button button-secondary">会場マスターを同期する</button>
 			</form>
+
+			<hr class="ym-admin-sep">
+
+			<h3>A-2. 全23会場の座標を Google Places API で再取得（手動実行のみ）</h3>
+			<p class="description"><code>data/tour-2027-venues.json</code> の全23会場について、サーバー用APIキーで最新座標（<code>lat</code> / <code>lng</code>）を取得します（1回の実行で23リクエスト・自動定期実行なし）。旧座標から 500m を超えるズレがある会場は誤ヒット防止のため自動上書きをスキップします。</p>
+			<form method="post" action="<?php echo esc_url( $admin_post_url ); ?>" class="ym-admin-action-row">
+				<?php ym_render_hidden_action_fields( 'refresh_venue_coords', $active_tab, $filter, $paged ); ?>
+				<button type="submit" name="ym_venue_coords_mode" value="dry_run" class="button button-secondary">ドライラン（差分確認のみ・DB未更新）</button>
+				<button type="submit" name="ym_venue_coords_mode" value="apply" class="button button-primary">座標を取得してDB・キャッシュを更新</button>
+			</form>
+			<?php
+			$venue_coords_report = get_transient( 'ym_venue_coords_report_' . get_current_user_id() );
+			if ( is_array( $venue_coords_report ) && ! empty( $venue_coords_report['rows'] ) ) :
+				$vc_summary = $venue_coords_report['summary'] ?? array();
+				$vc_dry     = ! empty( $venue_coords_report['dry_run'] );
+				?>
+				<div style="margin-top:12px;">
+					<p class="description">
+						<strong>実行結果（<?php echo esc_html( (string) ( $venue_coords_report['executed_at'] ?? '' ) ); ?> / <?php echo $vc_dry ? 'ドライラン' : 'DB更新済'; ?>）:</strong>
+						全<?php echo esc_html( (string) ( $vc_summary['total'] ?? 0 ) ); ?>件（<?php echo $vc_dry ? '更新候補' : '更新済'; ?>: <?php echo esc_html( (string) ( $vc_summary['updated'] ?? 0 ) ); ?> / 変化なし: <?php echo esc_html( (string) ( $vc_summary['unchanged'] ?? 0 ) ); ?> / 要確認スキップ: <?php echo esc_html( (string) ( $vc_summary['review_skip'] ?? 0 ) ); ?> / 失敗: <?php echo esc_html( (string) ( $vc_summary['failed'] ?? 0 ) ); ?>）
+					</p>
+					<table class="widefat striped" style="margin-top:8px;">
+						<thead>
+							<tr>
+								<th>会場名</th>
+								<th>ヒットしたGoogle施設名</th>
+								<th>旧座標（lat, lng）</th>
+								<th>新座標（lat, lng）</th>
+								<th>移動距離（m）</th>
+								<th>ステータス</th>
+							</tr>
+						</thead>
+						<tbody>
+							<?php foreach ( $venue_coords_report['rows'] as $row ) : ?>
+								<tr>
+									<td><?php echo esc_html( (string) ( $row['title'] ?? '' ) ); ?></td>
+									<td>
+										<?php echo esc_html( (string) ( $row['google_name'] ?? '-' ) ); ?>
+										<?php if ( ! empty( $row['google_address'] ) ) : ?>
+											<br><small style="color:#666666;"><?php echo esc_html( (string) $row['google_address'] ); ?></small>
+										<?php endif; ?>
+									</td>
+									<td><code><?php echo esc_html( sprintf( '%.7f, %.7f', (float) ( $row['old_lat'] ?? 0 ), (float) ( $row['old_lng'] ?? 0 ) ) ); ?></code></td>
+									<td>
+										<?php if ( null !== ( $row['new_lat'] ?? null ) && null !== ( $row['new_lng'] ?? null ) ) : ?>
+											<code><?php echo esc_html( sprintf( '%.7f, %.7f', (float) $row['new_lat'], (float) $row['new_lng'] ) ); ?></code>
+										<?php else : ?>
+											-
+										<?php endif; ?>
+									</td>
+									<td>
+										<?php echo null !== ( $row['distance_m'] ?? null ) ? esc_html( number_format( (float) $row['distance_m'], 1 ) . ' m' ) : '-'; ?>
+									</td>
+									<td><strong><?php echo esc_html( (string) ( $row['status_label'] ?? '' ) ); ?></strong></td>
+								</tr>
+							<?php endforeach; ?>
+						</tbody>
+					</table>
+
+					<?php if ( ! empty( $venue_coords_report['export_json'] ) ) : ?>
+						<div style="margin-top:12px;">
+							<label for="ym-venue-coords-export-json"><strong><code>data/tour-2027-venues.json</code> 書き戻し用JSON（読み取り専用・コピーしてローカルへ反映）</strong></label>
+							<textarea id="ym-venue-coords-export-json" readonly rows="12" class="large-text code" style="margin-top:4px;"><?php echo esc_textarea( (string) $venue_coords_report['export_json'] ); ?></textarea>
+						</div>
+					<?php endif; ?>
+				</div>
+			<?php endif; ?>
 
 			<hr class="ym-admin-sep">
 

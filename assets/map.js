@@ -3519,6 +3519,7 @@
 	const EXT_LINK_SVG = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>';
 	const PRINT_DOC_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>';
 	const MAP_PIN_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>';
+	const COPY_SHIORI_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
 
 	function isGoodsShioriItem(it) {
 		if (!it) return false;
@@ -5635,10 +5636,11 @@
 			`;
 		}
 
+		const likesCount = Number(pl.likes_count || 0);
 		const actionsHtml = `
 			${mapPreviewBtnHtml}
-			<button type="button" class="ym-btn-secondary" style="padding:5px 10px; font-size:12px;" data-clone-shiori-code="${escapeHtml(code)}">コピーして使う</button>
-			<button type="button" class="ym-icon-btn ym-icon-btn-sm ${isLiked ? 'is-active' : ''}" data-like-shiori-code="${escapeHtml(code)}" aria-label="いいね">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${pl.likes_count || 0}</span></button>
+			<button type="button" class="ym-plan-flat-icon-btn ym-plan-copy-btn" data-clone-shiori-code="${escapeHtml(code)}" data-stop-card-click="1" aria-label="コピーして使う" title="コピーして使う">${COPY_SHIORI_SVG}</button>
+			<button type="button" class="ym-plan-flat-icon-btn ym-plan-like-btn ${isLiked ? 'is-active' : ''}" data-like-shiori-code="${escapeHtml(code)}" data-stop-card-click="1" aria-label="${isLiked ? 'いいねを解除' : 'いいね'}" title="${isLiked ? 'いいねを解除' : 'いいね'}" aria-pressed="${isLiked ? 'true' : 'false'}">${isLiked ? HEART_FILLED_SVG : HEART_OUTLINE_SVG}${likesCount > 0 ? `<span class="ym-plan-like-count">${likesCount}</span>` : ''}</button>
 			<details class="ym-more-menu" data-stop-card-click="1">
 				<summary aria-label="その他の操作">⋯</summary>
 				<div class="ym-more-dropdown">
@@ -6985,8 +6987,8 @@
 									<button type="button" id="ym-shiori-share-preview-btn" class="ym-shiori-flat-icon-btn" aria-label="共有" title="共有・印刷表示">${SHARE_SVG}</button>
 									<button type="button" class="ym-btn-secondary" data-open-gcal-export="1" style="padding:6px 10px; font-size:12px;">カレンダー保存 (.ics)</button>
 									<button type="button" class="ym-btn-secondary ym-shiori-print-btn" data-print-shiori="1">${PRINT_DOC_SVG}<span>PDF保存 / 印刷</span></button>
-									${!owner ? `<button type="button" class="ym-icon-btn ${state.likedPlanIds.has(Number(plan.id)) ? 'is-active' : ''}" data-like-shiori-code="${escapeHtml(plan.share_code)}" aria-label="いいね">${state.likedPlanIds.has(Number(plan.id)) ? HEART_FILLED_SVG : HEART_OUTLINE_SVG} <span>${plan.likes_count || 0}</span></button>` : ''}
-									${!owner ? `<button type="button" class="ym-btn-primary" style="padding:7px 12px; font-size:12px;" data-clone-shiori-code="${escapeHtml(plan.share_code)}">コピーして使う</button>` : ''}
+									${!owner ? `<button type="button" class="ym-plan-flat-icon-btn ym-plan-like-btn ${state.likedPlanIds.has(Number(plan.id)) ? 'is-active' : ''}" data-like-shiori-code="${escapeHtml(plan.share_code)}" aria-label="${state.likedPlanIds.has(Number(plan.id)) ? 'いいねを解除' : 'いいね'}" title="${state.likedPlanIds.has(Number(plan.id)) ? 'いいねを解除' : 'いいね'}" aria-pressed="${state.likedPlanIds.has(Number(plan.id)) ? 'true' : 'false'}">${state.likedPlanIds.has(Number(plan.id)) ? HEART_FILLED_SVG : HEART_OUTLINE_SVG}${Number(plan.likes_count || 0) > 0 ? `<span class="ym-plan-like-count">${Number(plan.likes_count)}</span>` : ''}</button>` : ''}
+									${!owner ? `<button type="button" class="ym-plan-flat-icon-btn ym-plan-copy-btn" data-clone-shiori-code="${escapeHtml(plan.share_code)}" aria-label="コピーして使う" title="コピーして使う">${COPY_SHIORI_SVG}</button>` : ''}
 									${owner ? `<button type="button" class="ym-btn-primary ym-shiori-save-btn" style="padding:7px 12px; font-size:12px;" data-enter-shiori-edit="1">編集する</button>` : ''}
 									${!isMypageFs ? `<button type="button" id="ym-open-create-shiori-btn" class="ym-btn-secondary" style="padding:7px 12px; font-size:12px;">＋ しおり新規作成</button>` : ''}
 								</div>
@@ -11791,27 +11793,6 @@
 				const startM = timeToMinutes(startVal);
 				let endM = endSel ? timeToMinutes(endSel.value) : (startM + 15);
 				if (endM <= startM) endM = Math.min(24 * 60 + 45, startM + 15);
-				const dur = Math.max(15, Math.round((endM - startM) / 15) * 15);
-				const endVal = computeEndTime(startVal, dur);
-
-				const titleInput = box ? box.querySelector('[data-quick-add-free-title]') : null;
-				const rawTitle = titleInput ? titleInput.value.trim() : '';
-				const activeDraft = (state.pendingSlotAddDraft && state.pendingSlotAddDraft.slot === (state.selectedShioriSlot || startVal))
-					? state.pendingSlotAddDraft
-					: state.pendingSlotAddDraft;
-				const draftPlace = (activeDraft && activeDraft.selectedPlace) ? activeDraft.selectedPlace : null;
-				state.activeShiori.items = state.activeShiori.items || [];
-				if (mode === 'candidate') {
-					if (draftPlace) {
-						const existingSid = Number(draftPlace.existing_spot_id || 0);
-						const placeName = String(draftPlace.place_name || '').trim() || '指定した場所';
-						const newItem = {
-							item_type: existingSid > 0 ? 'spot' : 'custom',
-							status: 'scheduled',
-							spot_id: existingSid,
-							day_number: state.activeShioriDay,
-							custom_time: startVal,
-							end_time: endVal,
 							duration_minutes: dur,
 							custom_title: rawTitle,
 							memo: memoVal
@@ -12981,8 +12962,11 @@
 		document.querySelectorAll('[data-like-shiori-code]').forEach(btn => {
 			if (btn.dataset.likeShioriCode !== String(plan.share_code)) return;
 			btn.classList.toggle('is-active', isLiked);
-			const countSpan = btn.querySelector('span');
-			btn.innerHTML = countSpan ? `${svgHtml} <span>${likesCount}</span>` : svgHtml;
+			const nextLabel = isLiked ? 'いいねを解除' : 'いいね';
+			btn.setAttribute('aria-pressed', isLiked ? 'true' : 'false');
+			btn.setAttribute('aria-label', nextLabel);
+			btn.setAttribute('title', nextLabel);
+			btn.innerHTML = likesCount > 0 ? `${svgHtml}<span class="ym-plan-like-count">${likesCount}</span>` : svgHtml;
 		});
 
 		if (pid > 0) {

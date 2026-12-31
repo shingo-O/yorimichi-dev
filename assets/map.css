@@ -8498,6 +8498,70 @@ body.ym-fullscreen-body .ym-plan-map-btn:focus-visible {
 	outline-offset: 2px;
 }
 
+/* 旅のしおり 一覧・詳細共通のフラットアイコンボタン（コピー・いいね） */
+body.ym-fullscreen-body .ym-plan-flat-icon-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	min-width: 38px;
+	min-height: 38px;
+	padding: 0 6px;
+	border: none;
+	border-radius: 8px;
+	background: transparent;
+	color: #333333;
+	cursor: pointer;
+	flex-shrink: 0;
+	-webkit-tap-highlight-color: transparent;
+	transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+body.ym-fullscreen-body .ym-plan-flat-icon-btn svg {
+	width: 18px;
+	height: 18px;
+	flex-shrink: 0;
+}
+
+body.ym-fullscreen-body .ym-plan-flat-icon-btn:hover {
+	background-color: #e9e9e9;
+}
+
+body.ym-fullscreen-body .ym-plan-flat-icon-btn:focus-visible {
+	outline: 2px solid #333333;
+	outline-offset: 2px;
+}
+
+body.ym-fullscreen-body .ym-plan-like-btn {
+	color: #666666;
+}
+
+body.ym-fullscreen-body .ym-plan-like-btn.is-active {
+	color: #dc2626;
+}
+
+body.ym-fullscreen-body .ym-plan-like-btn.is-active svg,
+body.ym-fullscreen-body .ym-plan-like-btn.is-active svg path {
+	fill: currentColor;
+	stroke: currentColor;
+}
+
+body.ym-fullscreen-body .ym-plan-like-count {
+	font-size: 12px;
+	font-weight: 700;
+	line-height: 1;
+}
+
+body.ym-fullscreen-body .ym-plan-flat-head,
+body.ym-fullscreen-body .ym-plan-flat-title {
+	min-width: 0;
+}
+
+body.ym-fullscreen-body .ym-plan-flat-actions {
+	gap: 6px;
+	flex-shrink: 0;
+}
+
 body.ym-fullscreen-body .ym-plan-flat-item.is-map-preview-active {
 	border-color: #333333;
 	border-left: 3px solid #333333;

@@ -9,6 +9,11 @@ class YM_Places_Client {
 	public const BUCKET_PENDING_CRON = 'pending_cron';
 	public const BUCKET_MAP_PING     = 'map_ping';
 
+	public const VENUE_SYNC_MAX_DISTANCE_M  = 500.0;
+	public const VENUE_SYNC_NO_CHANGE_M     = 1.0;
+	public const VENUE_SYNC_SEARCH_RADIUS_M = 5000.0;
+	public const VENUE_SYNC_COORD_PRECISION = 7;
+
 	public static function get_server_api_key(): string {
 		// フロント用キーと完全分離（IP制限キーを設定）。移行中は旧キーへフォールバック。
 		$key = trim( (string) get_option( 'ym_google_maps_server_api_key', '' ) );
@@ -319,6 +324,266 @@ class YM_Places_Client {
 		}
 
 		return array( 'state' => 'found', 'place' => $places[0], 'error' => '' );
+	}
+
+	/**
+	 * 2点間の直線距離をHaversine法（メートル）で算出
+	 */
+	public static function calc_haversine_distance_m( float $lat1, float $lng1, float $lat2, float $lng2 ): float {
+		$earth_radius_m = 6371000.0;
+		$d_lat          = deg2rad( $lat2 - $lat1 );
+		$d_lng          = deg2rad( $lng2 - $lng1 );
+		$a              = sin( $d_lat / 2 ) * sin( $d_lat / 2 )
+			+ cos( deg2rad( $lat1 ) ) * cos( deg2rad( $lat2 ) )
+			* sin( $d_lng / 2 ) * sin( $d_lng / 2 );
+		$c              = 2 * atan2( sqrt( $a ), sqrt( max( 0.0, 1.0 - $a ) ) );
+		return $earth_radius_m * $c;
+	}
+
+	/**
+	 * JSON会場エントリに対応する既存の ym_venue 投稿を特定（get_page_by_title不使用）
+	 *
+	 * @param array<string,mixed> $venue_entry
+	 * @param array<int,WP_Post>  $existing_posts
+	 * @param array<int,int>      $used_ids
+	 */
+	private static function find_venue_post_for_json_entry( array $venue_entry, array $existing_posts, array $used_ids ): ?WP_Post {
+		$title = sanitize_text_field( (string) ( $venue_entry['title'] ?? '' ) );
+		$key   = sanitize_key( (string) ( $venue_entry['key'] ?? '' ) );
+
+		foreach ( $existing_posts as $ep ) {
+			if ( in_array( (int) $ep->ID, $used_ids, true ) ) {
+				continue;
+			}
+			$ep_key = (string) get_post_meta( $ep->ID, '_ym_venue_key', true );
+			if ( '' !== $key && $ep_key === $key ) {
+				return $ep;
+			}
+			if ( '' !== $title && $ep->post_title === $title ) {
+				return $ep;
+			}
+		}
+
+		foreach ( $existing_posts as $ep ) {
+			if ( in_array( (int) $ep->ID, $used_ids, true ) ) {
+				continue;
+			}
+			foreach ( (array) ( $venue_entry['keywords'] ?? array() ) as $kw ) {
+				$kw_str = (string) $kw;
+				if ( '' !== $kw_str ) {
+					$pos = function_exists( 'mb_strpos' ) ? mb_strpos( $ep->post_title, $kw_str ) : strpos( $ep->post_title, $kw_str );
+					if ( false !== $pos ) {
+						return $ep;
+					}
+				}
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * 全23会場の座標を Places API (New) で手動一括再取得（誤ヒット防止500mガード付き）
+	 *
+	 * @return array{error:string,dry_run:bool,executed_at:string,summary:array<string,int>,rows:array<int,array<string,mixed>>,export_json:string}
+	 */
+	public static function refresh_tour_venue_coordinates(
+		bool $dry_run = true,
+		float $max_distance_m = self::VENUE_SYNC_MAX_DISTANCE_M,
+		string $json_path = ''
+	): array {
+		$empty_result = array(
+			'error'       => '',
+			'dry_run'     => $dry_run,
+			'executed_at' => wp_date( 'Y-m-d H:i:s' ),
+			'summary'     => array(
+				'total'       => 0,
+				'updated'     => 0,
+				'unchanged'   => 0,
+				'review_skip' => 0,
+				'failed'      => 0,
+			),
+			'rows'        => array(),
+			'export_json' => '',
+		);
+
+		if ( '' === self::get_server_api_key() ) {
+			$empty_result['error'] = 'Google Maps サーバー用APIキーが未設定のため実行できません。';
+			return $empty_result;
+		}
+
+		if ( '' === $json_path ) {
+			$json_path = YM_PATH . 'data/tour-2027-venues.json';
+		}
+		if ( ! is_readable( $json_path ) ) {
+			$empty_result['error'] = '会場マスターJSON（data/tour-2027-venues.json）が読み込めませんでした。';
+			return $empty_result;
+		}
+
+		$raw  = file_get_contents( $json_path );
+		$data = is_string( $raw ) ? json_decode( $raw, true ) : null;
+		if ( ! is_array( $data ) || empty( $data['venues'] ) || ! is_array( $data['venues'] ) ) {
+			$empty_result['error'] = '会場マスターJSONの形式が不正です。';
+			return $empty_result;
+		}
+
+		$venue_count = count( $data['venues'] );
+		if ( ! self::can_consume_quota( $venue_count ) ) {
+			$remaining             = max( 0, self::get_daily_limit() - self::get_total_usage_today() );
+			$empty_result['error'] = sprintf(
+				'本日のAPI上限残枠（残り %d 回）が全 %d 会場の取得数に満たないため中止しました。',
+				$remaining,
+				$venue_count
+			);
+			return $empty_result;
+		}
+
+		$existing_posts = get_posts(
+			array(
+				'post_type'   => 'ym_venue',
+				'numberposts' => -1,
+				'post_status' => 'any',
+				'orderby'     => 'ID',
+				'order'       => 'ASC',
+			)
+		);
+
+		$export_data       = $data;
+		$used_ids          = array();
+		$rows              = array();
+		$updated_count     = 0;
+		$unchanged_count   = 0;
+		$review_skip_count = 0;
+		$failed_count      = 0;
+		$db_updated        = false;
+
+		foreach ( $data['venues'] as $idx => $v ) {
+			$title      = sanitize_text_field( (string) ( $v['title'] ?? '' ) );
+			$prefecture = sanitize_text_field( (string) ( $v['prefecture'] ?? '' ) );
+			$old_lat    = (float) ( $v['lat'] ?? 0 );
+			$old_lng    = (float) ( $v['lng'] ?? 0 );
+			$matched    = self::find_venue_post_for_json_entry( $v, $existing_posts, $used_ids );
+			if ( $matched ) {
+				$used_ids[] = (int) $matched->ID;
+			}
+
+			// 会場名に都道府県が含まれない場合は補完して同名施設との誤ヒットを抑える
+			$has_pref = '' !== $prefecture
+				&& ( function_exists( 'mb_strpos' ) ? false !== mb_strpos( $title, $prefecture ) : false !== strpos( $title, $prefecture ) );
+			$query    = $has_pref ? $title : trim( $prefecture . ' ' . $title );
+
+			self::increment_usage( self::BUCKET_REALTIME );
+			$res = self::search_text( $query, $old_lat, $old_lng, self::VENUE_SYNC_SEARCH_RADIUS_M );
+
+			if ( 'found' !== ( $res['state'] ?? '' ) || empty( $res['place']['location'] ) ) {
+				++$failed_count;
+				$rows[] = array(
+					'title'          => $title,
+					'google_name'    => '',
+					'google_address' => '',
+					'old_lat'        => $old_lat,
+					'old_lng'        => $old_lng,
+					'new_lat'        => null,
+					'new_lng'        => null,
+					'distance_m'     => null,
+					'status'         => 'failed',
+					'status_label'   => '失敗',
+				);
+				continue;
+			}
+
+			$place          = $res['place'];
+			$new_lat        = round( (float) ( $place['location']['latitude'] ?? 0 ), self::VENUE_SYNC_COORD_PRECISION );
+			$new_lng        = round( (float) ( $place['location']['longitude'] ?? 0 ), self::VENUE_SYNC_COORD_PRECISION );
+			$google_name    = sanitize_text_field( (string) ( $place['displayName']['text'] ?? '' ) );
+			$google_address = sanitize_text_field( (string) ( $place['formattedAddress'] ?? '' ) );
+			$distance_m     = ( abs( $old_lat ) > 0.0001 && abs( $old_lng ) > 0.0001 )
+				? round( self::calc_haversine_distance_m( $old_lat, $old_lng, $new_lat, $new_lng ), 1 )
+				: 0.0;
+
+			if ( $distance_m > $max_distance_m ) {
+				// 誤ヒットによる別施設への自動上書きを防止
+				++$review_skip_count;
+				$rows[] = array(
+					'title'          => $title,
+					'google_name'    => $google_name,
+					'google_address' => $google_address,
+					'old_lat'        => $old_lat,
+					'old_lng'        => $old_lng,
+					'new_lat'        => $new_lat,
+					'new_lng'        => $new_lng,
+					'distance_m'     => $distance_m,
+					'status'         => 'review_skip',
+					'status_label'   => '要確認スキップ',
+				);
+				continue;
+			}
+
+			$is_same_coord = ( $distance_m < self::VENUE_SYNC_NO_CHANGE_M )
+				|| ( round( $old_lat, self::VENUE_SYNC_COORD_PRECISION ) === $new_lat
+					&& round( $old_lng, self::VENUE_SYNC_COORD_PRECISION ) === $new_lng );
+
+			if ( $is_same_coord ) {
+				++$unchanged_count;
+				$rows[] = array(
+					'title'          => $title,
+					'google_name'    => $google_name,
+					'google_address' => $google_address,
+					'old_lat'        => $old_lat,
+					'old_lng'        => $old_lng,
+					'new_lat'        => $new_lat,
+					'new_lng'        => $new_lng,
+					'distance_m'     => $distance_m,
+					'status'         => 'unchanged',
+					'status_label'   => '変化なし',
+				);
+				continue;
+			}
+
+			++$updated_count;
+			$export_data['venues'][ $idx ]['lat'] = $new_lat;
+			$export_data['venues'][ $idx ]['lng'] = $new_lng;
+
+			if ( ! $dry_run && $matched ) {
+				update_post_meta( (int) $matched->ID, '_ym_lat', $new_lat );
+				update_post_meta( (int) $matched->ID, '_ym_lng', $new_lng );
+				$db_updated = true;
+			}
+
+			$rows[] = array(
+				'title'          => $title,
+				'google_name'    => $google_name,
+				'google_address' => $google_address,
+				'old_lat'        => $old_lat,
+				'old_lng'        => $old_lng,
+				'new_lat'        => $new_lat,
+				'new_lng'        => $new_lng,
+				'distance_m'     => $distance_m,
+				'status'         => $dry_run ? 'would_update' : 'updated',
+				'status_label'   => $dry_run ? '更新候補（ドライラン）' : '更新済',
+			);
+		}
+
+		if ( ! $dry_run && $db_updated && class_exists( 'YM_Snapshot_Cache' ) ) {
+			YM_Snapshot_Cache::rebuild();
+		}
+
+		$export_json = (string) wp_json_encode( $export_data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT );
+
+		return array(
+			'error'       => '',
+			'dry_run'     => $dry_run,
+			'executed_at' => wp_date( 'Y-m-d H:i:s' ),
+			'summary'     => array(
+				'total'       => count( $rows ),
+				'updated'     => $updated_count,
+				'unchanged'   => $unchanged_count,
+				'review_skip' => $review_skip_count,
+				'failed'      => $failed_count,
+			),
+			'rows'        => $rows,
+			'export_json' => $export_json,
+		);
 	}
 
 	/**
