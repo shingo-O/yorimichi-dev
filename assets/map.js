@@ -3872,11 +3872,9 @@
 			const sp = resolveShioriItemSpot(it);
 			const info = resolveShioriItemCoords(it, sp, plan);
 			if (!info) return;
-			// 別場所座標を持たず会場座標へフォールバックしたグッズ予定はピン除外（欠番なしで採番）
-			if (isGoodsShioriItem(it) && info.isVenueFallback) return;
 
 			if (info.isVenueFallback && venueEntry) {
-				// 同一しおり内の2件目以降の会場予定（開場・開演等）は最初の1ピンに代表させ重複採番しない
+				// 同一しおり内の2件目以降の会場予定（グッズ受け取り・開場・開演等）は最初の1ピンに代表させ重複採番しない
 				return;
 			}
 
@@ -3917,7 +3915,7 @@
 		if (variant === 'is-shiori-venue-num' || variant === 'is-shiori-num') {
 			const isVenueNum = variant === 'is-shiori-venue-num';
 			const numStr = String(badgeNum || '');
-			const fillColor = isVenueNum ? '#5cc8b2' : '#333333';
+			const fillColor = isVenueNum ? '#5cc8b2' : '#3b719f';
 			const strokeColor = isVenueNum ? '#333333' : '#f7f7f7';
 			const textColor = isVenueNum ? '#333333' : '#f7f7f7';
 			const fontSize = numStr.length >= 2 ? '10.5' : '12.5';

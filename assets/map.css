@@ -8159,7 +8159,7 @@ body.ym-candidate-sheet-open {
 
 .ym-shiori-num-pin.is-selected {
 	transform: translate(var(--ym-petal-x, 0px), var(--ym-petal-y, 0px)) scale(1.26);
-	filter: drop-shadow(0 4px 8px rgba(30, 58, 58, 0.35));
+	filter: drop-shadow(0 4px 8px rgba(59, 113, 159, 0.42));
 }
 
 .ym-shiori-num-pin.is-venue-num {
@@ -8186,7 +8186,7 @@ body.ym-candidate-sheet-open {
 	width: 19px;
 	height: 19px;
 	border-radius: 50%;
-	background-color: #333333;
+	background-color: #3b719f;
 	color: #f7f7f7;
 	font-size: 11px;
 	font-weight: 700;
