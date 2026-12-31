@@ -3481,8 +3481,9 @@
 		let spotsToPin = [];
 		let isQuestionFocusMode = false;
 
-		const isShioriEditMapMode = state.activeTab === 'plans' && Boolean(state.activeShiori) && isShioriEditing();
-		if (isShioriEditMapMode) {
+		const isShioriDetailMapMode = state.activeTab === 'plans' && Boolean(state.activeShiori);
+		const isShioriEditMapMode = isShioriDetailMapMode && isShioriEditing();
+		if (isShioriDetailMapMode) {
 			isQuestionFocusMode = true;
 			targetVenue = getVenueById(state.activeShiori.venue_id) || targetVenue;
 			spotsToPin = [];
@@ -3540,30 +3541,42 @@
 			sigParts.push(`${key}:${pinSig}`);
 		});
 
-		if (isShioriEditMapMode && state.activeShiori) {
-			const editPlan = state.activeShiori;
-			const dayItems = (editPlan.items || [])
-				.filter(it => it && !isShioriItemCandidate(it) && Number(it.day_number || 1) === state.activeShioriDay && it.custom_time)
+		const shioriPinPoints = [];
+		if (isShioriDetailMapMode && state.activeShiori) {
+			const activePlan = state.activeShiori;
+			const showAllDays = !isShioriEditMapMode && state.shioriViewMode === 'matrix';
+			const scheduledItems = (activePlan.items || [])
+				.filter(it => {
+					if (!it || isShioriItemCandidate(it) || !it.custom_time) return false;
+					return showAllDays || Number(it.day_number || 1) === state.activeShioriDay;
+				})
 				.slice()
-				.sort((a, b) => String(a.custom_time || '').localeCompare(String(b.custom_time || '')));
+				.sort((a, b) => {
+					const dayDiff = Number(a.day_number || 1) - Number(b.day_number || 1);
+					if (dayDiff !== 0) return dayDiff;
+					return String(a.custom_time || '').localeCompare(String(b.custom_time || ''));
+				});
 			const scheduledCoordKeys = new Set();
 			let seqNum = 0;
-			dayItems.forEach((it, idx) => {
+			scheduledItems.forEach((it, idx) => {
 				const sp = resolveShioriItemSpot(it);
-				const info = resolveShioriItemCoords(it, sp, editPlan);
+				const info = resolveShioriItemCoords(it, sp, activePlan);
 				if (!info) return;
 				seqNum += 1;
 				const coordSig = `${info.lat.toFixed(5)},${info.lng.toFixed(5)}`;
 				if (scheduledCoordKeys.has(coordSig)) return;
 				scheduledCoordKeys.add(coordSig);
+				shioriPinPoints.push({ lat: info.lat, lng: info.lng });
+				const timePrefix = it.custom_time ? `${it.custom_time} ` : '';
+				const pinTitle = `${seqNum}. ${timePrefix}${info.name}`;
 				const key = `shiori-num:${seqNum}:${idx}`;
-				const pinSig = `${info.lat}:${info.lng}:${seqNum}:${info.name}:is-shiori-num`;
+				const pinSig = `${info.lat}:${info.lng}:${seqNum}:${pinTitle}:is-shiori-num`;
 				desiredEntries.set(key, {
 					type: sp ? 'spot' : 'poi',
 					id: sp ? Number(sp.id) : 0,
 					lat: info.lat,
 					lng: info.lng,
-					title: `${seqNum}. ${info.name}`,
+					title: pinTitle,
 					variant: 'is-shiori-num',
 					badgeNum: seqNum,
 					baseZ: 260 + seqNum,
@@ -3572,35 +3585,37 @@
 				});
 				sigParts.push(`${key}:${pinSig}`);
 			});
-			const candCoordsSeen = new Set();
-			const addCandidatePin = (sp, it) => {
-				const info = resolveShioriItemCoords(it, sp);
-				if (!info) return;
-				const coordSig = `${info.lat.toFixed(5)},${info.lng.toFixed(5)}`;
-				if (scheduledCoordKeys.has(coordSig) || candCoordsSeen.has(coordSig)) return;
-				candCoordsSeen.add(coordSig);
-				const key = `shiori-cand:${coordSig}`;
-				const pinSig = `${info.lat}:${info.lng}:${info.name}:is-shiori-cand`;
-				desiredEntries.set(key, {
-					type: sp ? 'spot' : 'poi',
-					id: sp ? Number(sp.id) : 0,
-					lat: info.lat,
-					lng: info.lng,
-					title: info.name,
-					variant: 'is-shiori-cand',
-					baseZ: 190,
-					pinSig,
-					data: sp || Object.assign({}, (it && it.place) || {}, { place_name: info.name })
+			if (isShioriEditMapMode) {
+				const candCoordsSeen = new Set();
+				const addCandidatePin = (sp, it) => {
+					const info = resolveShioriItemCoords(it, sp, activePlan);
+					if (!info) return;
+					const coordSig = `${info.lat.toFixed(5)},${info.lng.toFixed(5)}`;
+					if (scheduledCoordKeys.has(coordSig) || candCoordsSeen.has(coordSig)) return;
+					candCoordsSeen.add(coordSig);
+					const key = `shiori-cand:${coordSig}`;
+					const pinSig = `${info.lat}:${info.lng}:${info.name}:is-shiori-cand`;
+					desiredEntries.set(key, {
+						type: sp ? 'spot' : 'poi',
+						id: sp ? Number(sp.id) : 0,
+						lat: info.lat,
+						lng: info.lng,
+						title: info.name,
+						variant: 'is-shiori-cand',
+						baseZ: 190,
+						pinSig,
+						data: sp || Object.assign({}, (it && it.place) || {}, { place_name: info.name })
+					});
+					sigParts.push(`${key}:${pinSig}`);
+				};
+				getUnplacedCandidatesForPlan(activePlan).forEach(({ it }) => addCandidatePin(resolveShioriItemSpot(it), it));
+				getLinkedQuestionsForPlan(activePlan).forEach(({ answerSpots }) => {
+					answerSpots.forEach(sp => addCandidatePin(sp, null));
 				});
-				sigParts.push(`${key}:${pinSig}`);
-			};
-			getUnplacedCandidatesForPlan(editPlan).forEach(({ it }) => addCandidatePin(resolveShioriItemSpot(it), it));
-			getLinkedQuestionsForPlan(editPlan).forEach(({ answerSpots }) => {
-				answerSpots.forEach(sp => addCandidatePin(sp, null));
-			});
+			}
 		}
 
-		const activePlanForPrivatePins = (!isShioriEditMapMode && state.activeTab === 'plans')
+		const activePlanForPrivatePins = (!isShioriDetailMapMode && state.activeTab === 'plans')
 			? (state.activeShiori || (state.expandedPublicShioriCode
 				? (state.publicPlans.find(p => p.share_code === state.expandedPublicShioriCode)
 					|| ((state.mypageData && Array.isArray(state.mypageData.plans)) ? state.mypageData.plans.find(p => p.share_code === state.expandedPublicShioriCode) : null))
@@ -3723,7 +3738,18 @@
 		state.lastPinSignature = nextSignature;
 		state.lastPinMapInstance = state.mainMap;
 
-		if (targetVenue && targetVenue.lat && isQuestionFocusMode) {
+		if (isShioriDetailMapMode && !state.mapCollapsed && shioriPinPoints.length > 0 && window.google && window.google.maps) {
+			if (shioriPinPoints.length >= 2) {
+				const bounds = new window.google.maps.LatLngBounds();
+				shioriPinPoints.forEach(pt => bounds.extend(pt));
+				if (targetVenue && targetVenue.lat && targetVenue.lng) {
+					bounds.extend({ lat: Number(targetVenue.lat), lng: Number(targetVenue.lng) });
+				}
+				state.mainMap.fitBounds(bounds, 48);
+			} else {
+				state.mainMap.panTo(shioriPinPoints[0]);
+			}
+		} else if (targetVenue && targetVenue.lat && isQuestionFocusMode) {
 			state.mainMap.panTo({ lat: Number(targetVenue.lat), lng: Number(targetVenue.lng) });
 		}
 		syncSelectedMapPinUi();
