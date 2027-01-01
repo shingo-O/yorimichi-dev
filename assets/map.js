@@ -4672,11 +4672,86 @@
 		};
 	}
 
+	const PLACING_FOCUS_PADDING_PX = 48;
+	const MAX_PLACING_FOCUS_ZOOM = 16;
+	const MIN_SINGLE_PLACING_ZOOM = 14;
+
+	function collectPlacingFocusCoords(plan, target) {
+		const coords = [];
+		const seen = new Set();
+		const pushCoord = (lat, lng) => {
+			const nLat = Number(lat);
+			const nLng = Number(lng);
+			if (!Number.isFinite(nLat) || !Number.isFinite(nLng) || !nLat || !nLng) return;
+			const sig = `${nLat.toFixed(5)},${nLng.toFixed(5)}`;
+			if (seen.has(sig)) return;
+			seen.add(sig);
+			coords.push({ lat: nLat, lng: nLng });
+		};
+
+		if (target) pushCoord(target.lat, target.lng);
+		if (!plan) return coords;
+
+		const numbering = buildShioriNumberedPinEntries(plan, { showAllDays: false, activeDay: state.activeShioriDay });
+		(numbering.entries || []).forEach(e => pushCoord(e.lat, e.lng));
+
+		getUnplacedCandidatesForPlan(plan).forEach(({ it }) => {
+			const info = resolveShioriItemCoords(it, resolveShioriItemSpot(it), plan);
+			if (info) pushCoord(info.lat, info.lng);
+		});
+		getLinkedQuestionsForPlan(plan).forEach(({ answerSpots }) => {
+			answerSpots.forEach(sp => {
+				if (sp) pushCoord(sp.lat, sp.lng);
+			});
+		});
+
+		const venue = getVenueById(plan.venue_id) || getVenueById(state.selectedVenueId);
+		if (venue) pushCoord(venue.lat, venue.lng);
+
+		return coords;
+	}
+
 	function focusMapOnSelectedCandidate(plan, selectedCandidateKey) {
 		if (!state.mainMap || state.mapCollapsed) return;
 		const target = resolveSelectedCandidateTarget(plan, selectedCandidateKey);
 		if (!target) return;
-		state.mainMap.panTo({ lat: target.lat, lng: target.lng });
+
+		const centerLat = target.lat;
+		const centerLng = target.lng;
+		const points = collectPlacingFocusCoords(plan, target);
+		const otherPoints = points.filter(
+			p => Math.abs(p.lat - centerLat) > 0.00001 || Math.abs(p.lng - centerLng) > 0.00001
+		);
+
+		if (!otherPoints.length || typeof google === 'undefined' || !google.maps || !google.maps.LatLngBounds) {
+			state.mainMap.panTo({ lat: centerLat, lng: centerLng });
+			if (Number(state.mainMap.getZoom() || 0) < MIN_SINGLE_PLACING_ZOOM) {
+				state.mainMap.setZoom(15);
+			}
+			return;
+		}
+
+		// 選択中候補を中心固定したまま全地点を収めるため、点対称座標もBoundsへ含める
+		const bounds = new google.maps.LatLngBounds();
+		bounds.extend({ lat: centerLat, lng: centerLng });
+		otherPoints.forEach(p => {
+			bounds.extend({ lat: p.lat, lng: p.lng });
+			const symLat = Math.max(-85, Math.min(85, 2 * centerLat - p.lat));
+			const symLng = Math.max(-180, Math.min(180, 2 * centerLng - p.lng));
+			bounds.extend({ lat: symLat, lng: symLng });
+		});
+
+		state.mainMap.fitBounds(bounds, PLACING_FOCUS_PADDING_PX);
+		state.mainMap.setCenter({ lat: centerLat, lng: centerLng });
+		if (google.maps.event && typeof google.maps.event.addListenerOnce === 'function') {
+			google.maps.event.addListenerOnce(state.mainMap, 'idle', () => {
+				if (!state.mainMap) return;
+				if (Number(state.mainMap.getZoom() || 0) > MAX_PLACING_FOCUS_ZOOM) {
+					state.mainMap.setZoom(MAX_PLACING_FOCUS_ZOOM);
+					state.mainMap.setCenter({ lat: centerLat, lng: centerLng });
+				}
+			});
+		}
 	}
 
 	function renderPlacingDistHintHtml(item, spot, planObj, target) {

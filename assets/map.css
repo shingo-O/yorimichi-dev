@@ -8433,21 +8433,24 @@ body.ym-candidate-sheet-open {
 }
 
 @keyframes ym-placing-pin-pulse {
-	0%, 100% {
-		box-shadow: 0 0 0 3px #f7f7f7, 0 0 0 6px rgba(59, 113, 159, 0.45);
+	0% {
+		box-shadow: 0 0 0 2px #b91c1c, 0 0 0 4px rgba(220, 38, 38, 0.45);
 	}
-	50% {
-		box-shadow: 0 0 0 3px #f7f7f7, 0 0 0 9px rgba(59, 113, 159, 0.2);
+	70% {
+		box-shadow: 0 0 0 2px #b91c1c, 0 0 0 13px rgba(220, 38, 38, 0);
+	}
+	100% {
+		box-shadow: 0 0 0 2px #b91c1c, 0 0 0 4px rgba(220, 38, 38, 0);
 	}
 }
 
 .ym-shiori-cand-pin.is-placing-target {
-	width: 24px;
-	height: 24px;
-	background-color: #3B719F;
-	border: 3px solid #333333;
-	box-shadow: 0 0 0 3px #f7f7f7, 0 0 0 6px rgba(59, 113, 159, 0.45);
-	animation: ym-placing-pin-pulse 1.6s ease-in-out infinite;
+	width: 26px;
+	height: 26px;
+	background-color: #dc2626;
+	border: 3px solid #f7f7f7;
+	box-shadow: 0 0 0 2px #b91c1c, 0 0 0 4px rgba(220, 38, 38, 0.45);
+	animation: ym-placing-pin-pulse 1.6s ease-out infinite;
 }
 
 .ym-placing-dist-hint {
