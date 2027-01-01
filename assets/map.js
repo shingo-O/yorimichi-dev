@@ -10009,7 +10009,16 @@
 
 				<header class="ym-welcome-hero">
 					<h1 class="ym-welcome-title">${escapeHtml(ymConfig.siteTitle)}の使い方</h1>
-					<p class="ym-welcome-catch">ずっと真夜中でいいのに。ファンによる非公式・個人運営のライブ遠征共有マップです。</p>
+					<p class="ym-welcome-catch">ずっと真夜中でいいのに。ファンによる非公式・個人運営</p>
+					<div class="ym-welcome-hero-intro">
+						<p class="ym-welcome-hero-concept">『ずっと真夜中でいいのに。』Hall Tour 2027「アピクラ電機」（全23会場）に遠征する人・地元勢のための、お店探しと旅のしおり共有マップです。</p>
+						<ul class="ym-welcome-pillars">
+							<li class="ym-welcome-pillar-item"><span class="ym-welcome-pillar-icon" aria-hidden="true">${iconMapPin}</span><span><strong>お店を探す：</strong>会場や宿泊エリア周辺のカフェ・ご飯屋さんを地図から探せます。</span></li>
+							<li class="ym-welcome-pillar-item"><span class="ym-welcome-pillar-icon" aria-hidden="true">${iconShiori}</span><span><strong>旅のしおりを作る：</strong>行きたい場所を時間枠に並べて、地図・PDF・カレンダーで当日持ち歩けます。</span></li>
+							<li class="ym-welcome-pillar-item"><span class="ym-welcome-pillar-icon" aria-hidden="true">${iconQuestion}</span><span><strong>地元勢に聞く・教える：</strong>終演後のご飯や移動の相談を募集したり、おすすめ店を教え合えます。</span></li>
+						</ul>
+						<p class="ym-welcome-hero-easy">見るだけ・お店探し・投稿は登録不要です。まずは地図を眺めるだけでも使えます。</p>
+					</div>
 					${buildCtaGroup(false)}
 				</header>
 
@@ -10022,7 +10031,6 @@
 
 				<section id="ym-welcome-sec-basics" class="ym-welcome-section">
 					<h2 class="ym-welcome-h2">1. 基本（まずはここから）</h2>
-					<p class="ym-welcome-lead">見るだけ・お店探しだけなら登録不要です。まずは地図を眺めるだけでも使えます。</p>
 					<ul class="ym-welcome-plain-list">
 						<li><strong>登録不要：</strong>閲覧・検索・お助け募集やおすすめスポットの投稿。</li>
 						<li><strong>10秒登録（メアド不要・<code>yorimichi_</code> ID発行）：</strong>マイしおり作成・保存・いいね・複数端末管理。</li>

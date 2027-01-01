@@ -1659,22 +1659,74 @@ body.ym-map-expanded #ym-active-shiori-dock-wrap {
 }
 
 .ym-welcome-hero {
-	padding: 18px 0 22px;
+	padding: 12px 0 18px;
 	border-bottom: 1px solid #dddddd;
 }
 
 .ym-welcome-title {
-	margin: 0 0 8px;
-	font-size: 22px;
+	margin: 0 0 4px;
+	font-size: 21px;
 	line-height: 1.3;
 	font-weight: 700;
 	color: #333333;
 }
 
 .ym-welcome-catch {
-	margin: 0 0 18px;
-	font-size: 13.5px;
+	margin: 0 0 10px;
+	font-size: 12px;
+	line-height: 1.5;
+	color: #666666;
+}
+
+.ym-welcome-hero-intro {
+	margin: 0 0 14px;
+}
+
+.ym-welcome-hero-concept {
+	margin: 0 0 10px;
+	font-size: 13px;
 	line-height: 1.6;
+	color: #333333;
+}
+
+.ym-welcome-pillars {
+	list-style: none;
+	margin: 0 0 10px;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+}
+
+.ym-welcome-pillar-item {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	font-size: 12.5px;
+	line-height: 1.5;
+	color: #333333;
+}
+
+.ym-welcome-pillar-icon {
+	flex: 0 0 18px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	color: #333333;
+	padding-top: 1px;
+}
+
+.ym-welcome-pillar-icon svg {
+	width: 18px;
+	height: 18px;
+	flex-shrink: 0;
+	display: block;
+}
+
+.ym-welcome-hero-easy {
+	margin: 0;
+	font-size: 12px;
+	line-height: 1.5;
 	color: #666666;
 }
 
