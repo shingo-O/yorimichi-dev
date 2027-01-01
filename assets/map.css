@@ -409,7 +409,7 @@ body.ym-fullscreen-body #wpadminbar {
 	position: relative;
 	isolation: isolate;
 	width: 100%;
-	height: 235px;
+	height: clamp(220px, 34vh, 420px);
 	margin: 0;
 	padding: 0;
 	background: var(--ym-color-bg-sub);
@@ -419,12 +419,29 @@ body.ym-fullscreen-body #wpadminbar {
 
 @media (max-width: 639px) {
 	.ym-map-wrap {
-		height: 220px;
+		height: clamp(210px, 32dvh, 320px);
 	}
 }
 
 .ym-map-wrap.is-collapsed {
 	display: none;
+}
+
+.ym-map-wrap.is-expanded {
+	height: calc(100dvh - var(--ym-map-expanded-offset, 140px));
+	min-height: 280px;
+	border-bottom: none;
+}
+
+body.ym-map-expanded {
+	overflow: hidden;
+}
+
+body.ym-map-expanded .ym-tabs,
+body.ym-map-expanded #ym-panel-content,
+body.ym-map-expanded .ym-footer-note,
+body.ym-map-expanded #ym-active-shiori-dock-wrap {
+	display: none !important;
 }
 
 #ym-google-map {
@@ -8636,24 +8653,42 @@ body.ym-candidate-sheet-open {
 }
 
 .ym-cluster-list-panel {
-	background: #fafafa;
-	border-top: 1px solid #dddddd;
-	border-bottom: 1px solid #dddddd;
+	position: fixed;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 60;
+	max-width: 680px;
+	margin: 0 auto;
+	max-height: min(46svh, 320px);
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	background: var(--ym-color-bg-card);
+	border: 1px solid var(--ym-color-border-strong);
+	border-top: 2px solid var(--ym-color-text);
+	border-radius: var(--ym-radius-sheet);
+	box-shadow: 0 -4px 16px rgba(51, 51, 51, 0.16);
 	color: #333333;
 }
 
+.ym-cluster-list-panel[hidden] {
+	display: none;
+}
+
 .ym-cluster-list-head {
+	flex-shrink: 0;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
-	padding: 6px 12px;
-	border-bottom: 1px solid #e9e9e9;
-	background: #f7f7f7;
+	padding: 10px 12px 8px;
+	border-bottom: 1px solid var(--ym-color-border);
+	background: var(--ym-color-bg-card);
 }
 
 .ym-cluster-list-title {
-	font-size: 12px;
+	font-size: 12.5px;
 	font-weight: 700;
 	color: #333333;
 }
@@ -8676,9 +8711,18 @@ body.ym-candidate-sheet-open {
 }
 
 .ym-cluster-list-body {
-	max-height: 200px;
+	flex: 1;
 	overflow-y: auto;
 	-webkit-overflow-scrolling: touch;
+	overscroll-behavior-y: contain;
+	padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.ym-cluster-list-detail-btn {
+	flex-shrink: 0;
+	padding: 3px 8px;
+	font-size: 11px;
+	line-height: 1.3;
 }
 
 .ym-cluster-list-row {

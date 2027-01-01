@@ -275,6 +275,7 @@
 		selectedCategory: 'all',
 		selectedTimeSlot: 'all',
 		filterOpen: false,
+		mapSizeMode: Boolean(ymConfig.apiLimitNear) ? 'collapsed' : 'normal',
 		mapCollapsed: Boolean(ymConfig.apiLimitNear),
 		mapsLoadFailed: false,
 		viewMode: 'map',
@@ -1807,12 +1808,55 @@
 		if (modal) modal.classList.add('open');
 	}
 
+	function updateExpandedMapHeightVar() {
+		const mapWrap = document.getElementById('ym-map-wrap');
+		if (!mapWrap || state.mapSizeMode !== 'expanded' || state.viewMode === 'mypage') return;
+		const rect = mapWrap.getBoundingClientRect();
+		const offsetPx = Math.max(0, Math.round(rect.top));
+		document.documentElement.style.setProperty('--ym-map-expanded-offset', `${offsetPx}px`);
+	}
+
+	async function setMapSizeMode(mode) {
+		const nextMode = (mode === 'collapsed' || mode === 'expanded') ? mode : 'normal';
+		state.mapSizeMode = nextMode;
+		state.mapCollapsed = nextMode === 'collapsed';
+		if (state.mapCollapsed) {
+			closeMainSpotDrawer();
+			if (state.expandedClusterId) closeExpandedCluster();
+		}
+		syncFilterToggleUi();
+		if (!state.mapCollapsed && !state.mainMap) {
+			await initMainGoogleMap();
+		}
+		requestAnimationFrame(() => {
+			if (state.mapSizeMode === 'expanded') {
+				updateExpandedMapHeightVar();
+			}
+			if (state.mainMap && window.google && window.google.maps && window.google.maps.event) {
+				window.google.maps.event.trigger(state.mainMap, 'resize');
+			}
+			if (!state.mapCollapsed) {
+				applyMainMapPinClustering();
+			}
+			updateCandidateSheetMaxHeight();
+		});
+	}
+
 	function syncFilterToggleUi() {
 		const filterBtn = document.getElementById('ym-toggle-filter-btn');
 		const filterBox = document.getElementById('ym-filter-collapsible');
 		const mapBtn = document.getElementById('ym-toggle-map-btn');
+		const mapRestoreBtn = document.getElementById('ym-map-restore-btn');
 		const mapWrap = document.getElementById('ym-map-wrap');
 		const mapFallback = document.getElementById('ym-map-fallback');
+
+		if (state.mapCollapsed && state.mapSizeMode !== 'collapsed') {
+			state.mapSizeMode = 'collapsed';
+		} else if (!state.mapCollapsed && state.mapSizeMode === 'collapsed') {
+			state.mapSizeMode = 'normal';
+		}
+		const isExpanded = state.mapSizeMode === 'expanded' && state.viewMode !== 'mypage';
+		document.body.classList.toggle('ym-map-expanded', isExpanded);
 
 		const activeCount = (state.selectedCategory !== 'all' ? 1 : 0)
 			+ (state.selectedTimeSlot !== 'all' ? 1 : 0)
@@ -1826,15 +1870,31 @@
 			filterBox.classList.toggle('open', state.filterOpen);
 		}
 		if (mapBtn) {
-			mapBtn.textContent = state.mapCollapsed ? '地図 ▾' : '地図 ▴';
-			mapBtn.classList.toggle('has-active', state.mapCollapsed);
+			if (state.mapSizeMode === 'collapsed') {
+				mapBtn.textContent = '地図 開く';
+				mapBtn.setAttribute('aria-label', '地図をふつうサイズで開く');
+			} else if (state.mapSizeMode === 'expanded') {
+				mapBtn.textContent = '地図 たたむ';
+				mapBtn.setAttribute('aria-label', '地図をたたむ');
+			} else {
+				mapBtn.textContent = '地図 全画面';
+				mapBtn.setAttribute('aria-label', '地図を全画面表示にする');
+			}
+			mapBtn.classList.toggle('has-active', state.mapSizeMode !== 'normal');
+		}
+		if (mapRestoreBtn) {
+			mapRestoreBtn.hidden = !isExpanded;
 		}
 		if (mapWrap) {
 			mapWrap.classList.toggle('is-collapsed', state.mapCollapsed);
+			mapWrap.classList.toggle('is-expanded', isExpanded);
 		}
 		if (mapFallback) {
 			const showFallback = Boolean(state.mapCollapsed && (ymConfig.apiLimitNear || state.mapsLoadFailed));
 			mapFallback.style.display = showFallback ? 'flex' : 'none';
+		}
+		if (isExpanded) {
+			requestAnimationFrame(updateExpandedMapHeightVar);
 		}
 	}
 
@@ -1843,6 +1903,7 @@
 			if (!openMapIfCollapsed) {
 				return false;
 			}
+			state.mapSizeMode = 'normal';
 			state.mapCollapsed = false;
 			syncFilterToggleUi();
 		}
@@ -1994,7 +2055,8 @@
 									<option value="0">全会場表示</option>
 								</select>
 								<button type="button" id="ym-toggle-filter-btn" class="ym-dock-toggle-btn">絞込 ▾</button>
-								<button type="button" id="ym-toggle-map-btn" class="ym-dock-toggle-btn">地図 ▴</button>
+								<button type="button" id="ym-map-restore-btn" class="ym-dock-toggle-btn" hidden aria-label="地図をふつうサイズに戻す">戻す</button>
+								<button type="button" id="ym-toggle-map-btn" class="ym-dock-toggle-btn">地図 全画面</button>
 							</div>
 							<div id="ym-filter-collapsible" class="ym-filter-collapsible">
 								<div class="ym-shared-search-row">
@@ -2030,8 +2092,6 @@
 							</button>
 						</div>
 
-						<div id="ym-cluster-list-panel" class="ym-cluster-list-panel" hidden></div>
-
 						<nav class="ym-tabs">
 							<button type="button" class="ym-tab-btn active" data-tab="questions">お助け募集・回答</button>
 							<button type="button" class="ym-tab-btn" data-tab="spots">おすすめスポット</button>
@@ -2047,6 +2107,7 @@
 				</div>
 			</div>
 
+			<div id="ym-cluster-list-panel" class="ym-cluster-list-panel" hidden></div>
 			<div id="ym-selected-spot-drawer" class="ym-selected-spot-drawer"></div>
 			<div id="ym-active-shiori-dock-wrap"></div>
 			<div id="ym-toast-container" class="ym-toast-container" aria-live="polite"></div>
@@ -3470,13 +3531,13 @@
 	function ensureClusterListPanelEl() {
 		let panelEl = document.getElementById('ym-cluster-list-panel');
 		if (panelEl) return panelEl;
-		const mapWrap = document.getElementById('ym-map-wrap');
-		if (!mapWrap || !mapWrap.parentNode) return null;
+		const drawer = document.getElementById('ym-selected-spot-drawer');
+		if (!drawer || !drawer.parentNode) return null;
 		panelEl = document.createElement('div');
 		panelEl.id = 'ym-cluster-list-panel';
 		panelEl.className = 'ym-cluster-list-panel';
 		panelEl.hidden = true;
-		mapWrap.insertAdjacentElement('afterend', panelEl);
+		drawer.insertAdjacentElement('beforebegin', panelEl);
 		return panelEl;
 	}
 
@@ -3497,11 +3558,12 @@
 					? `<span class="ym-cluster-list-badge is-shiori-seq ${entry.toneClass}">${entry.seqNum}</span>`
 					: `<span class="ym-cluster-list-dot ${entry.toneClass}" aria-hidden="true"></span>`);
 			return `
-				<button type="button" class="ym-cluster-list-row ${isActive ? 'is-active' : ''}" data-select-cluster-member="${escapeHtml(entry.key)}">
+				<div class="ym-cluster-list-row ${isActive ? 'is-active' : ''}" data-select-cluster-member="${escapeHtml(entry.key)}" role="button" tabindex="0">
 					${leftHtml}
 					<span class="ym-cluster-list-name">${escapeHtml(entry.title)}</span>
 					${entry.subLabel ? `<span class="ym-cluster-list-sub">${escapeHtml(entry.subLabel)}</span>` : ''}
-				</button>
+					<button type="button" class="ym-btn-secondary ym-cluster-list-detail-btn" data-open-cluster-member-detail="${escapeHtml(entry.key)}">詳細</button>
+				</div>
 			`;
 		}).join('');
 
@@ -3514,6 +3576,9 @@
 			</div>
 			<div class="ym-cluster-list-body">${rowsHtml}</div>
 		`;
+		// 既存の詳細ドロワーと二重で重ならないよう、リスト表示時は詳細ドロワーを閉じる
+		const spotDrawer = document.getElementById('ym-selected-spot-drawer');
+		if (spotDrawer) spotDrawer.classList.remove('open');
 		panelEl.hidden = false;
 	}
 
@@ -3526,7 +3591,7 @@
 	}
 
 	function selectExpandedClusterMember(markerKey, options = {}) {
-		const triggerDetail = options.triggerDetail !== false;
+		const openDetail = Boolean(options.openDetail);
 		const key = String(markerKey || '').trim();
 		if (!key) return;
 		state.expandedClusterSelectedKey = key;
@@ -3539,7 +3604,9 @@
 			markerKey: entry.marker._ymMarkerKey
 		};
 		syncSelectedMapPinUi();
-		if (triggerDetail && typeof entry.marker._ymOnClick === 'function') {
+		if (openDetail && typeof entry.marker._ymOnClick === 'function') {
+			const panelEl = document.getElementById('ym-cluster-list-panel');
+			if (panelEl) panelEl.hidden = true;
 			entry.marker._ymOnClick();
 		} else if (state.mainMap) {
 			state.mainMap.panTo({ lat: entry.lat, lng: entry.lng });
@@ -3660,7 +3727,7 @@
 								content: createClusterMemberDotEl(entry, isShioriMode)
 							});
 							dotMarker.addListener('gmp-click', () => {
-								selectExpandedClusterMember(entry.key, { triggerDetail: true });
+								selectExpandedClusterMember(entry.key, { openDetail: false });
 							});
 							state.mainClusterDotMarkers.push(dotMarker);
 						}
@@ -10254,15 +10321,22 @@
 		});
 
 		document.getElementById('ym-toggle-map-btn').addEventListener('click', async () => {
-			state.mapCollapsed = !state.mapCollapsed;
-			if (state.mapCollapsed) {
-				closeMainSpotDrawer();
-				syncFilterToggleUi();
-			} else {
-				syncFilterToggleUi();
-				if (!state.mainMap) {
-					await initMainGoogleMap();
-				}
+			const nextMode = state.mapSizeMode === 'normal'
+				? 'expanded'
+				: (state.mapSizeMode === 'expanded' ? 'collapsed' : 'normal');
+			await setMapSizeMode(nextMode);
+		});
+
+		const mapRestoreBtn = document.getElementById('ym-map-restore-btn');
+		if (mapRestoreBtn) {
+			mapRestoreBtn.addEventListener('click', async () => {
+				await setMapSizeMode('normal');
+			});
+		}
+
+		window.addEventListener('resize', () => {
+			if (state.mapSizeMode === 'expanded' && state.viewMode !== 'mypage') {
+				updateExpandedMapHeightVar();
 			}
 		});
 
@@ -10321,11 +10395,18 @@
 				closeExpandedCluster();
 				return;
 			}
+			const detailBtn = e.target.closest('[data-open-cluster-member-detail]');
+			if (detailBtn) {
+				e.preventDefault();
+				e.stopPropagation();
+				selectExpandedClusterMember(detailBtn.dataset.openClusterMemberDetail, { openDetail: true });
+				return;
+			}
 			const rowBtn = e.target.closest('[data-select-cluster-member]');
 			if (rowBtn) {
 				e.preventDefault();
 				e.stopPropagation();
-				selectExpandedClusterMember(rowBtn.dataset.selectClusterMember, { triggerDetail: true });
+				selectExpandedClusterMember(rowBtn.dataset.selectClusterMember, { openDetail: false });
 			}
 		});
 
@@ -10775,6 +10856,10 @@
 				return;
 			}
 			if (e.target && e.target.id === 'ym-mini-help-open-guide-btn') {
+				if (state.expandedClusterId) {
+					closeExpandedCluster();
+					return;
+				}
 				const mh = document.getElementById('ym-mini-help-modal');
 				if (mh) mh.classList.remove('open');
 				enterWelcomeView(true);
@@ -10811,6 +10896,10 @@
 			if (e.key === 'Escape') {
 				if (state.candidateSheetOpen) {
 					closeCandidateBottomSheet({ resetReopenFlag: true });
+					return;
+				}
+				if (state.expandedClusterId) {
+					closeExpandedCluster();
 					return;
 				}
 				const mh = document.getElementById('ym-mini-help-modal');
