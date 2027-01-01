@@ -1854,6 +1854,26 @@ body.ym-map-expanded #ym-active-shiori-dock-wrap {
 	height: 14px !important;
 }
 
+.ym-welcome-help-chip {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 30px;
+	height: 30px;
+	border-radius: 999px;
+	background: #eff6ff;
+	color: #1d4ed8;
+	border: 1px solid #93c5fd;
+	box-sizing: border-box;
+	flex-shrink: 0;
+}
+
+.ym-welcome-help-chip svg {
+	width: 17px !important;
+	height: 17px !important;
+	display: block;
+}
+
 .ym-welcome-example-box {
 	margin-top: 12px;
 	padding: 10px 12px;

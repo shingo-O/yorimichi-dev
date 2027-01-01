@@ -3190,6 +3190,10 @@
 			welcomeSection: 'map',
 			getItems: () => [
 				{
+					icon: '<span class="ym-welcome-fab-chip is-compact"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span>',
+					text: '新しいお店の共有は右下の「＋」ボタン →「スポットを登録する」から地図や検索で登録できます。'
+				},
+				{
 					icon: '<span class="ym-mh-pill-badge">絞込 ▾</span>',
 					text: '上部の会場選択・共通検索・カテゴリ・時間帯や、一覧の「営業中」「ライブ日営業」・並び替えで地図と一覧を絞り込めます。'
 				},
@@ -3237,6 +3241,10 @@
 			title: '旅のしおりの使い方',
 			welcomeSection: 'shiori',
 			getItems: () => [
+				{
+					icon: '<span class="ym-welcome-fab-chip is-compact"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span>',
+					text: '新しいしおりは右下の「＋」ボタン →「旅のしおりを作る」から会場・日程・タイトルを決めて作成できます。'
+				},
 				{
 					icon: `<span class="ym-mh-pair">${MAP_PIN_SVG}${COPY_SHIORI_SVG}${HEART_OUTLINE_SVG}</span>`,
 					text: '一覧・閲覧では「地図に反映」「コピーして自分のしおり化」「いいね」が使えます。'
@@ -10025,7 +10033,7 @@
 						</li>
 						<li class="ym-welcome-legend-row">
 							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${iconQuestion}</span>
-							<span class="ym-welcome-legend-desc"><strong>お助け募集・回答：</strong>知りたいことを聞く／おすすめを教え合うタブ。新規投稿は「＋」→「お助け質問をする」から。自分の募集や保存した募集はしおりへ自動連携されます。</span>
+							<span class="ym-welcome-legend-desc"><strong>お助け募集・回答：</strong>会場を選んで知りたいこと（終演後の食事・ホテル周辺・移動手段など）を「＋」→「お助け質問をする」から投稿できます。</span>
 						</li>
 						<li class="ym-welcome-legend-row">
 							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${iconAnswerReply}</span>
@@ -10033,15 +10041,19 @@
 						</li>
 						<li class="ym-welcome-legend-row">
 							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${iconMapPin}</span>
-							<span class="ym-welcome-legend-desc"><strong>おすすめスポット：</strong>会場周辺のお店を地図や一覧から探せます。新規追加は「＋」→「スポットを登録する」から。「営業中のみ」絞り込みや追記レポに対応しています。</span>
+							<span class="ym-welcome-legend-desc"><strong>おすすめスポット：</strong>会場周辺のお店を地図や一覧から探せます。「＋」→「スポットを登録する」から地図や場所検索でお店を選び、カテゴリやひとことメモを添えて共有できます。</span>
 						</li>
 						<li class="ym-welcome-legend-row">
 							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${iconShiori}</span>
-							<span class="ym-welcome-legend-desc"><strong>旅のしおり：</strong>当日のタイムラインを作って地図連動・PDF保存・カレンダー出力まで管理できます。新規作成は「＋」→「旅のしおりを作る」から。</span>
+							<span class="ym-welcome-legend-desc"><strong>旅のしおり：</strong>「＋」→「旅のしおりを作る」から会場・日程・タイトルを決めて作成し、候補を集めて時間枠へ並べられます。</span>
 						</li>
 						<li class="ym-welcome-legend-row">
-							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${getHelpIconSvg(16)}</span>
-							<span class="ym-welcome-legend-desc"><strong>各所のヘルプボタン：</strong>画面上部や各タブの <code>?</code> から、その画面の操作ヒントをすぐ開けます。</span>
+							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${BOOKMARK_OUTLINE_SVG}</span>
+							<span class="ym-welcome-legend-desc"><strong>保存（ブックマーク）：</strong>おすすめスポットを保存してあとで見返したり旅のしおりの候補にできます。お助け募集を保存すると、自分のしおり編集画面の「候補一覧」へ自動で連携されます（要10秒登録）。</span>
+						</li>
+						<li class="ym-welcome-legend-row">
+							<span class="ym-welcome-legend-sample"><span class="ym-welcome-help-chip" aria-hidden="true">${getHelpIconSvg(17)}</span></span>
+							<span class="ym-welcome-legend-desc"><strong>各所のヘルプボタン：</strong>画面上部や各タブの青い <code>?</code> ボタンから、その画面の操作ヒントをすぐ開けます。</span>
 						</li>
 					</ul>
 					<div class="ym-welcome-example-box">
