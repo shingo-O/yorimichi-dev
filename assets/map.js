@@ -2529,6 +2529,17 @@
 					<div id="ym-gcal-export-body"></div>
 				</div>
 			</div>
+
+			<!-- 14. PDF保存（オフライン用しおり）ガイドモーダル -->
+			<div id="ym-pdf-export-modal" class="ym-modal-backdrop">
+				<div class="ym-modal ym-pdf-modal-box">
+					<div class="ym-modal-header">
+						<h2 class="ym-modal-title">PDF保存（オフライン用しおり）</h2>
+						<button type="button" class="ym-close-btn" data-close-modal="ym-pdf-export-modal" aria-label="閉じる">×</button>
+					</div>
+					<div id="ym-pdf-export-body"></div>
+				</div>
+			</div>
 		`;
 	}
 
@@ -2860,6 +2871,32 @@
 
 		bodyEl.innerHTML = summaryHtml + removedHtml + guideHtml + actionsHtml;
 		state._gcalExportCtx = { plan, shareCode, events, diffEvents: [...added, ...updated], nextSeq: prev ? (Number(prev.sequence || 0) + 1) : 0 };
+		modal.classList.add('open');
+	}
+
+	function openPdfExportModal(plan) {
+		if (!plan) return;
+		const modal = document.getElementById('ym-pdf-export-modal');
+		const bodyEl = document.getElementById('ym-pdf-export-body');
+		if (!modal || !bodyEl) {
+			triggerShioriPrint(plan);
+			return;
+		}
+		bodyEl.innerHTML = `
+			<p class="ym-gcal-summary">印刷画面の送信先で <strong>「PDFに保存」</strong> を選んで保存すると、PDF内の <strong>「Googleマップを開く」「経路を開く」「全体ルートを開く」のURL（リンク）がそのまま有効</strong> になります。</p>
+			<div class="ym-gcal-guide-box">
+				<ul class="ym-gcal-guide-list">
+					<li><strong>PC（Chrome / Edge）：</strong>送信先を <strong>「PDFに保存」</strong> にして保存（※「Microsoft Print to PDF」ではリンクが無効になります）</li>
+					<li><strong>iPhone（Safari）：</strong>印刷プレビューを2本指で拡大 → 共有から「ファイルに保存」</li>
+					<li><strong>Android（Chrome）：</strong>プリンタ選択で <strong>「PDFとして保存」</strong> を選択</li>
+				</ul>
+			</div>
+			<div class="ym-gcal-actions">
+				<button type="button" class="ym-btn-primary" data-exec-pdf-export="1" style="width:100%;">PDF保存 / 印刷画面を開く</button>
+				<button type="button" class="ym-btn-secondary" data-close-modal="ym-pdf-export-modal" style="width:100%;">キャンセル</button>
+			</div>
+		`;
+		state._pdfExportPlan = plan;
 		modal.classList.add('open');
 	}
 
@@ -3626,18 +3663,53 @@
 			|| null;
 	}
 
+	function buildVenueGoogleMapsQuery(venue, fallbackLabel = '') {
+		const venueName = String(getVenueTitle(venue) || fallbackLabel || '').trim();
+		if (!venueName) return '';
+		const prefecture = String((venue && venue.prefecture) || '').trim();
+		if (prefecture && !venueName.includes(prefecture)) {
+			return `${prefecture} ${venueName}`;
+		}
+		return venueName;
+	}
+
+	function buildGoogleMapsRouteEndpoint(info) {
+		if (!info) return '';
+		if (info.isVenueFallback || info.isVenue) {
+			const venueQuery = String(info.venueQuery || buildVenueGoogleMapsQuery(info.venue, info.name) || '').trim();
+			if (venueQuery) return venueQuery;
+		}
+		if (info.lat && info.lng) {
+			return `${info.lat},${info.lng}`;
+		}
+		return String(info.name || '').trim();
+	}
+
 	function buildGoogleMapsSearchUrl(info) {
 		if (!info) return '';
 		const params = new URLSearchParams({ api: '1' });
-		if (info.lat && info.lng) {
+		const isVenue = Boolean(info.isVenueFallback || info.isVenue);
+		const placeId = String(info.placeId || '').trim();
+		if (isVenue) {
+			const venueQuery = String(info.venueQuery || buildVenueGoogleMapsQuery(info.venue, info.name) || '').trim();
+			if (venueQuery) {
+				params.set('query', venueQuery);
+			} else if (info.lat && info.lng) {
+				params.set('query', `${info.lat},${info.lng}`);
+			} else {
+				return '';
+			}
+		} else if (placeId && info.name) {
+			params.set('query', String(info.name).trim());
+		} else if (info.lat && info.lng) {
 			params.set('query', `${info.lat},${info.lng}`);
 		} else if (info.name) {
-			params.set('query', info.name);
+			params.set('query', String(info.name).trim());
 		} else {
 			return '';
 		}
-		if (info.placeId) {
-			params.set('query_place_id', info.placeId);
+		if (placeId) {
+			params.set('query_place_id', placeId);
 		}
 		return `https://www.google.com/maps/search/?${params.toString()}`;
 	}
@@ -3652,7 +3724,10 @@
 				lat: e.lat,
 				lng: e.lng,
 				name: e.name,
-				placeId: e.spot ? (e.spot.google_place_id || '') : ''
+				placeId: e.placeId || (e.spot ? (e.spot.google_place_id || '') : ''),
+				isVenue: Boolean(e.isVenue),
+				venue: e.venue || null,
+				venueQuery: e.venueQuery || ''
 			});
 			return { url, truncated: false };
 		}
@@ -3671,17 +3746,30 @@
 			selected = [entries[0], ...middle, entries[entries.length - 1]];
 		}
 
-		const origin = `${selected[0].lat},${selected[0].lng}`;
-		const destination = `${selected[selected.length - 1].lat},${selected[selected.length - 1].lng}`;
+		const first = selected[0];
+		const last = selected[selected.length - 1];
+		const origin = buildGoogleMapsRouteEndpoint(first);
+		const destination = buildGoogleMapsRouteEndpoint(last);
+		if (!origin || !destination) {
+			return { url: '', truncated };
+		}
 		const params = new URLSearchParams({
 			api: '1',
 			origin,
 			destination,
 			travelmode: 'transit'
 		});
+		const originPlaceId = String(first.placeId || (first.spot ? (first.spot.google_place_id || '') : '') || '').trim();
+		const destPlaceId = String(last.placeId || (last.spot ? (last.spot.google_place_id || '') : '') || '').trim();
+		if (originPlaceId) params.set('origin_place_id', originPlaceId);
+		if (destPlaceId) params.set('destination_place_id', destPlaceId);
 		if (selected.length > 2) {
-			const waypoints = selected.slice(1, -1).map(e => `${e.lat},${e.lng}`).join('|');
-			params.set('waypoints', waypoints);
+			const waypoints = selected
+				.slice(1, -1)
+				.map(e => buildGoogleMapsRouteEndpoint(e))
+				.filter(Boolean)
+				.join('|');
+			if (waypoints) params.set('waypoints', waypoints);
 		}
 		return {
 			url: `https://www.google.com/maps/dir/?${params.toString()}`,
@@ -4213,8 +4301,10 @@
 					lat: Number(venue.lat),
 					lng: Number(venue.lng),
 					name: getVenueTitle(venue),
-					placeId: '',
-					isVenueFallback: true
+					placeId: String(venue.google_place_id || '').trim(),
+					isVenueFallback: true,
+					venue,
+					venueQuery: buildVenueGoogleMapsQuery(venue)
 				};
 			}
 		}
@@ -4223,8 +4313,9 @@
 
 	function buildGoogleMapsDirectionsUrl(fromInfo, toInfo, distanceMeters) {
 		if (!fromInfo || !toInfo) return '';
-		const origin = `${fromInfo.lat},${fromInfo.lng}`;
-		const dest = `${toInfo.lat},${toInfo.lng}`;
+		const origin = buildGoogleMapsRouteEndpoint(fromInfo);
+		const dest = buildGoogleMapsRouteEndpoint(toInfo);
+		if (!origin || !dest) return '';
 		const mode = Number(distanceMeters) < 1000 ? 'walking' : 'transit';
 		const params = new URLSearchParams({
 			api: '1',
@@ -4304,7 +4395,10 @@
 					lat: info.lat,
 					lng: info.lng,
 					name: info.name,
+					placeId: info.placeId || '',
 					isVenue: true,
+					venue: info.venue || null,
+					venueQuery: info.venueQuery || '',
 					coordSig,
 					markerKey
 				};
@@ -4334,6 +4428,7 @@
 				lat: info.lat,
 				lng: info.lng,
 				name: info.name,
+				placeId: info.placeId || '',
 				isVenue: false,
 				coordSig,
 				markerKey
@@ -6501,10 +6596,14 @@
 		if (spot && ((Number(spot.lat) && Number(spot.lng)) || spot.google_place_id)) {
 			return buildGoogleMapsDirUrl(spot.place_name, spot.google_place_id, spot.lat, spot.lng, 'walking');
 		}
-		if (it.custom_title) {
-			const title = String(it.custom_title);
-			if (venue && Number(venue.lat) && Number(venue.lng) && (title === 'グッズ受け取り' || title.endsWith('開場') || title.endsWith('開演'))) {
-				return buildGoogleMapsDirUrl(getVenueTitle(venue), '', venue.lat, venue.lng, 'transit');
+		if (venue && isVenueLocationShioriItem(it)) {
+			const venueQuery = buildVenueGoogleMapsQuery(venue);
+			const venuePlaceId = String(venue.google_place_id || '').trim();
+			if (venueQuery) {
+				return buildGoogleMapsDirUrl(venueQuery, venuePlaceId, 0, 0, 'transit');
+			}
+			if (Number(venue.lat) && Number(venue.lng)) {
+				return buildGoogleMapsDirUrl(getVenueTitle(venue), venuePlaceId, venue.lat, venue.lng, 'transit');
 			}
 		}
 		return '';
@@ -10053,6 +10152,21 @@
 				e.target.classList.remove('open');
 				return;
 			}
+			const execPdfBtn = e.target.closest('[data-exec-pdf-export]');
+			if (execPdfBtn) {
+				e.preventDefault();
+				e.stopPropagation();
+				const pm = document.getElementById('ym-pdf-export-modal');
+				if (pm) pm.classList.remove('open');
+				const targetPlan = state._pdfExportPlan || state.activeShiori;
+				state._pdfExportPlan = null;
+				if (targetPlan) triggerShioriPrint(targetPlan);
+				return;
+			}
+			if (e.target && e.target.id === 'ym-pdf-export-modal') {
+				e.target.classList.remove('open');
+				return;
+			}
 			const miniHelpBtn = e.target.closest('[data-mini-help]');
 			if (miniHelpBtn) {
 				e.preventDefault();
@@ -10106,6 +10220,14 @@
 				const mh = document.getElementById('ym-mini-help-modal');
 				if (mh && mh.classList.contains('open')) {
 					mh.classList.remove('open');
+				}
+				const pm = document.getElementById('ym-pdf-export-modal');
+				if (pm && pm.classList.contains('open')) {
+					pm.classList.remove('open');
+				}
+				const gm = document.getElementById('ym-gcal-export-modal');
+				if (gm && gm.classList.contains('open')) {
+					gm.classList.remove('open');
 				}
 			}
 		});
@@ -10885,7 +11007,7 @@
 
 		document.getElementById('ym-share-print-btn').addEventListener('click', () => {
 			if (state.activeShiori) {
-				triggerShioriPrint(state.activeShiori);
+				openPdfExportModal(state.activeShiori);
 				return;
 			}
 			document.body.classList.add('ym-printing-shiori');
@@ -10902,7 +11024,7 @@
 			if (printBtn && state.activeShiori) {
 				e.preventDefault();
 				e.stopPropagation();
-				triggerShioriPrint(state.activeShiori);
+				openPdfExportModal(state.activeShiori);
 			}
 		});
 

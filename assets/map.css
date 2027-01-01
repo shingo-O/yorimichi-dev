@@ -84,6 +84,11 @@
 }
 
 /* フルスクリーン専用ページのみにスコープ（引っ張って更新を殺しすぎない contain） */
+html:has(body.ym-fullscreen-body) {
+	/* タブ切替でコンテンツ高さが変わってもスクロールバー有無による横ズレを防ぐ */
+	scrollbar-gutter: stable;
+}
+
 html:has(body.ym-fullscreen-body),
 body.ym-fullscreen-body {
 	--wp-admin--admin-bar--height: 0px;
@@ -1732,7 +1737,8 @@ body.ym-fullscreen-body #wpadminbar {
 /* ==========================================================================
    カレンダー保存 (.ics) モーダル
    ========================================================================== */
-.ym-gcal-modal-box {
+.ym-gcal-modal-box,
+.ym-pdf-modal-box {
 	max-width: 440px !important;
 }
 
@@ -3235,9 +3241,8 @@ body.ym-fullscreen-body #wpadminbar {
 }
 
 .ym-plan-flat-list {
-	background: var(--ym-color-bg-card);
-	border-top: 1px solid var(--ym-color-border);
-	border-bottom: 1px solid var(--ym-color-border);
+	background: transparent;
+	border: none;
 }
 
 .ym-plan-flat-item {
@@ -5694,7 +5699,8 @@ body.ym-fullscreen-body #wpadminbar {
 /* ==========================================================================
    カレンダー保存 (.ics) モーダル
    ========================================================================== */
-.ym-gcal-modal-box {
+.ym-gcal-modal-box,
+.ym-pdf-modal-box {
 	max-width: 440px !important;
 }
 
@@ -6658,6 +6664,11 @@ body.ym-fullscreen-body .ym-mp-flat-list {
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
+	width: 100%;
+	margin: 0;
+	padding: 0;
+	background: transparent;
+	border: none;
 }
 
 body.ym-fullscreen-body .ym-plan-flat-list .ym-plan-flat-item,
@@ -6907,13 +6918,24 @@ body.ym-fullscreen-body .ym-title-rating-row .ym-drawer-title {
 	margin-bottom: 0;
 }
 
-/* 2. ページ全体・パネル・ツールバー余白 */
+/* 2. ページ全体・パネル・ツールバー余白（3タブ共通の横幅・縦開始位置を統一） */
 body.ym-fullscreen-body .ym-panel-content,
 body.ym-fullscreen-body .ym-main {
 	padding: 16px 20px 48px;
 }
 
-body.ym-fullscreen-body .ym-toolbar-row {
+body.ym-fullscreen-body #ym-q-list-container {
+	width: 100%;
+	margin: 0;
+	padding: 0;
+}
+
+body.ym-fullscreen-body .ym-toolbar-row,
+body.ym-fullscreen-body .ym-q-toolbar-row,
+body.ym-fullscreen-body .ym-my-plans-toolbar {
+	min-height: 36px;
+	padding: 0;
+	margin-top: 0;
 	margin-bottom: 14px;
 }
 
@@ -6997,7 +7019,12 @@ body.ym-fullscreen-body .ym-q-accordion-panel .ym-q-related-section {
 	body.ym-fullscreen-body .ym-main {
 		padding: 12px 12px 44px;
 	}
-	body.ym-fullscreen-body .ym-toolbar-row {
+	body.ym-fullscreen-body .ym-toolbar-row,
+	body.ym-fullscreen-body .ym-q-toolbar-row,
+	body.ym-fullscreen-body .ym-my-plans-toolbar {
+		min-height: 34px;
+		padding: 0;
+		margin-top: 0;
 		margin-bottom: 12px;
 	}
 	body.ym-fullscreen-body .ym-spot-card,
