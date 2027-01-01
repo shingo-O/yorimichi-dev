@@ -27,23 +27,38 @@
 		const LIGHT_GUIDE_CONFIG = {
 			spots: {
 				selector: '#ym-venue-select',
-				text: 'まずは会場を選ぶと、周辺のお店や距離がすぐ見られます'
+				placement: 'below',
+				text: 'ここから会場を選ぶと周辺のお店が表示されます'
 			},
 			plans: {
 				selector: '[data-preview-plan-map], [data-clone-shiori-code], #ym-fab-toggle',
-				text: '気になるしおりを地図に表示したり、コピーして自分の予定にできます'
+				placement: 'auto',
+				text: 'ここを押すと地図反映やしおりのコピーができます'
 			},
 			questions: {
 				selector: '#ym-shared-search-input, #ym-panel-content',
-				text: '終演後のご飯や移動の相談を見たり、気になった募集を保存できます'
+				placement: 'below',
+				text: 'ここから条件で探したり、募集をタップして回答できます'
 			},
 			shiori_edit: {
 				selector: '#ym-shiori-edit-candidates-fab, #ym-time-calendar',
-				text: '右下の「候補一覧」からお店を選び、入れたい時間枠をタップして配置できます'
+				placement: 'above',
+				text: 'ここをタップして候補を開き、時間枠へ配置します'
 			}
 		};
 
+		const GUIDE_GAP_PX = 10;
+		const GUIDE_VIEWPORT_MARGIN_PX = 10;
+		const GUIDE_BOTTOM_THRESHOLD_RATIO = 0.68;
+		const GUIDE_ARROW_CLAMP_PX = 20;
+
+		const GUIDE_ARROW_UP_SVG = '<svg class="ym-light-guide-arrow-svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="6 11 12 5 18 11"/></svg>';
+		const GUIDE_ARROW_DOWN_SVG = '<svg class="ym-light-guide-arrow-svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="6 13 12 19 18 13"/></svg>';
+
 		let activeLightGuideTargetEl = null;
+		let activeLightGuideConfig = null;
+		let activeLightGuideRafId = 0;
+		let activeLightGuideRepositionHandler = null;
 
 		function isLegalAgreed() {
 			try {
@@ -348,14 +363,92 @@
 		}
 
 		function clearLightGuide() {
+			if (activeLightGuideRafId) {
+				cancelAnimationFrame(activeLightGuideRafId);
+				activeLightGuideRafId = 0;
+			}
+			if (activeLightGuideRepositionHandler) {
+				window.removeEventListener('scroll', activeLightGuideRepositionHandler, true);
+				window.removeEventListener('resize', activeLightGuideRepositionHandler);
+				activeLightGuideRepositionHandler = null;
+			}
 			if (activeLightGuideTargetEl) {
 				activeLightGuideTargetEl.classList.remove('ym-guide-highlight');
 				activeLightGuideTargetEl = null;
 			}
+			activeLightGuideConfig = null;
 			const bar = document.getElementById('ym-light-guide-bar');
 			if (bar) {
-				bar.classList.remove('open');
+				bar.classList.remove('open', 'is-above', 'is-below', 'is-fallback');
+				bar.style.left = '';
+				bar.style.top = '';
 			}
+		}
+
+		function positionLightGuideBar(bar) {
+			if (!bar || !bar.classList.contains('open')) return;
+			if (!activeLightGuideTargetEl || !document.body.contains(activeLightGuideTargetEl)) {
+				bar.classList.remove('is-above', 'is-below');
+				bar.classList.add('is-fallback');
+				bar.style.left = '';
+				bar.style.top = '';
+				return;
+			}
+
+			const rect = activeLightGuideTargetEl.getBoundingClientRect();
+			const vh = window.innerHeight || document.documentElement.clientHeight || 640;
+			const vw = window.innerWidth || document.documentElement.clientWidth || 375;
+
+			// 対象要素が非表示または画面外へ消えた場合はガイドを自動終了する
+			if ((rect.width === 0 && rect.height === 0) || rect.bottom < 0 || rect.top > vh) {
+				clearLightGuide();
+				return;
+			}
+
+			bar.classList.remove('is-fallback');
+			const barRect = bar.getBoundingClientRect();
+			const barWidth = Math.max(180, barRect.width || Math.min(340, vw - GUIDE_VIEWPORT_MARGIN_PX * 2));
+			const barHeight = Math.max(44, barRect.height || 52);
+
+			const preferred = activeLightGuideTargetEl.dataset.guidePlacement
+				|| (activeLightGuideConfig && activeLightGuideConfig.placement)
+				|| 'auto';
+			const spaceBelow = vh - rect.bottom - GUIDE_VIEWPORT_MARGIN_PX;
+			const spaceAbove = rect.top - GUIDE_VIEWPORT_MARGIN_PX;
+			const isNearBottom = rect.bottom > vh * GUIDE_BOTTOM_THRESHOLD_RATIO;
+			const needsAbove = preferred === 'top'
+				|| preferred === 'above'
+				|| (preferred === 'auto' && isNearBottom)
+				|| (spaceBelow < barHeight + GUIDE_GAP_PX && spaceAbove > spaceBelow);
+
+			bar.classList.toggle('is-above', needsAbove);
+			bar.classList.toggle('is-below', !needsAbove);
+
+			const arrowEl = bar.querySelector('.ym-light-guide-arrow');
+			if (arrowEl) {
+				arrowEl.innerHTML = needsAbove ? GUIDE_ARROW_DOWN_SVG : GUIDE_ARROW_UP_SVG;
+			}
+
+			const targetCenterX = rect.left + rect.width / 2;
+			const clampedLeft = Math.max(
+				GUIDE_VIEWPORT_MARGIN_PX,
+				Math.min(targetCenterX - barWidth / 2, vw - GUIDE_VIEWPORT_MARGIN_PX - barWidth)
+			);
+			const rawTop = needsAbove
+				? rect.top - barHeight - GUIDE_GAP_PX
+				: rect.bottom + GUIDE_GAP_PX;
+			const clampedTop = Math.max(
+				GUIDE_VIEWPORT_MARGIN_PX,
+				Math.min(rawTop, vh - GUIDE_VIEWPORT_MARGIN_PX - barHeight)
+			);
+			const arrowX = Math.max(
+				GUIDE_ARROW_CLAMP_PX,
+				Math.min(targetCenterX - clampedLeft, barWidth - GUIDE_ARROW_CLAMP_PX)
+			);
+
+			bar.style.left = `${Math.round(clampedLeft)}px`;
+			bar.style.top = `${Math.round(clampedTop)}px`;
+			bar.style.setProperty('--ym-guide-arrow-x', `${Math.round(arrowX)}px`);
 		}
 
 		function startLightGuide(purpose) {
@@ -378,11 +471,14 @@
 				document.body.appendChild(bar);
 			}
 			bar.innerHTML = `
+				<span class="ym-light-guide-arrow" aria-hidden="true">${GUIDE_ARROW_UP_SVG}</span>
+				<span class="ym-light-guide-badge">ここ</span>
 				<span class="ym-light-guide-text">${escapeHtml(cfg.text)}</span>
-				<button type="button" id="ym-light-guide-close" class="ym-light-guide-close" aria-label="ガイドを閉じる">×</button>
+				<button type="button" id="ym-light-guide-close" class="ym-light-guide-close" aria-label="ガイドを閉じる">閉じる</button>
 			`;
 			bar.classList.add('open');
 
+			activeLightGuideConfig = cfg;
 			const targetEl = document.querySelector(cfg.selector);
 			if (targetEl) {
 				activeLightGuideTargetEl = targetEl;
@@ -390,7 +486,25 @@
 				const onInteract = () => clearLightGuide();
 				targetEl.addEventListener('click', onInteract, { once: true });
 				targetEl.addEventListener('change', onInteract, { once: true });
+
+				const rect = targetEl.getBoundingClientRect();
+				const vh = window.innerHeight || document.documentElement.clientHeight || 640;
+				if (rect.bottom < 0 || rect.top > vh) {
+					targetEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+				}
+
+				activeLightGuideRepositionHandler = () => {
+					if (activeLightGuideRafId) return;
+					activeLightGuideRafId = requestAnimationFrame(() => {
+						activeLightGuideRafId = 0;
+						positionLightGuideBar(bar);
+					});
+				};
+				window.addEventListener('scroll', activeLightGuideRepositionHandler, { capture: true, passive: true });
+				window.addEventListener('resize', activeLightGuideRepositionHandler, { passive: true });
 			}
+
+			requestAnimationFrame(() => positionLightGuideBar(bar));
 		}
 
 		function buildPurposeButtonsHtml(includeFreeBtn = true) {

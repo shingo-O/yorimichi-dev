@@ -1872,27 +1872,79 @@ body.ym-map-expanded #ym-active-shiori-dock-wrap {
 
 .ym-light-guide-bar {
 	position: fixed;
-	left: 12px;
-	right: 12px;
-	bottom: 76px;
+	left: 10px;
+	top: 10px;
 	z-index: 620;
-	max-width: 520px;
-	margin: 0 auto;
+	width: max-content;
+	max-width: min(340px, calc(100vw - 20px));
 	display: none;
 	align-items: center;
 	justify-content: space-between;
-	gap: 10px;
-	padding: 10px 12px;
+	gap: 8px;
+	padding: 9px 11px;
 	background: #333333;
 	color: #f7f7f7;
+	border: 1.5px solid #5CC8B2;
 	border-radius: 8px;
-	box-shadow: 0 4px 14px rgba(51, 51, 51, 0.25);
+	box-shadow: 0 4px 16px rgba(51, 51, 51, 0.28);
 	font-size: 12.5px;
 	line-height: 1.45;
 }
 
 .ym-light-guide-bar.open {
 	display: flex;
+}
+
+.ym-light-guide-bar.is-fallback {
+	left: 12px;
+	right: 12px;
+	top: auto;
+	bottom: 76px;
+	width: auto;
+	max-width: 420px;
+	margin: 0 auto;
+}
+
+.ym-light-guide-arrow {
+	position: absolute;
+	left: var(--ym-guide-arrow-x, 50%);
+	transform: translateX(-50%);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	border-radius: 999px;
+	background: #5CC8B2;
+	color: #333333;
+	box-shadow: 0 1px 4px rgba(51, 51, 51, 0.25);
+	pointer-events: none;
+}
+
+.ym-light-guide-bar.is-below .ym-light-guide-arrow {
+	top: -15px;
+}
+
+.ym-light-guide-bar.is-above .ym-light-guide-arrow {
+	bottom: -15px;
+}
+
+.ym-light-guide-bar.is-fallback .ym-light-guide-arrow {
+	display: none;
+}
+
+.ym-light-guide-badge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 2px 6px;
+	border-radius: 4px;
+	background: #5CC8B2;
+	color: #333333;
+	font-size: 11px;
+	font-weight: 700;
+	line-height: 1.2;
+	flex-shrink: 0;
 }
 
 .ym-light-guide-text {
@@ -1902,20 +1954,25 @@ body.ym-map-expanded #ym-active-shiori-dock-wrap {
 
 .ym-light-guide-close {
 	appearance: none;
-	border: none;
+	border: 1px solid #666666;
+	border-radius: 5px;
 	background: transparent;
 	color: #f7f7f7;
-	font-size: 18px;
-	line-height: 1;
-	padding: 2px 6px;
+	font-size: 11.5px;
+	line-height: 1.2;
+	padding: 4px 8px;
 	cursor: pointer;
 	flex-shrink: 0;
 }
 
+.ym-light-guide-close:hover {
+	background: #666666;
+}
+
 .ym-guide-highlight {
-	outline: 2px solid #5CC8B2 !important;
+	outline: 3px solid #5CC8B2 !important;
 	outline-offset: 2px;
-	animation: ym-guide-pulse 1.6s ease-in-out infinite;
+	animation: ym-guide-pulse 1.5s ease-in-out infinite;
 }
 
 @keyframes ym-guide-pulse {
