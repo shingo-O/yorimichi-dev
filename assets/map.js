@@ -10222,6 +10222,24 @@
 				e.target.classList.remove('open');
 				return;
 			}
+			if (e.target && e.target.id === 'ym-mini-help-try-guide-btn') {
+				const purpose = String(e.target.dataset.guidePurpose || '').trim();
+				const mh = document.getElementById('ym-mini-help-modal');
+				if (mh) mh.classList.remove('open');
+				if (!purpose) return;
+				if (purpose === 'shiori_edit' && state.candidateSheetOpen) {
+					closeCandidateBottomSheet({ resetReopenFlag: true });
+				}
+				if ((purpose === 'spots' || purpose === 'plans' || purpose === 'questions') && state.activeTab !== purpose) {
+					state.activeTab = purpose;
+					syncTabButtons();
+					syncFilterToggleUi();
+					renderActivePanel();
+					renderActiveShioriDock();
+				}
+				requestAnimationFrame(() => startLightGuide(purpose));
+				return;
+			}
 			if (e.target && e.target.id === 'ym-mini-help-open-guide-btn') {
 				if (state.expandedClusterId) {
 					closeExpandedCluster();
