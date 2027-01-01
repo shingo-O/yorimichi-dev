@@ -2030,6 +2030,8 @@
 							</button>
 						</div>
 
+						<div id="ym-cluster-list-panel" class="ym-cluster-list-panel" hidden></div>
+
 						<nav class="ym-tabs">
 							<button type="button" class="ym-tab-btn active" data-tab="questions">お助け募集・回答</button>
 							<button type="button" class="ym-tab-btn" data-tab="spots">おすすめスポット</button>
@@ -2045,7 +2047,6 @@
 				</div>
 			</div>
 
-			<div id="ym-cluster-list-panel" class="ym-cluster-list-panel" hidden></div>
 			<div id="ym-selected-spot-drawer" class="ym-selected-spot-drawer"></div>
 			<div id="ym-active-shiori-dock-wrap"></div>
 			<div id="ym-toast-container" class="ym-toast-container" aria-live="polite"></div>
@@ -3466,8 +3467,21 @@
 		return el;
 	}
 
+	function ensureClusterListPanelEl() {
+		let panelEl = document.getElementById('ym-cluster-list-panel');
+		if (panelEl) return panelEl;
+		const mapWrap = document.getElementById('ym-map-wrap');
+		if (!mapWrap || !mapWrap.parentNode) return null;
+		panelEl = document.createElement('div');
+		panelEl.id = 'ym-cluster-list-panel';
+		panelEl.className = 'ym-cluster-list-panel';
+		panelEl.hidden = true;
+		mapWrap.insertAdjacentElement('afterend', panelEl);
+		return panelEl;
+	}
+
 	function renderClusterListPanel(entries, isShioriMode) {
-		const panelEl = document.getElementById('ym-cluster-list-panel');
+		const panelEl = ensureClusterListPanelEl();
 		if (!panelEl) return;
 		if (!Array.isArray(entries) || entries.length === 0) {
 			panelEl.hidden = true;
