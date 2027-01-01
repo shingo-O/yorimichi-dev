@@ -1952,6 +1952,27 @@ body.ym-map-expanded #ym-active-shiori-dock-wrap {
 	min-width: 0;
 }
 
+.ym-light-guide-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex-shrink: 0;
+}
+
+.ym-light-guide-next {
+	appearance: none;
+	border: none;
+	border-radius: 5px;
+	background: #5CC8B2;
+	color: #333333;
+	font-size: 11.5px;
+	font-weight: 700;
+	line-height: 1.2;
+	padding: 4px 8px;
+	cursor: pointer;
+	flex-shrink: 0;
+}
+
 .ym-light-guide-close {
 	appearance: none;
 	border: 1px solid #666666;
