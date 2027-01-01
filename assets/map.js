@@ -122,166 +122,6 @@
 		knownAccountId: 'ym_known_account_id'
 	};
 
-	function isLegalAgreed() {
-		try {
-			return localStorage.getItem(STORAGE_KEYS.legalAgreed) === '1';
-		} catch (e) {
-			return false;
-		}
-	}
-
-	function markLegalAgreed() {
-		try {
-			localStorage.setItem(STORAGE_KEYS.legalAgreed, '1');
-		} catch (e) {}
-	}
-
-	function getKnownAccountId() {
-		try {
-			return String(localStorage.getItem(STORAGE_KEYS.knownAccountId) || '').trim();
-		} catch (e) {
-			return '';
-		}
-	}
-
-	function saveKnownAccountId(username) {
-		const id = String(username || '').trim();
-		if (!id) return;
-		try {
-			localStorage.setItem(STORAGE_KEYS.knownAccountId, id);
-		} catch (e) {}
-	}
-
-	function clearKnownAccountId() {
-		try {
-			localStorage.removeItem(STORAGE_KEYS.knownAccountId);
-		} catch (e) {}
-	}
-
-	function buildLegalLinkHtml(kind, label) {
-		const rawUrl = kind === 'privacy'
-			? String((ymConfig && ymConfig.privacyUrl) || '').trim()
-			: String((ymConfig && ymConfig.termsUrl) || '').trim();
-		if (rawUrl) {
-			return `<a href="${escapeHtml(rawUrl)}" target="_blank" rel="noopener noreferrer" class="ym-legal-link">${escapeHtml(label)}</a>`;
-		}
-		return `<button type="button" class="ym-legal-link is-modal-trigger" data-open-legal-modal="${escapeHtml(kind)}">${escapeHtml(label)}</button>`;
-	}
-
-	function buildLegalLinksRowHtml() {
-		return `${buildLegalLinkHtml('terms', '利用規約・免責事項')}<span class="ym-legal-sep" aria-hidden="true">・</span>${buildLegalLinkHtml('privacy', 'プライバシーポリシー')}`;
-	}
-
-	function buildPostConsentHtml(formKey) {
-		if (isLegalAgreed()) {
-			return `<p class="ym-legal-consent-note">投稿することで${buildLegalLinkHtml('terms', '利用規約')}・${buildLegalLinkHtml('privacy', 'プライバシーポリシー')}に同意したものとみなします。</p>`;
-		}
-		return `
-			<div class="ym-legal-consent-box">
-				<label class="ym-legal-consent-check">
-					<input type="checkbox" data-post-legal-check="${escapeHtml(formKey)}">
-					<span>${buildLegalLinkHtml('terms', '利用規約・免責事項')}および${buildLegalLinkHtml('privacy', 'プライバシーポリシー')}に同意する</span>
-				</label>
-				<p class="ym-legal-consent-err" data-post-legal-err="${escapeHtml(formKey)}" hidden>投稿するには利用規約・プライバシーポリシーへの同意が必要です。</p>
-			</div>
-		`;
-	}
-
-	function syncAllPostConsentSlots() {
-		document.querySelectorAll('[data-post-consent-slot]').forEach(slot => {
-			slot.innerHTML = buildPostConsentHtml(slot.dataset.postConsentSlot || 'post');
-		});
-	}
-
-	function validatePostLegalConsent(formEl) {
-		if (isLegalAgreed()) return true;
-		if (!formEl) return true;
-		const chk = formEl.querySelector('[data-post-legal-check]');
-		const errEl = formEl.querySelector('[data-post-legal-err]');
-		if (!chk) return true;
-		if (chk.checked) {
-			if (errEl) errEl.hidden = true;
-			markLegalAgreed();
-			syncAllPostConsentSlots();
-			return true;
-		}
-		if (errEl) errEl.hidden = false;
-		chk.focus();
-		return false;
-	}
-
-	function openLegalModal(kind = 'terms') {
-		let backdrop = document.getElementById('ym-legal-modal');
-		if (!backdrop) {
-			backdrop = document.createElement('div');
-			backdrop.id = 'ym-legal-modal';
-			backdrop.className = 'ym-modal-backdrop';
-			backdrop.innerHTML = `
-				<div class="ym-modal ym-legal-modal-box" role="dialog" aria-modal="true" aria-labelledby="ym-legal-modal-title">
-					<div class="ym-modal-header">
-						<h2 id="ym-legal-modal-title" class="ym-modal-title"></h2>
-						<button type="button" class="ym-close-btn" id="ym-legal-modal-close" aria-label="閉じる">×</button>
-					</div>
-					<div id="ym-legal-modal-body" class="ym-legal-modal-body"></div>
-				</div>
-			`;
-			backdrop.addEventListener('click', e => {
-				if (e.target === backdrop || e.target.closest('#ym-legal-modal-close')) {
-					backdrop.classList.remove('open');
-				}
-			});
-			document.body.appendChild(backdrop);
-		}
-		const titleEl = document.getElementById('ym-legal-modal-title');
-		const bodyEl = document.getElementById('ym-legal-modal-body');
-		if (kind === 'privacy') {
-			titleEl.textContent = 'プライバシーポリシー';
-			bodyEl.innerHTML = `
-				<section class="ym-legal-sec">
-					<h3>取得・保存する情報</h3>
-					<p>本ツールはメールアドレス等の個人情報を取得しません。サービス提供のため、自動発行されるログインID（<code>yorimichi_</code>）・ニックネーム・投稿データ・投稿画像・ブラウザの <code>localStorage</code>・不正対策用のアクセス情報（IPアドレス等）のみを取り扱います。</p>
-				</section>
-				<section class="ym-legal-sec">
-					<h3>IPアドレスの利用範囲</h3>
-					<p>IPアドレスはスパム・不正アクセス対策のみに使用します。本人確認や紛失アカウントの復旧目的には使用しません。</p>
-				</section>
-				<section class="ym-legal-sec">
-					<h3>外部サービスの利用</h3>
-					<p>地図表示・場所検索・ボット対策・PDF用背景地図のため、Google Maps / Places API、Cloudflare Turnstile、国土地理院タイルを利用しています。</p>
-				</section>
-				<section class="ym-legal-sec">
-					<h3>削除依頼・お問い合わせ</h3>
-					<p>投稿の削除依頼やお問い合わせは、サイト内の通報機能または運営窓口よりご連絡ください。</p>
-				</section>
-			`;
-		} else {
-			titleEl.textContent = '利用規約・免責事項';
-			bodyEl.innerHTML = `
-				<section class="ym-legal-sec">
-					<h3>非公式・非営利の個人運営</h3>
-					<p>本ツールは『ずっと真夜中でいいのに。』を応援するファンによる非公式・完全非営利の個人運営ツールであり、公式および掲載店舗とは一切関係ありません。公式からの要請があった場合は速やかに従います。</p>
-				</section>
-				<section class="ym-legal-sec">
-					<h3>公式ガイドライン遵守</h3>
-					<p>公式ロゴ・イラスト・写真・MV等の無断転載および公式著作物を用いた生成AIコンテンツの投稿、ライブ会場内撮影・ステージセット写真・公演ネタバレの投稿、FC「ZUTOMAYO PREMIUM」限定情報や公式からの個別回答の転載を禁止します。不適切な投稿を見かけた場合は、コメントで言い争わず通報機能をご利用ください。</p>
-				</section>
-				<section class="ym-legal-sec">
-					<h3>投稿ルール・PR／ステマ禁止</h3>
-					<p>誹謗中傷・プライバシー侵害・グルメサイト等からの画像無断転載を禁止します。店舗・企業からのPR依頼は一切受け付けておらず、関係者による一般客なりすまし宣伝や営業目的の連投は削除対象とします。</p>
-				</section>
-				<section class="ym-legal-sec">
-					<h3>技術面の禁止事項</h3>
-					<p>スクレイピング・クローラー・Bot等による自動収集、ユーザー投稿・写真のAI学習利用、DDoS・過剰な連続リクエスト・不正アクセス・脆弱性の悪用等の実害行為を禁止します。</p>
-				</section>
-				<section class="ym-legal-sec">
-					<h3>免責・運営権限・アカウント復旧</h3>
-					<p>営業時間・位置情報・直線距離・Googleマップ経路の正確性は保証しません（自己責任にてご確認ください）。運営の判断により事前通知なく投稿の非表示・削除やサービス内容の変更・終了を行う場合があります。メールアドレス非収集のため、ID・パスワードを紛失しブラウザ履歴も消去された場合は原則復旧できません。</p>
-				</section>
-			`;
-		}
-		backdrop.classList.add('open');
-	}
-
 	const MY_LOCATION_SVG = `
 		<svg viewBox="0 0 24 24" aria-hidden="true">
 			<path d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8.94 3A8.994 8.994 0 0 0 13 3.06V1h-2v2.06A8.994 8.994 0 0 0 3.06 11H1v2h2.06A8.994 8.994 0 0 0 11 20.94V23h2v-2.06A8.994 8.994 0 0 0 20.94 13H23v-2h-2.06zM12 19c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/>
@@ -2903,134 +2743,52 @@
 	function waitForIframeImages(...args) { return getYmExportTools().waitForIframeImages(...args); }
 	function triggerShioriPrint(...args) { return getYmExportTools().triggerShioriPrint(...args); }
 
-	const MINI_HELP_CONTENTS = {
-		map: {
-			title: '地図とスポットの見かた',
-			welcomeSection: 'map',
-			getItems: () => [
-				{
-					icon: '<span class="ym-welcome-fab-chip is-compact"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span>',
-					text: '新しいお店の共有は右下の「＋」ボタン →「スポットを登録する」から地図や検索で登録できます。'
-				},
-				{
-					icon: '<span class="ym-mh-pill-badge">絞込 ▾</span>',
-					text: '上部の会場選択・共通検索・カテゴリ・時間帯や、一覧の「営業中」「ライブ日営業」・並び替えで地図と一覧を絞り込めます。'
-				},
-				{
-					icon: '<span class="ym-mh-pill-badge">地図 全画面</span>',
-					text: '上部のサイズ切替ボタンで「たたむ／ふつう／全画面」の3段階を切り替えられます。'
-				},
-				{
-					icon: '<span class="ym-mh-pin-dot is-detail"></span>',
-					text: 'スポット詳細を開くとピンが強調され、対象会場との2点が収まるよう自動で拡大・縮小し、会場からの直線距離を表示します。'
-				},
-				{
-					icon: '<span class="ym-mh-pair"><span class="ym-welcome-cluster-badge">4</span><span class="ym-welcome-alpha-dot">A</span></span>',
-					text: '4個以上重なるとまとめピンになり、タップで A, B, C… 丸ピンと下部リストから選べます。'
-				},
-				{
-					icon: `<span class="ym-mh-pair">${BOOKMARK_OUTLINE_SVG}${HEART_OUTLINE_SVG}</span>`,
-					text: 'しおりマークで「候補へ保存」、ハートで「いいね」、メニューから追記レポを投稿できます。'
-				}
-			]
-		},
-		questions: {
-			title: 'お助け募集の使い方',
-			welcomeSection: 'basics',
-			getItems: () => [
-				{
-					icon: '<span class="ym-welcome-fab-chip is-compact"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span>',
-					text: '新しい募集は右下の「＋」ボタン →「お助け質問をする」から投稿できます。'
-				},
-				{
-					icon: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
-					text: '募集カードの「回答する」から、地図や検索でお店を選び一言メモを添えておすすめできます。'
-				},
-				{
-					icon: BOOKMARK_OUTLINE_SVG,
-					text: '自分の募集や保存した募集の回答スポットは、旅のしおりの候補へ自動で連携されます。'
-				},
-				{
-					icon: `<span class="ym-mh-danger-icon">${TRASH_SVG}</span>`,
-					text: '自分が投稿した募集は、詳細メニューやマイページから削除・解決済みへ変更できます。'
-				}
-			]
-		},
-		shiori: {
-			title: '旅のしおりの使い方',
-			welcomeSection: 'shiori',
-			getItems: () => [
-				{
-					icon: '<span class="ym-welcome-fab-chip is-compact"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span>',
-					text: '新しいしおりは右下の「＋」ボタン →「旅のしおりを作る」から会場・日程・タイトルを決めて作成できます。'
-				},
-				{
-					icon: `<span class="ym-mh-pair">${MAP_PIN_SVG}${COPY_SHIORI_SVG}${HEART_OUTLINE_SVG}</span>`,
-					text: '一覧・閲覧では「地図に反映」「コピーして自分のしおり化」「いいね」が使えます。'
-				},
-				{
-					icon: `<span class="ym-mh-pair">${EDIT_PEN_SVG}<span class="ym-mh-danger-icon">${TRASH_SVG}</span></span>`,
-					text: '自分のしおりは「編集」で時間枠へ連続配置、「削除」で不要な予定やしおりを消せます。'
-				},
-				{
-					icon: '<span class="ym-mh-pair"><span class="ym-mh-hours-chip is-open">営業</span><span class="ym-mh-hours-chip is-closed">時間外</span></span>',
-					text: '配置待機中は営業時間に合わせて時間枠が薄緑（営業中）／薄赤（時間外）で色分けされます。'
-				},
-				{
-					icon: `<span class="ym-mh-pair">${EXT_LINK_SVG}${CAL_CHECK_SVG}${PRINT_DOC_SVG}</span>`,
-					text: '「経路」で徒歩／電車ルート確認、「カレンダー保存 (.ics)」「PDF保存」で当日持ち歩けます。'
-				}
-			]
-		},
-		mypage: {
-			title: '公開情報とアカウント設定',
-			welcomeSection: 'privacy',
-			getItems: () => [
-				{
-					icon: `<span class="ym-mh-pair"><span class="ym-welcome-eye-chip">${EYE_OPEN_SVG}</span><span class="ym-welcome-eye-chip is-private">${EYE_CLOSED_SVG}</span></span>`,
-					text: '開いた目＝公開中、閉じた目＝非公開です。編集画面の手動切替でのみ変更されます。'
-				},
-				{
-					icon: `<span class="ym-mh-danger-icon">${TRASH_SVG}</span>`,
-					text: 'マイページから自分の投稿やしおりを管理・削除できます。ホテル等のプライベート地点は公開時に自動で隠れます。'
-				}
-			]
+	let ymWelcomeLegalToolsCache = null;
+	function getYmWelcomeLegalTools() {
+		if (ymWelcomeLegalToolsCache) return ymWelcomeLegalToolsCache;
+		if (!window.YM_WELCOME_LEGAL || typeof window.YM_WELCOME_LEGAL.create !== 'function') {
+			throw new Error('YM_WELCOME_LEGAL module is not loaded');
 		}
-	};
-
-	function buildMiniHelpBtn(key) {
-		return `<button type="button" class="ym-mini-help-btn" data-mini-help="${escapeHtml(key)}" aria-label="ヒントを表示" title="ヒントを表示">${getHelpIconSvg(15)}</button>`;
+		ymWelcomeLegalToolsCache = window.YM_WELCOME_LEGAL.create({
+			state,
+			ymConfig,
+			STORAGE_KEYS,
+			escapeHtml,
+			getHelpIconSvg,
+			isShioriEditing,
+			BOOKMARK_OUTLINE_SVG,
+			HEART_OUTLINE_SVG,
+			TRASH_SVG,
+			MAP_PIN_SVG,
+			COPY_SHIORI_SVG,
+			EDIT_PEN_SVG,
+			EXT_LINK_SVG,
+			CAL_CHECK_SVG,
+			PRINT_DOC_SVG,
+			EYE_OPEN_SVG,
+			EYE_CLOSED_SVG
+		});
+		return ymWelcomeLegalToolsCache;
 	}
 
-	function openMiniHelpModal(key) {
-		const item = MINI_HELP_CONTENTS[key];
-		const modal = document.getElementById('ym-mini-help-modal');
-		const titleEl = document.getElementById('ym-mini-help-title');
-		const bodyEl = document.getElementById('ym-mini-help-body');
-		const guideBtn = document.getElementById('ym-mini-help-open-guide-btn');
-		const tryGuideBtn = document.getElementById('ym-mini-help-try-guide-btn');
-		if (!item || !modal || !titleEl || !bodyEl) return;
-		titleEl.textContent = item.title;
-		const rows = typeof item.getItems === 'function' ? item.getItems() : [];
-		bodyEl.innerHTML = `<ul class="ym-mini-help-list">${rows.map(row => `
-			<li class="ym-mini-help-row">
-				<span class="ym-mini-help-icon" aria-hidden="true">${row.icon}</span>
-				<span class="ym-mini-help-text">${escapeHtml(row.text)}</span>
-			</li>
-		`).join('')}</ul>`;
-		if (guideBtn) {
-			guideBtn.dataset.welcomeSection = item.welcomeSection || 'basics';
-		}
-		if (tryGuideBtn) {
-			let purpose = '';
-			if (key === 'map') purpose = 'spots';
-			else if (key === 'questions') purpose = 'questions';
-			else if (key === 'shiori') purpose = isShioriEditing() ? 'shiori_edit' : 'plans';
-			tryGuideBtn.hidden = !purpose;
-			tryGuideBtn.dataset.guidePurpose = purpose;
-		}
-		modal.classList.add('open');
-	}
+	function isLegalAgreed(...args) { return getYmWelcomeLegalTools().isLegalAgreed(...args); }
+	function markLegalAgreed(...args) { return getYmWelcomeLegalTools().markLegalAgreed(...args); }
+	function getKnownAccountId(...args) { return getYmWelcomeLegalTools().getKnownAccountId(...args); }
+	function saveKnownAccountId(...args) { return getYmWelcomeLegalTools().saveKnownAccountId(...args); }
+	function clearKnownAccountId(...args) { return getYmWelcomeLegalTools().clearKnownAccountId(...args); }
+	function buildLegalLinkHtml(...args) { return getYmWelcomeLegalTools().buildLegalLinkHtml(...args); }
+	function buildLegalLinksRowHtml(...args) { return getYmWelcomeLegalTools().buildLegalLinksRowHtml(...args); }
+	function buildPostConsentHtml(...args) { return getYmWelcomeLegalTools().buildPostConsentHtml(...args); }
+	function syncAllPostConsentSlots(...args) { return getYmWelcomeLegalTools().syncAllPostConsentSlots(...args); }
+	function validatePostLegalConsent(...args) { return getYmWelcomeLegalTools().validatePostLegalConsent(...args); }
+	function openLegalModal(...args) { return getYmWelcomeLegalTools().openLegalModal(...args); }
+	function buildMiniHelpBtn(...args) { return getYmWelcomeLegalTools().buildMiniHelpBtn(...args); }
+	function openMiniHelpModal(...args) { return getYmWelcomeLegalTools().openMiniHelpModal(...args); }
+	function scrollToWelcomeSection(...args) { return getYmWelcomeLegalTools().scrollToWelcomeSection(...args); }
+	function clearLightGuide(...args) { return getYmWelcomeLegalTools().clearLightGuide(...args); }
+	function startLightGuide(...args) { return getYmWelcomeLegalTools().startLightGuide(...args); }
+	function buildPurposeButtonsHtml(...args) { return getYmWelcomeLegalTools().buildPurposeButtonsHtml(...args); }
+	function renderWelcomeView(...args) { return getYmWelcomeLegalTools().renderWelcomeView(...args); }
 
 	function populateVenueSelects() {
 		const spotCountByVenue = new Map();
@@ -9184,21 +8942,6 @@
 		} catch (e) {}
 	}
 
-	const WELCOME_SECTION_IDS = ['basics', 'map', 'shiori', 'privacy'];
-
-	function scrollToWelcomeSection(sectionKey, behavior = 'smooth') {
-		const key = WELCOME_SECTION_IDS.includes(sectionKey) ? sectionKey : 'basics';
-		const container = document.getElementById('ym-welcome-view');
-		if (!container) return;
-		container.querySelectorAll('[data-welcome-tab]').forEach(btn => {
-			btn.classList.toggle('is-active', btn.dataset.welcomeTab === key);
-		});
-		const target = document.getElementById(`ym-welcome-sec-${key}`);
-		if (target) {
-			target.scrollIntoView({ behavior, block: 'start' });
-		}
-	}
-
 	function enterWelcomeView(fromMap = false, options = {}) {
 		state.welcomeOpenedFromMap = Boolean(fromMap);
 		state.viewMode = 'welcome';
@@ -9214,7 +8957,7 @@
 		if (mypageView) mypageView.style.display = 'none';
 		if (fabStack) fabStack.style.display = 'none';
 		if (dockWrap) dockWrap.style.display = 'none';
-		const targetSection = WELCOME_SECTION_IDS.includes(options.section) ? options.section : '';
+		const targetSection = getYmWelcomeLegalTools().WELCOME_SECTION_IDS.includes(options.section) ? options.section : '';
 		if (welcomeView) {
 			welcomeView.style.display = 'block';
 			renderWelcomeView(targetSection || 'basics');
@@ -9223,73 +8966,6 @@
 			requestAnimationFrame(() => scrollToWelcomeSection(targetSection, 'auto'));
 		} else {
 			window.scrollTo({ top: 0, behavior: 'auto' });
-		}
-	}
-
-	const LIGHT_GUIDE_CONFIG = {
-		spots: {
-			selector: '#ym-venue-select',
-			text: 'まずは会場を選ぶと、周辺のお店や距離がすぐ見られます'
-		},
-		plans: {
-			selector: '[data-preview-plan-map], [data-clone-shiori-code], #ym-fab-toggle',
-			text: '気になるしおりを地図に表示したり、コピーして自分の予定にできます'
-		},
-		questions: {
-			selector: '#ym-shared-search-input, #ym-panel-content',
-			text: '終演後のご飯や移動の相談を見たり、気になった募集を保存できます'
-		},
-		shiori_edit: {
-			selector: '#ym-shiori-edit-candidates-fab, #ym-time-calendar',
-			text: '右下の「候補一覧」からお店を選び、入れたい時間枠をタップして配置できます'
-		}
-	};
-
-	let activeLightGuideTargetEl = null;
-
-	function clearLightGuide() {
-		if (activeLightGuideTargetEl) {
-			activeLightGuideTargetEl.classList.remove('ym-guide-highlight');
-			activeLightGuideTargetEl = null;
-		}
-		const bar = document.getElementById('ym-light-guide-bar');
-		if (bar) {
-			bar.classList.remove('open');
-		}
-	}
-
-	function startLightGuide(purpose) {
-		clearLightGuide();
-		const cfg = LIGHT_GUIDE_CONFIG[purpose];
-		if (!cfg) return;
-
-		let bar = document.getElementById('ym-light-guide-bar');
-		if (!bar) {
-			bar = document.createElement('div');
-			bar.id = 'ym-light-guide-bar';
-			bar.className = 'ym-light-guide-bar';
-			bar.setAttribute('role', 'status');
-			bar.setAttribute('aria-live', 'polite');
-			bar.addEventListener('click', e => {
-				if (e.target && e.target.closest('#ym-light-guide-close')) {
-					clearLightGuide();
-				}
-			});
-			document.body.appendChild(bar);
-		}
-		bar.innerHTML = `
-			<span class="ym-light-guide-text">${escapeHtml(cfg.text)}</span>
-			<button type="button" id="ym-light-guide-close" class="ym-light-guide-close" aria-label="ガイドを閉じる">×</button>
-		`;
-		bar.classList.add('open');
-
-		const targetEl = document.querySelector(cfg.selector);
-		if (targetEl) {
-			activeLightGuideTargetEl = targetEl;
-			targetEl.classList.add('ym-guide-highlight');
-			const onInteract = () => clearLightGuide();
-			targetEl.addEventListener('click', onInteract, { once: true });
-			targetEl.addEventListener('change', onInteract, { once: true });
 		}
 	}
 
@@ -9329,285 +9005,6 @@
 		if (purpose === 'spots' || purpose === 'plans' || purpose === 'questions') {
 			requestAnimationFrame(() => startLightGuide(purpose));
 		}
-	}
-
-	function renderWelcomeView(activeSection = 'basics') {
-		const container = document.getElementById('ym-welcome-view');
-		if (!container) return;
-		const isLoggedIn = Boolean(state.auth && state.auth.token);
-		const fromMap = Boolean(state.welcomeOpenedFromMap);
-		const currentSec = WELCOME_SECTION_IDS.includes(activeSection) ? activeSection : 'basics';
-
-		const iconQuestion = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
-		const iconAnswerReply = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
-		const iconFabPlus = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
-		const iconMapPin = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>';
-		const iconShiori = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="8" y1="7" x2="16" y2="7"/><line x1="8" y1="11" x2="14" y2="11"/></svg>';
-		const miniVenuePinSvg = '<svg width="20" height="26" viewBox="0 0 28 36" aria-hidden="true"><path d="M14 1C7.373 1 2 6.373 2 13c0 8.5 12 21.5 12 21.5S26 21.5 26 13c0-6.627-5.373-12-12-12z" fill="#5CC8B2" stroke="#f7f7f7" stroke-width="2"/><circle cx="14" cy="13" r="4.2" fill="#f7f7f7"/></svg>';
-		const miniSeqPinSvg = '<svg width="20" height="26" viewBox="0 0 28 36" aria-hidden="true"><path d="M14 1C7.373 1 2 6.373 2 13c0 8.5 12 21.5 12 21.5S26 21.5 26 13c0-6.627-5.373-12-12-12z" fill="#3B719F" stroke="#f7f7f7" stroke-width="2"/><text x="14" y="16.5" text-anchor="middle" font-size="11" font-weight="700" fill="#f7f7f7">1</text></svg>';
-		const miniVenueSeqPinSvg = '<svg width="20" height="26" viewBox="0 0 28 36" aria-hidden="true"><path d="M14 1C7.373 1 2 6.373 2 13c0 8.5 12 21.5 12 21.5S26 21.5 26 13c0-6.627-5.373-12-12-12z" fill="#5CC8B2" stroke="#f7f7f7" stroke-width="2"/><text x="14" y="16.5" text-anchor="middle" font-size="11" font-weight="700" fill="#f7f7f7">2</text></svg>';
-		const miniDetailPinSvg = '<svg width="20" height="26" viewBox="0 0 28 36" aria-hidden="true"><path d="M14 1C7.373 1 2 6.373 2 13c0 8.5 12 21.5 12 21.5S26 21.5 26 13c0-6.627-5.373-12-12-12z" fill="#dc2626" stroke="#f7f7f7" stroke-width="2"/><circle cx="14" cy="13" r="4.2" fill="#f7f7f7"/></svg>';
-
-		const buildPurposeButtonsHtml = (includeFreeBtn = true) => `
-			<div class="ym-welcome-purpose-list" aria-label="目的から始める">
-				<button type="button" class="ym-welcome-purpose-btn is-spots" data-welcome-purpose="spots">
-					<span class="ym-welcome-purpose-title">おすすめスポットを探す</span>
-					<span class="ym-welcome-purpose-sub">会場周辺のカフェやご飯屋さんを地図から探せます</span>
-				</button>
-				<button type="button" class="ym-welcome-purpose-btn is-plans" data-welcome-purpose="plans">
-					<span class="ym-welcome-purpose-title">旅のしおりを見る・真似する</span>
-					<span class="ym-welcome-purpose-sub">みんなの遠征プランを見たり、コピーして自分の予定にできます</span>
-				</button>
-				<button type="button" class="ym-welcome-purpose-btn is-questions" data-welcome-purpose="questions">
-					<span class="ym-welcome-purpose-title">地元勢の相談・回答を見る</span>
-					<span class="ym-welcome-purpose-sub">終演後のご飯や移動の相談・おすすめ回答を見られます</span>
-				</button>
-				${includeFreeBtn ? `
-					<button type="button" class="ym-welcome-purpose-btn is-free" data-welcome-purpose="free">
-						<span class="ym-welcome-purpose-title">とりあえず地図をひらく</span>
-						<span class="ym-welcome-purpose-sub">ガイドなしでそのまま地図画面へ</span>
-					</button>
-				` : ''}
-			</div>
-		`;
-
-		const buildCtaGroup = (isBottom = false) => {
-			if (fromMap) {
-				if (isBottom) return '';
-				return `
-					<div class="ym-welcome-guide-heading">操作ガイドを試す</div>
-					${buildPurposeButtonsHtml(false)}
-					${!isLoggedIn ? `
-						<div class="ym-welcome-cta-group" style="margin-top:10px;">
-							<div class="ym-welcome-cta-row">
-								<button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="register">10秒で新規作成</button>
-								<button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="login">ログイン</button>
-							</div>
-						</div>
-					` : ''}
-				`;
-			}
-			if (isBottom) {
-				return `
-					<div class="ym-welcome-cta-group">
-						<button type="button" class="ym-btn-primary ym-welcome-btn-main" data-welcome-purpose="free">とりあえず地図をひらく</button>
-					</div>
-				`;
-			}
-			return `
-				${buildPurposeButtonsHtml(true)}
-				${!isLoggedIn ? `
-					<div class="ym-welcome-cta-group" style="margin-top:10px;">
-						<div class="ym-welcome-cta-row">
-							<button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="register">10秒で新規作成（メアド不要）</button>
-							<button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="login">ログイン</button>
-						</div>
-					</div>
-				` : ''}
-			`;
-		};
-
-		container.innerHTML = `
-			<div class="ym-welcome-inner">
-				${fromMap ? `
-					<div class="ym-welcome-topbar">
-						<button type="button" class="ym-btn-secondary ym-welcome-back-btn" data-welcome-action="enter-map">← マップへ戻る</button>
-					</div>
-				` : ''}
-
-				<header class="ym-welcome-hero">
-					<h1 class="ym-welcome-title">${escapeHtml(ymConfig.siteTitle)}の使い方</h1>
-					<p class="ym-welcome-catch">ずっと真夜中でいいのに。ファンによる非公式・個人運営</p>
-					<div class="ym-welcome-hero-intro">
-						<p class="ym-welcome-hero-concept">『ずっと真夜中でいいのに。』Hall Tour 2027「アピクラ電機」（全23会場）に遠征する人・地元勢のための、お店探しと旅のしおり共有マップです。</p>
-						<ul class="ym-welcome-pillars">
-							<li class="ym-welcome-pillar-item">
-								<span class="ym-welcome-pillar-icon" aria-hidden="true">${iconMapPin}</span>
-								<div class="ym-welcome-pillar-body">
-									<div class="ym-welcome-pillar-title">おすすめスポットを探す・登録する</div>
-									<p class="ym-welcome-pillar-desc">会場周辺のカフェやご飯屋さんを地図から探せます。地元のおすすめや好きなお店を登録して、遠征勢やみんなに知ってもらうこともできます。</p>
-								</div>
-							</li>
-							<li class="ym-welcome-pillar-item">
-								<span class="ym-welcome-pillar-icon" aria-hidden="true">${iconShiori}</span>
-								<div class="ym-welcome-pillar-body">
-									<div class="ym-welcome-pillar-title">旅のしおりを作る</div>
-									<p class="ym-welcome-pillar-desc">行きたい場所を時間枠に並べて、地図・PDF・カレンダーで当日持ち歩けます。</p>
-								</div>
-							</li>
-							<li class="ym-welcome-pillar-item">
-								<span class="ym-welcome-pillar-icon" aria-hidden="true">${iconQuestion}</span>
-								<div class="ym-welcome-pillar-body">
-									<div class="ym-welcome-pillar-title">地元勢に聞く・教える</div>
-									<p class="ym-welcome-pillar-desc">終演後のご飯や移動の相談を募集したり、おすすめ店を教え合えます。</p>
-								</div>
-							</li>
-						</ul>
-						<p class="ym-welcome-hero-easy">見るだけ・お店探し・投稿は登録不要です。まずは地図を眺めるだけでも使えます。</p>
-					</div>
-					${buildCtaGroup(false)}
-				</header>
-
-				<nav class="ym-welcome-anchor-tabs" aria-label="使い方セクション">
-					<button type="button" class="ym-welcome-anchor-tab ${currentSec === 'basics' ? 'is-active' : ''}" data-welcome-tab="basics">基本</button>
-					<button type="button" class="ym-welcome-anchor-tab ${currentSec === 'map' ? 'is-active' : ''}" data-welcome-tab="map">地図・ピン</button>
-					<button type="button" class="ym-welcome-anchor-tab ${currentSec === 'shiori' ? 'is-active' : ''}" data-welcome-tab="shiori">旅のしおり</button>
-					<button type="button" class="ym-welcome-anchor-tab ${currentSec === 'privacy' ? 'is-active' : ''}" data-welcome-tab="privacy">公開情報</button>
-				</nav>
-
-				<section id="ym-welcome-sec-basics" class="ym-welcome-section">
-					<h2 class="ym-welcome-h2">1. 基本（まずはここから）</h2>
-					<table class="ym-welcome-auth-table" aria-label="登録なしと10秒登録の機能比較">
-						<thead>
-							<tr>
-								<th>できること</th>
-								<th>登録なし</th>
-								<th>10秒登録</th>
-							</tr>
-						</thead>
-						<tbody>
-							<tr><td>地図を見る・お店を探す・絞り込む</td><td>○</td><td>○</td></tr>
-							<tr><td>お助け募集の投稿・回答、スポット登録</td><td>○</td><td>○</td></tr>
-							<tr><td>公開しおりの閲覧・作成・コピー</td><td>○</td><td>○</td></tr>
-							<tr><td>旅のしおりの非公開管理</td><td>—</td><td>○</td></tr>
-							<tr><td>お店や募集の保存（候補連携）・いいね</td><td>—</td><td>○</td></tr>
-							<tr><td>複数端末での引き継ぎ・自分の投稿管理</td><td>—</td><td>○</td></tr>
-						</tbody>
-					</table>
-					<p class="ym-welcome-auth-note">※ 10秒登録はメールアドレス不要・<code>yorimichi_</code> IDの発行のみで利用できます。</p>
-					<ul class="ym-welcome-legend-rows">
-						<li class="ym-welcome-legend-row">
-							<span class="ym-welcome-legend-sample"><span class="ym-welcome-fab-chip" aria-hidden="true">${iconFabPlus}</span></span>
-							<span class="ym-welcome-legend-desc"><strong>右下の「＋」ボタン：</strong>新規の募集投稿・スポット登録・しおり作成はすべて画面右下の「＋」ボタンから行います。</span>
-						</li>
-						<li class="ym-welcome-legend-row">
-							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${iconQuestion}</span>
-							<span class="ym-welcome-legend-desc"><strong>お助け募集・回答：</strong>会場を選んで知りたいこと（終演後の食事・ホテル周辺・移動手段など）を「＋」→「お助け質問をする」から投稿できます。</span>
-						</li>
-						<li class="ym-welcome-legend-row">
-							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${iconAnswerReply}</span>
-							<span class="ym-welcome-legend-desc"><strong>募集への回答の仕方：</strong>募集一覧で気になる募集の「回答する」を押し、地図や検索でおすすめのお店を選んでカテゴリや一言メモを添えて投稿します。</span>
-						</li>
-						<li class="ym-welcome-legend-row">
-							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${iconMapPin}</span>
-							<span class="ym-welcome-legend-desc"><strong>おすすめスポットの登録・共有（登録不要）：</strong>右下の「＋」→「スポットを登録する」から地図や場所検索でお店を選び、カテゴリやひとことメモ（推しポイント・混雑の目安など）を添えて投稿できます。登録されたお店はみんなの地図に載り、遠征勢のしおり候補としても使ってもらえます。すでに載っているお店も「追記レポを書く」や「⋯」→「＋ レポを追記」からコメント・写真を足せます。</span>
-						</li>
-						<li class="ym-welcome-legend-row">
-							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${iconShiori}</span>
-							<span class="ym-welcome-legend-desc"><strong>旅のしおり：</strong>「＋」→「旅のしおりを作る」から会場・日程・タイトルを決めて作成し、候補を集めて時間枠へ並べられます。</span>
-						</li>
-						<li class="ym-welcome-legend-row">
-							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${BOOKMARK_OUTLINE_SVG}</span>
-							<span class="ym-welcome-legend-desc"><strong>保存（ブックマーク）：</strong>おすすめスポットを保存してあとで見返したり旅のしおりの候補にできます。お助け募集を保存すると、自分のしおり編集画面の「候補一覧」へ自動で連携されます（要10秒登録）。</span>
-						</li>
-						<li class="ym-welcome-legend-row">
-							<span class="ym-welcome-legend-sample"><span class="ym-welcome-help-chip" aria-hidden="true">${getHelpIconSvg(17)}</span></span>
-							<span class="ym-welcome-legend-desc"><strong>各所のヘルプボタン：</strong>画面上部や各タブの青い <code>?</code> ボタンから、その画面の操作ヒントをすぐ開けます。</span>
-						</li>
-					</ul>
-					<div class="ym-welcome-example-box">
-						<div class="ym-welcome-example-label">回答の例</div>
-						<p class="ym-welcome-example-line"><strong>募集：</strong>「終演後に1人で入れるご飯屋さんは？」</p>
-						<p class="ym-welcome-example-line"><strong>回答：</strong>「回答する」から地図で駅前の店舗を選び、「22時まで営業・カウンター席あり」と一言添えて投稿。</p>
-					</div>
-				</section>
-
-				<section id="ym-welcome-sec-map" class="ym-welcome-section">
-					<h2 class="ym-welcome-h2">2. 地図・ピン</h2>
-					<ul class="ym-welcome-legend-rows">
-						<li class="ym-welcome-legend-row">
-							<span class="ym-welcome-legend-sample ym-welcome-legend-pair">${miniVenuePinSvg}${miniSeqPinSvg}${miniVenueSeqPinSvg}</span>
-							<span class="ym-welcome-legend-desc"><strong>会場ピン／しおり予定ピン：</strong>ミント色がライブ会場、青の連番がしおり配置済み予定（会場が予定にある場合はミント連番）です。</span>
-						</li>
-						<li class="ym-welcome-legend-row">
-							<span class="ym-welcome-legend-sample ym-welcome-legend-pair">
-								<span class="ym-welcome-cand-dot" aria-hidden="true"></span>
-								<span class="ym-welcome-placing-dot" aria-hidden="true"></span>
-								${miniDetailPinSvg}
-							</span>
-							<span class="ym-welcome-legend-desc"><strong>候補／配置待機／詳細選択ピン：</strong>未配置の候補はアンバー小丸、配置待機中は赤の強調丸ピン、スポット詳細表示中は赤しずくピンが強調され会場との2点が収まるよう自動調整されます。</span>
-						</li>
-						<li class="ym-welcome-legend-row">
-							<span class="ym-welcome-legend-sample ym-welcome-legend-pair">
-								<span class="ym-welcome-cluster-badge is-venue-ring" aria-hidden="true">4</span>
-								<span class="ym-welcome-alpha-dot" aria-hidden="true">A</span>
-								<span class="ym-welcome-shiori-pill-badge" aria-hidden="true">1–4</span>
-							</span>
-							<span class="ym-welcome-legend-desc"><strong>ピンが重なったとき：</strong>2〜3個は先端固定の花びら展開、4個以上はまとめピン（会場含む場合はミント枠）になります。タップで通常マップは <code>A, B, C…</code> 丸ピン＋下部リスト、しおり時は横長ピル <code>1–4</code> と無地ドット＋下部リストを表示し、選んだ1件だけしずく型ピンが立ちます。</span>
-						</li>
-						<li class="ym-welcome-legend-row">
-							<span class="ym-welcome-legend-sample"><span class="ym-mh-pill-badge">地図 全画面</span></span>
-							<span class="ym-welcome-legend-desc"><strong>地図サイズ切替：</strong>地図上部のボタンで「たたむ（リスト集中）／ふつう／全画面（地図から探す）」の3段階を切り替えられます。</span>
-						</li>
-						<li class="ym-welcome-legend-row">
-							<span class="ym-welcome-legend-sample"><span class="ym-mh-pill-badge">絞込 ▾</span></span>
-							<span class="ym-welcome-legend-desc"><strong>絞り込み・検索：</strong>上部バーの会場選択や「絞込 ▾」（共通検索・カテゴリ・時間帯）で地図と一覧をまとめて絞れます。さらに各タブで「営業中」「ライブ日営業」・並び替え（おすすめスポット）、募集状況・並び替え（お助け募集）、「マイしおり」切替・並び替え（旅のしおり）が使えます。</span>
-						</li>
-					</ul>
-				</section>
-
-				<section id="ym-welcome-sec-shiori" class="ym-welcome-section">
-					<h2 class="ym-welcome-h2">3. 旅のしおり</h2>
-					<p class="ym-welcome-note-line" style="margin:0 0 10px;">新しいしおりの作成は、画面右下の「＋」ボタン →「旅のしおりを作る」から始められます。自分の遠征計画だけでなく、地元の方のおすすめモデルコースをしおりで作って公開することもできます。</p>
-					<ol class="ym-welcome-steps">
-						<li><strong>候補を集める：</strong>編集画面右下の「候補一覧」→「＋ 候補を追加」から、おすすめスポット・お助け募集・地図検索の3ルートで追加。</li>
-						<li><strong>時間枠へ連続配置する：</strong>編集画面右下の「候補一覧」を開いて「配置」を押し、時間枠をタップするだけで残りの候補もそのまま連続で並べていけます。</li>
-						<li><strong>当日に使う：</strong>PDF保存またはカレンダー保存でそのまま持ち歩けます。</li>
-					</ol>
-					<ul class="ym-welcome-legend-rows">
-						<li class="ym-welcome-legend-row">
-							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${MAP_PIN_SVG}</span>
-							<span class="ym-welcome-legend-desc"><strong>地図に反映：</strong>しおりの予定を上の地図へ番号付きで表示します。</span>
-						</li>
-						<li class="ym-welcome-legend-row">
-							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${COPY_SHIORI_SVG}</span>
-							<span class="ym-welcome-legend-desc"><strong>コピー：</strong>公開しおりを自分のしおりとして複製できます。</span>
-						</li>
-						<li class="ym-welcome-legend-row">
-							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${HEART_OUTLINE_SVG}</span>
-							<span class="ym-welcome-legend-desc"><strong>いいね：</strong>参考になったしおりを保存・評価できます。</span>
-						</li>
-						<li class="ym-welcome-legend-row">
-							<span class="ym-welcome-legend-sample ym-welcome-legend-pair">${EDIT_PEN_SVG}<span class="ym-mh-danger-icon">${TRASH_SVG}</span></span>
-							<span class="ym-welcome-legend-desc"><strong>編集／削除：</strong>自分のしおりの編集や、不要な予定・しおりの削除を行います。</span>
-						</li>
-						<li class="ym-welcome-legend-row">
-							<span class="ym-welcome-legend-sample ym-welcome-legend-pair"><span class="ym-mh-hours-chip is-open">営業</span><span class="ym-mh-hours-chip is-closed">時間外</span></span>
-							<span class="ym-welcome-legend-desc"><strong>営業時間の色分け：</strong>配置待機中、営業時間に合わせて時間枠が薄緑（営業中）／薄赤（時間外）で表示されます。</span>
-						</li>
-						<li class="ym-welcome-legend-row">
-							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${EXT_LINK_SVG}</span>
-							<span class="ym-welcome-legend-desc"><strong>経路リンク：</strong>直線距離の横からGoogleマップの徒歩（1km未満）／電車・バス（1km以上）ルートを直接開けます。</span>
-						</li>
-						<li class="ym-welcome-legend-row">
-							<span class="ym-welcome-legend-sample ym-welcome-legend-pair">${CAL_CHECK_SVG}${PRINT_DOC_SVG}</span>
-							<span class="ym-welcome-legend-desc"><strong>カレンダー保存 (.ics)／PDF保存：</strong>スマホカレンダーへの一括登録や、淡色地図・リンク付きPDFを出力できます。</span>
-						</li>
-					</ul>
-				</section>
-
-				<section id="ym-welcome-sec-privacy" class="ym-welcome-section">
-					<h2 class="ym-welcome-h2">4. 公開情報について</h2>
-					<ul class="ym-welcome-legend-rows">
-						<li class="ym-welcome-legend-row">
-							<span class="ym-welcome-legend-sample ym-welcome-legend-pair">
-								<span class="ym-welcome-eye-chip" aria-hidden="true">${EYE_OPEN_SVG}</span>
-								<span class="ym-welcome-eye-chip is-private" aria-hidden="true">${EYE_CLOSED_SVG}</span>
-							</span>
-							<span class="ym-welcome-legend-desc"><strong>公開／非公開の状態：</strong>開いた目（<code>#666666</code>）＝公開中、閉じた目（<code>#979f9a</code>）＝非公開です。</span>
-						</li>
-					</ul>
-					<p class="ym-welcome-note-line"><strong>初期状態と公開ルール：</strong>10秒登録後に新しく作ったしおりは最初は非公開で、編集画面の手動切替でのみ公開されます。未ログイン（登録なし）で作成・コピーしたしおりは公開状態のみ利用でき、後から10秒登録するとそのまま引き継いで非公開にも切り替えられます。</p>
-					<p class="ym-welcome-note-line"><strong>ホテル等の自動マスク：</strong>宿泊先などのプライベート地点は本人の画面・PDFだけ正確に表示され、公開しおりや他人が見るPDFでは正確な場所が自動で隠れます。</p>
-					<p class="ym-welcome-unofficial-note">※ 本ツールは『ずっと真夜中でいいのに。』ファンによる非公式・個人運営の遠征共有ツールです。公式・関係各所とは一切関係ありません。</p>
-				</section>
-
-				<section class="ym-welcome-closing">
-					${buildCtaGroup(true)}
-					<div class="ym-welcome-legal-links">${buildLegalLinksRowHtml()}</div>
-				</section>
-			</div>
-		`;
 	}
 
 	async function enterMypageView(pushHistory = true) {
