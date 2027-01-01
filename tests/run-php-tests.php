@@ -68,6 +68,18 @@ if (!function_exists('wp_strip_all_tags')) {
 		return strip_tags($text);
 	}
 }
+if (!function_exists('get_post_meta')) {
+	function get_post_meta(int $post_id, string $key = '', bool $single = false) {
+		return $single ? '' : [];
+	}
+}
+if (!class_exists('YM_Places_Client')) {
+	class YM_Places_Client {
+		public static function find_nearest_blur_hub(float $lat, float $lng, float $radius_m = 2000.0): ?array {
+			return null;
+		}
+	}
+}
 if (!function_exists('get_option')) {
 	function get_option(string $name, $default = false) {
 		if ($name === 'ym_ng_words' && class_exists('YM_API')) {
