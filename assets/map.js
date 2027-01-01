@@ -5848,6 +5848,17 @@
 		const welcomeEl = document.getElementById('ym-welcome-view');
 		if (welcomeEl) {
 			welcomeEl.addEventListener('click', async e => {
+				const tabBtn = e.target.closest('[data-welcome-tab]');
+				if (tabBtn) {
+					scrollToWelcomeSection(tabBtn.dataset.welcomeTab || 'basics', 'smooth');
+					return;
+				}
+				const purposeBtn = e.target.closest('[data-welcome-purpose]');
+				if (purposeBtn) {
+					const purpose = String(purposeBtn.dataset.welcomePurpose || '').trim();
+					await exitWelcomeView(purpose && purpose !== 'free' ? { purpose } : {});
+					return;
+				}
 				const actionBtn = e.target.closest('[data-welcome-action]');
 				if (!actionBtn) return;
 				const act = actionBtn.dataset.welcomeAction;

@@ -2064,7 +2064,6 @@
 					}))
 				: (isEditMode
 					? `
-						${editDistStripHtml}
 						<div class="ym-shiori-zoom-bar">
 							<span class="ym-count-with-help" style="font-size:11.5px; color:var(--ym-color-text-muted);">時間軸表示: ${buildMiniHelpBtn('shiori')}</span>
 							<div class="ym-shiori-zoom-group">
@@ -2077,6 +2076,7 @@
 						<div class="ym-time-calendar ym-time-calendar-grid ${state.shioriZoom < 60 ? 'is-compact-zoom' : ''} ${isPlacingMode ? 'is-placing-candidate' : ''}" id="ym-time-calendar">
 							${calendarRowsHtml}
 						</div>
+						${editDistStripHtml}
 						<div class="ym-shiori-bottom-save-bar">
 							<button type="button" class="ym-btn-primary ym-shiori-save-btn" data-finish-shiori-edit="1">編集を終える</button>
 						</div>
