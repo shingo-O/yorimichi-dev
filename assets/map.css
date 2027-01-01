@@ -1793,6 +1793,35 @@ body.ym-map-expanded #ym-active-shiori-dock-wrap {
 	color: #333333;
 }
 
+/* width/height 属性を持たない既存SVG（HEART_OUTLINE_SVG / EDIT_PEN_SVG 等）が親幅へ膨張するのを防ぎ、本文と同じ18pxスケールへ統一する */
+.ym-welcome-icon-chip svg,
+.ym-welcome-eye-chip svg,
+.ym-welcome-legend-sample svg:not([viewBox="0 0 28 36"]) {
+	width: 18px;
+	height: 18px;
+	flex-shrink: 0;
+	display: block;
+}
+
+.ym-welcome-legend-sample svg[viewBox="0 0 28 36"] {
+	width: 20px;
+	height: 26px;
+	flex-shrink: 0;
+	display: block;
+}
+
+.ym-mini-help-icon svg:not([viewBox="0 0 28 36"]) {
+	width: 18px;
+	height: 18px;
+	flex-shrink: 0;
+	display: block;
+}
+
+.ym-mini-help-icon .ym-mh-pair svg:not([viewBox="0 0 28 36"]) {
+	width: 16px;
+	height: 16px;
+}
+
 .ym-welcome-icon-chip {
 	color: #333333;
 }
@@ -2088,34 +2117,47 @@ body.ym-map-expanded #ym-active-shiori-dock-wrap {
 .ym-count-with-help {
 	display: inline-flex;
 	align-items: center;
-	gap: 2px;
+	gap: 6px;
 }
 
 .ym-mini-help-btn {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
+	width: 32px;
+	height: 32px;
 	min-width: 32px;
 	min-height: 32px;
 	padding: 0;
-	margin: -4px 0;
-	border: none;
-	border-radius: 0;
-	background: transparent;
+	margin: 0;
+	box-sizing: border-box;
+	border: 1px solid #93c5fd;
+	border-radius: 999px;
+	background: #eff6ff;
 	box-shadow: none;
-	color: #666666;
+	color: #1d4ed8;
 	cursor: pointer;
+	flex-shrink: 0;
 	-webkit-tap-highlight-color: transparent;
-	transition: color 0.15s;
+	transition: background-color 0.15s, color 0.15s, border-color 0.15s;
 }
 
 .ym-mini-help-btn:hover {
-	color: #333333;
+	background: #dbeafe;
+	color: #1d4ed8;
+}
+
+.ym-mini-help-btn:focus-visible {
+	background: #dbeafe;
+	color: #1d4ed8;
+	outline: 2px solid #1d4ed8;
+	outline-offset: 2px;
 }
 
 .ym-mini-help-btn svg {
-	width: 15px;
-	height: 15px;
+	width: 17px;
+	height: 17px;
+	flex-shrink: 0;
 	display: block;
 }
 
@@ -6655,10 +6697,10 @@ body.ym-fullscreen-body .ym-my-plans-toolbar .ym-count-label {
 body.ym-fullscreen-body .ym-toolbar-row .ym-mini-help-btn,
 body.ym-fullscreen-body .ym-q-toolbar-row .ym-mini-help-btn,
 body.ym-fullscreen-body .ym-my-plans-toolbar .ym-mini-help-btn {
-	width: 28px;
-	height: 28px;
-	min-width: 28px;
-	min-height: 28px;
+	width: 32px;
+	height: 32px;
+	min-width: 32px;
+	min-height: 32px;
 	margin: 0;
 	padding: 0;
 }
