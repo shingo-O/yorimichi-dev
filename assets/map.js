@@ -10015,8 +10015,8 @@
 							<li class="ym-welcome-pillar-item">
 								<span class="ym-welcome-pillar-icon" aria-hidden="true">${iconMapPin}</span>
 								<div class="ym-welcome-pillar-body">
-									<div class="ym-welcome-pillar-title">お店を探す</div>
-									<p class="ym-welcome-pillar-desc">会場や宿泊エリア周辺のカフェ・ご飯屋さんを地図から探せます。</p>
+									<div class="ym-welcome-pillar-title">おすすめスポットを探す・登録する</div>
+									<p class="ym-welcome-pillar-desc">会場周辺のカフェやご飯屋さんを地図から探せます。地元のおすすめや好きなお店を登録して、遠征勢やみんなに知ってもらうこともできます。</p>
 								</div>
 							</li>
 							<li class="ym-welcome-pillar-item">
@@ -10081,7 +10081,7 @@
 						</li>
 						<li class="ym-welcome-legend-row">
 							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${iconMapPin}</span>
-							<span class="ym-welcome-legend-desc"><strong>おすすめスポット：</strong>会場周辺のお店を地図や一覧から探せます。「＋」→「スポットを登録する」から地図や場所検索でお店を選び、カテゴリやひとことメモを添えて共有できます。</span>
+							<span class="ym-welcome-legend-desc"><strong>おすすめスポットの登録・共有（登録不要）：</strong>右下の「＋」→「スポットを登録する」から地図や場所検索でお店を選び、カテゴリやひとことメモ（推しポイント・混雑の目安など）を添えて投稿できます。登録されたお店はみんなの地図に載り、遠征勢のしおり候補としても使ってもらえます。すでに載っているお店も「追記レポを書く」や「⋯」→「＋ レポを追記」からコメント・写真を足せます。</span>
 						</li>
 						<li class="ym-welcome-legend-row">
 							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${iconShiori}</span>
