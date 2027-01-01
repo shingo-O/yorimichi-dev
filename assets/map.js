@@ -2535,11 +2535,11 @@
 				</div>
 			</div>
 
-			<!-- 14. PDF保存（オフライン用しおり）ガイドモーダル -->
+			<!-- 14. PDF保存ガイドモーダル -->
 			<div id="ym-pdf-export-modal" class="ym-modal-backdrop">
 				<div class="ym-modal ym-pdf-modal-box">
 					<div class="ym-modal-header">
-						<h2 class="ym-modal-title">PDF保存（オフライン用しおり）</h2>
+						<h2 class="ym-modal-title">PDF保存</h2>
 						<button type="button" class="ym-close-btn" data-close-modal="ym-pdf-export-modal" aria-label="閉じる">×</button>
 					</div>
 					<div id="ym-pdf-export-body"></div>
@@ -2640,11 +2640,30 @@
 		macos: '.ics を開くだけで標準カレンダーへ全予定をまとめて追加できます（Googleカレンダーは「設定 ＞ インポート」から一括取り込み）。'
 	};
 
+	const PDF_EXPORT_OS_MAIN = {
+		windows: {
+			lead: '送信先で<strong>「PDFに保存」</strong>を選ぶと、PDF内のGoogleマップのリンクが有効なまま保存されます。',
+			note: '※「Microsoft Print to PDF」ではリンクが無効になります。'
+		},
+		macos: {
+			lead: '送信先で<strong>「PDFに保存」</strong>（Safariは「PDFとして保存」）を選ぶと、PDF内のGoogleマップのリンクが有効なまま保存されます。',
+			note: ''
+		},
+		ios: {
+			lead: '印刷プレビューを<strong>2本指で拡大</strong> → 共有から<strong>「ファイルに保存」</strong>すると、PDF内のGoogleマップのリンクが有効なまま保存されます。',
+			note: ''
+		},
+		android: {
+			lead: 'プリンタ選択で<strong>「PDFとして保存」</strong>を選ぶと、PDF内のGoogleマップのリンクが有効なまま保存されます。',
+			note: ''
+		}
+	};
+
 	const PDF_EXPORT_OS_GUIDES = {
-		windows: '送信先を <strong>「PDFに保存」</strong> にして保存（※「Microsoft Print to PDF」ではGoogleマップのリンクが無効になります）',
-		macos: '送信先を <strong>「PDFに保存」</strong>（Safariの場合は「PDFとして保存」）にして保存',
-		ios: '印刷プレビューを <strong>2本指で拡大</strong> → 右上の共有ボタンから <strong>「ファイルに保存」</strong>',
-		android: 'プリンタ選択で <strong>「PDFとして保存」</strong> を選択して保存'
+		windows: '送信先で<strong>「PDFに保存」</strong>を選択（※「Microsoft Print to PDF」ではリンク無効）',
+		macos: '送信先で<strong>「PDFに保存」</strong>（Safariは「PDFとして保存」）を選択',
+		ios: '印刷プレビューを<strong>2本指で拡大</strong> → 共有から<strong>「ファイルに保存」</strong>',
+		android: 'プリンタ選択で<strong>「PDFとして保存」</strong>を選択'
 	};
 
 	function getPdfPrintFooterHint(os) {
@@ -3013,9 +3032,39 @@
 			triggerShioriPrint(plan);
 			return;
 		}
+		const os = detectClientOs();
+		let guideHtml = '';
+		if (os !== 'other' && PDF_EXPORT_OS_MAIN[os]) {
+			const main = PDF_EXPORT_OS_MAIN[os];
+			const otherItems = CLIENT_OS_ORDER
+				.filter(key => key !== os && Boolean(PDF_EXPORT_OS_GUIDES[key]))
+				.map(key => `<li><strong>${escapeHtml(getClientOsLabel(key))}：</strong>${PDF_EXPORT_OS_GUIDES[key]}</li>`)
+				.join('');
+			guideHtml = `
+				<p class="ym-pdf-guide-lead">${main.lead}</p>
+				${main.note ? `<p class="ym-pdf-guide-note">${escapeHtml(main.note)}</p>` : ''}
+				<details class="ym-other-os-guide">
+					<summary>他の端末での手順を見る</summary>
+					<ul class="ym-gcal-guide-list">
+						${otherItems}
+					</ul>
+				</details>
+			`;
+		} else {
+			const allItems = CLIENT_OS_ORDER
+				.filter(key => Boolean(PDF_EXPORT_OS_GUIDES[key]))
+				.map(key => `<li><strong>${escapeHtml(getClientOsLabel(key))}：</strong>${PDF_EXPORT_OS_GUIDES[key]}</li>`)
+				.join('');
+			guideHtml = `
+				<p class="ym-pdf-guide-lead">印刷画面で<strong>「PDFとして保存」</strong>を選ぶと、PDF内のGoogleマップのリンクが有効なまま保存されます。</p>
+				<ul class="ym-gcal-guide-list ym-pdf-guide-flat-list">
+					${allItems}
+				</ul>
+			`;
+		}
+
 		bodyEl.innerHTML = `
-			<p class="ym-gcal-summary">印刷画面の送信先で <strong>「PDFに保存」</strong> を選んで保存すると、PDF内の <strong>「Googleマップを開く」「経路を開く」「全体ルートを開く」のURL（リンク）がそのまま有効</strong> になります。</p>
-			${buildOsAdaptiveGuideHtml(PDF_EXPORT_OS_GUIDES)}
+			${guideHtml}
 			<div class="ym-gcal-actions">
 				<button type="button" class="ym-btn-primary" data-exec-pdf-export="1" style="width:100%;">PDF保存 / 印刷画面を開く</button>
 				<button type="button" class="ym-btn-secondary" data-close-modal="ym-pdf-export-modal" style="width:100%;">キャンセル</button>
