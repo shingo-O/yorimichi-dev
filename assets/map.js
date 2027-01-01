@@ -2359,10 +2359,15 @@
 						<div class="ym-form-group">
 							<label class="ym-label"><span class="ym-label-main">一言レポ<span class="ym-required-mark" aria-hidden="true">*</span></span><span class="ym-label-sub">140字以内・URL不可</span></label>
 							<textarea id="ym-report-comment" class="ym-textarea" rows="3" maxlength="140" placeholder="例：17時時点でも待ちなしで入れました！現金のみ注意。" required></textarea>
+							<div id="ym-report-comment-count" class="ym-report-char-count">0 / 140</div>
 						</div>
 						<div class="ym-form-group">
-							<label class="ym-label"><span class="ym-label-main">写真</span><span class="ym-label-sub">任意・位置情報EXIFは自動削除</span></label>
+							<label class="ym-label"><span class="ym-label-main">写真</span><span class="ym-label-sub">任意・1枚・位置情報EXIFは自動削除</span></label>
 							<input type="file" id="ym-report-image-file" accept="image/jpeg,image/png,image/webp" class="ym-input">
+							<div id="ym-report-image-preview-wrap" class="ym-report-image-preview-wrap" hidden>
+								<img id="ym-report-image-preview-img" class="ym-report-image-preview-img" alt="選択した写真のプレビュー">
+								<button type="button" id="ym-report-image-clear-btn" class="ym-btn-secondary ym-report-image-clear-btn">画像を解除</button>
+							</div>
 						</div>
 						<div class="ym-form-group">
 							<label class="ym-label"><span class="ym-label-main">ニックネーム</span><span class="ym-label-sub">任意</span></label>
@@ -2541,6 +2546,137 @@
 				</div>
 			</div>
 		`;
+	}
+
+	const CLIENT_OS_ORDER = ['ios', 'android', 'windows', 'macos'];
+
+	const CLIENT_OS_LABELS = {
+		ios: 'iPhone / iPad',
+		android: 'Android',
+		windows: 'Windows',
+		macos: 'Mac',
+		other: 'お使いの端末'
+	};
+
+	function detectClientOs() {
+		try {
+			const nav = typeof navigator !== 'undefined' ? navigator : null;
+			if (!nav) return 'other';
+			const uaDataPlatform = (nav.userAgentData && typeof nav.userAgentData.platform === 'string')
+				? nav.userAgentData.platform.toLowerCase()
+				: '';
+			const ua = String(nav.userAgent || '');
+			const platform = String(nav.platform || '').toLowerCase();
+			const maxTouchPoints = Number(nav.maxTouchPoints || 0);
+
+			if (/iphone|ipad|ipod/i.test(ua) || uaDataPlatform === 'ios') {
+				return 'ios';
+			}
+			// iPadOS のデスクトップ表示は Macintosh を名乗るためタッチ点数で iOS と判定
+			if ((/macintosh/i.test(ua) || platform.includes('mac') || uaDataPlatform === 'macos') && maxTouchPoints > 1) {
+				return 'ios';
+			}
+			if (/android/i.test(ua) || uaDataPlatform === 'android') {
+				return 'android';
+			}
+			if (/windows|win32|win64/i.test(ua) || platform.includes('win') || uaDataPlatform === 'windows') {
+				return 'windows';
+			}
+			if (/macintosh|mac os x/i.test(ua) || platform.includes('mac') || uaDataPlatform === 'macos') {
+				return 'macos';
+			}
+		} catch (e) {
+			return 'other';
+		}
+		return 'other';
+	}
+
+	function getClientOsLabel(os) {
+		return CLIENT_OS_LABELS[os] || CLIENT_OS_LABELS.other;
+	}
+
+	function buildOsAdaptiveGuideHtml(guideMap, commonItemsHtml = '') {
+		const os = detectClientOs();
+		if (os === 'other' || !guideMap[os]) {
+			const allItems = CLIENT_OS_ORDER
+				.filter(key => Boolean(guideMap[key]))
+				.map(key => `<li><strong>${escapeHtml(getClientOsLabel(key))}：</strong>${guideMap[key]}</li>`)
+				.join('');
+			return `
+				<div class="ym-gcal-guide-box">
+					<ul class="ym-gcal-guide-list">
+						${allItems}
+						${commonItemsHtml}
+					</ul>
+				</div>
+			`;
+		}
+
+		const otherItems = CLIENT_OS_ORDER
+			.filter(key => key !== os && Boolean(guideMap[key]))
+			.map(key => `<li><strong>${escapeHtml(getClientOsLabel(key))}：</strong>${guideMap[key]}</li>`)
+			.join('');
+
+		return `
+			<div class="ym-gcal-guide-box">
+				<ul class="ym-gcal-guide-list">
+					<li><strong>${escapeHtml(getClientOsLabel(os))}：</strong>${guideMap[os]}</li>
+					${commonItemsHtml}
+				</ul>
+			</div>
+			<details class="ym-other-os-guide">
+				<summary>他の端末での手順を見る</summary>
+				<ul class="ym-gcal-guide-list">
+					${otherItems}
+				</ul>
+			</details>
+		`;
+	}
+
+	const GCAL_EXPORT_OS_GUIDES = {
+		ios: '.ics を開くだけで標準カレンダーへ全予定をまとめて追加できます（Googleカレンダー利用時は各予定の「Googleカレンダーへ追加」も利用可）。',
+		android: '各予定の詳細にある「Googleカレンダーへ追加」から1タップ登録、または .ics に対応したカレンダーアプリで開いて取り込めます。',
+		windows: '.ics をPC版Googleカレンダー（設定 ＞ インポート）や Outlook 等から一括取り込みできます。',
+		macos: '.ics を開くだけで標準カレンダーへ全予定をまとめて追加できます（Googleカレンダーは「設定 ＞ インポート」から一括取り込み）。'
+	};
+
+	const PDF_EXPORT_OS_GUIDES = {
+		windows: '送信先を <strong>「PDFに保存」</strong> にして保存（※「Microsoft Print to PDF」ではGoogleマップのリンクが無効になります）',
+		macos: '送信先を <strong>「PDFに保存」</strong>（Safariの場合は「PDFとして保存」）にして保存',
+		ios: '印刷プレビューを <strong>2本指で拡大</strong> → 右上の共有ボタンから <strong>「ファイルに保存」</strong>',
+		android: 'プリンタ選択で <strong>「PDFとして保存」</strong> を選択して保存'
+	};
+
+	function getPdfPrintFooterHint(os) {
+		if (os === 'windows') {
+			return '※Chrome / Edge の印刷先は「PDFに保存」を選ぶとリンクが有効になります（Microsoft Print to PDF ではリンクが無効化されます）。';
+		}
+		if (os === 'macos') {
+			return '※印刷先は「PDFに保存」（Safariは「PDFとして保存」）を選ぶとリンクが有効になります。';
+		}
+		if (os === 'ios') {
+			return '※印刷プレビューを2本指で拡大し、共有から「ファイルに保存」を選ぶとリンク付きPDFとして保存できます。';
+		}
+		if (os === 'android') {
+			return '※プリンタ選択で「PDFとして保存」を選ぶとリンク付きPDFとして保存できます。';
+		}
+		return '※印刷先で「PDFに保存」を選ぶとPDF内のGoogleマップリンクが有効になります。';
+	}
+
+	function getPdfPrintToastMessage(os) {
+		if (os === 'windows') {
+			return '印刷画面で「PDFに保存」を選ぶとリンク付きでオフライン保存できます';
+		}
+		if (os === 'macos') {
+			return '印刷画面で「PDFに保存」（Safariは「PDFとして保存」）を選ぶとオフライン保存できます';
+		}
+		if (os === 'ios') {
+			return '印刷プレビューを2本指で拡大し、共有から「ファイルに保存」でオフライン保存できます';
+		}
+		if (os === 'android') {
+			return 'プリンタ選択で「PDFとして保存」を選ぶとオフライン保存できます';
+		}
+		return '印刷画面で「PDFに保存」を選ぶとオフライン保存できます';
 	}
 
 	function formatIcsDateTimeLocal(isoDate, hhmm) {
@@ -2810,15 +2946,10 @@
 			});
 		}
 
-		const guideHtml = `
-			<div class="ym-gcal-guide-box">
-				<ul class="ym-gcal-guide-list">
-					<li><strong>iPhone / Mac（標準カレンダー）：</strong>.ics を開くだけで全予定をまとめて追加できます。</li>
-					<li><strong>Googleカレンダーアプリ：</strong>各予定の詳細にある「Googleカレンダーへ追加」から1タップ登録、または .ics をPC版Googleカレンダー（設定 ＞ インポート）から一括取り込みできます。</li>
-					<li><strong>2回目以降の更新：</strong>変更・追加分だけを書き出して上書きできます（削除した予定はカレンダー側で手動削除）。</li>
-				</ul>
-			</div>
-		`;
+		const guideHtml = buildOsAdaptiveGuideHtml(
+			GCAL_EXPORT_OS_GUIDES,
+			'<li><strong>2回目以降の更新：</strong>変更・追加分だけを書き出して上書きできます（削除した予定はカレンダー側で手動削除）。</li>'
+		);
 
 		const removedHtml = removed.length
 			? `
@@ -2884,13 +3015,7 @@
 		}
 		bodyEl.innerHTML = `
 			<p class="ym-gcal-summary">印刷画面の送信先で <strong>「PDFに保存」</strong> を選んで保存すると、PDF内の <strong>「Googleマップを開く」「経路を開く」「全体ルートを開く」のURL（リンク）がそのまま有効</strong> になります。</p>
-			<div class="ym-gcal-guide-box">
-				<ul class="ym-gcal-guide-list">
-					<li><strong>PC（Chrome / Edge）：</strong>送信先を <strong>「PDFに保存」</strong> にして保存（※「Microsoft Print to PDF」ではリンクが無効になります）</li>
-					<li><strong>iPhone（Safari）：</strong>印刷プレビューを2本指で拡大 → 共有から「ファイルに保存」</li>
-					<li><strong>Android（Chrome）：</strong>プリンタ選択で <strong>「PDFとして保存」</strong> を選択</li>
-				</ul>
-			</div>
+			${buildOsAdaptiveGuideHtml(PDF_EXPORT_OS_GUIDES)}
 			<div class="ym-gcal-actions">
 				<button type="button" class="ym-btn-primary" data-exec-pdf-export="1" style="width:100%;">PDF保存 / 印刷画面を開く</button>
 				<button type="button" class="ym-btn-secondary" data-close-modal="ym-pdf-export-modal" style="width:100%;">キャンセル</button>
@@ -3200,6 +3325,16 @@
 			const origLat = Number(marker._ymOrigLat || 0);
 			const origLng = Number(marker._ymOrigLng || 0);
 			marker._ymClusterGroupId = null;
+			// 配置待機中の選択候補ピンはまとめピンへ吸収せず最前面に独立表示する
+			if (marker._ymIsPlacingTarget) {
+				marker.position = { lat: origLat, lng: origLng };
+				marker.map = state.mainMap;
+				marker.zIndex = Number(marker._ymBaseZIndex || 950);
+				marker._ymClusterExpanded = false;
+				marker._ymExpandedZIndex = null;
+				setMarkerPetalOffset(marker, 0, 0, 0, false, false);
+				return;
+			}
 			clusterable.push({
 				key,
 				lat: origLat,
@@ -4086,7 +4221,7 @@
 			<div class="ym-print-body">${daySections.join('')}</div>
 			<footer class="ym-print-footer">
 				<p>※表示の距離は2点間の直線距離です（実際の道のり・運行状況は各リンクからGoogleマップで確認できます）</p>
-				<p>※Chrome / Edge の印刷先は「PDFに保存」を選ぶとリンクが有効になります（Microsoft Print to PDF ではリンクが無効化されます）。</p>
+				<p>${escapeHtml(getPdfPrintFooterHint(detectClientOs()))}</p>
 				<p>アピクラ 寄り道お助けマップ（非公式・個人運営）</p>
 			</footer>
 		`;
@@ -4173,7 +4308,7 @@
 
 	async function triggerShioriPrint(plan) {
 		if (!plan) return;
-		showToast('印刷画面で「PDFとして保存」（iPhoneはプレビューを2本指で拡大）を選ぶとオフライン保存できます');
+		showToast(getPdfPrintToastMessage(detectClientOs()));
 
 		let iframe = null;
 		try {
@@ -4467,6 +4602,51 @@
 		return el;
 	}
 
+	function resolveSelectedCandidateTarget(plan, selectedCandidateKey) {
+		if (!plan || !selectedCandidateKey) return null;
+		const found = findShioriItemByKey(plan, selectedCandidateKey);
+		if (!found || !found.item || !isShioriItemCandidate(found.item)) return null;
+		const spot = resolveShioriItemSpot(found.item);
+		const info = resolveShioriItemCoords(found.item, spot, plan);
+		if (!info || !Number(info.lat) || !Number(info.lng)) return null;
+		return {
+			lat: Number(info.lat),
+			lng: Number(info.lng),
+			name: String(info.name || found.item.custom_title || '').trim(),
+			placeId: String(info.placeId || '').trim(),
+			isVenueFallback: Boolean(info.isVenueFallback),
+			venue: info.venue || null,
+			venueQuery: String(info.venueQuery || '').trim(),
+			coordSig: `${Number(info.lat).toFixed(5)},${Number(info.lng).toFixed(5)}`,
+			item: found.item,
+			spot
+		};
+	}
+
+	function focusMapOnSelectedCandidate(plan, selectedCandidateKey) {
+		if (!state.mainMap || state.mapCollapsed) return;
+		const target = resolveSelectedCandidateTarget(plan, selectedCandidateKey);
+		if (!target) return;
+		state.mainMap.panTo({ lat: target.lat, lng: target.lng });
+	}
+
+	function renderPlacingDistHintHtml(item, spot, planObj, target) {
+		if (!item || !target) return '';
+		const itemInfo = resolveShioriItemCoords(item, spot, planObj);
+		if (!itemInfo) return '';
+		const meters = calcStraightDistanceMeters(itemInfo.lat, itemInfo.lng, target.lat, target.lng);
+		if (meters === null || meters < 10) return '';
+		const distText = formatStraightDistanceLabel(meters).replace(/^直線\s*/, '');
+		const dirUrl = buildGoogleMapsDirectionsUrl(itemInfo, target, meters);
+		if (!dirUrl) return '';
+		return `
+			<div class="ym-placing-dist-hint" data-stop-card-click="1">
+				<span class="ym-placing-dist-text">選択中まで ${escapeHtml(distText)}</span>
+				<a href="${escapeHtml(dirUrl)}" target="_blank" rel="noopener noreferrer" class="ym-placing-dist-link" data-stop-card-click="1" aria-label="選択中の候補までの経路をGoogleマップで確認"><span>経路</span>${EXT_LINK_SVG}</a>
+			</div>
+		`;
+	}
+
 	async function refreshMainMapPins() {
 		if (!state.mainMap) return;
 		const seq = ++refreshPinsSeq;
@@ -4598,10 +4778,14 @@
 					const info = resolveShioriItemCoords(it, sp, activePlan);
 					if (!info) return;
 					const coordSig = `${info.lat.toFixed(5)},${info.lng.toFixed(5)}`;
-					if (scheduledCoordKeys.has(coordSig) || candCoordsSeen.has(coordSig)) return;
+					const placingTarget = (isShioriEditMapMode && state.selectedCandidateKey)
+						? resolveSelectedCandidateTarget(activePlan, state.selectedCandidateKey)
+						: null;
+					const isPlacingTarget = Boolean(placingTarget && coordSig === placingTarget.coordSig);
+					if ((!isPlacingTarget && scheduledCoordKeys.has(coordSig)) || candCoordsSeen.has(coordSig)) return;
 					candCoordsSeen.add(coordSig);
 					const key = `shiori-cand:${coordSig}`;
-					const pinSig = `${info.lat}:${info.lng}:${info.name}:is-shiori-cand`;
+					const pinSig = `${info.lat}:${info.lng}:${info.name}:is-shiori-cand${isPlacingTarget ? ':placing' : ''}`;
 					desiredEntries.set(key, {
 						type: sp ? 'spot' : 'poi',
 						id: sp ? Number(sp.id) : 0,
@@ -4609,7 +4793,8 @@
 						lng: info.lng,
 						title: info.name,
 						variant: 'is-shiori-cand',
-						baseZ: 190,
+						baseZ: isPlacingTarget ? 950 : 190,
+						isPlacingTarget,
 						pinSig,
 						data: sp || Object.assign({}, (it && it.place) || {}, { place_name: info.name })
 					});
@@ -4728,6 +4913,9 @@
 			const pinContent = (entry.variant === 'is-shiori-num' || entry.variant === 'is-shiori-venue-num' || entry.variant === 'is-shiori-cand')
 				? createShioriEditPinEl(entry.variant, entry.badgeNum, entry.title)
 				: createAdvMarkerPin(entry.variant, entry.title, null);
+			if (entry.isPlacingTarget) {
+				pinContent.classList.add('is-placing-target');
+			}
 			const marker = new AdvancedMarkerElement({
 				position: { lat: entry.lat, lng: entry.lng },
 				map: state.mainMap,
@@ -4742,6 +4930,7 @@
 			marker._ymMarkerKey = key;
 			marker._ymBadgeNum = Number(entry.badgeNum || 0);
 			marker._ymBaseZIndex = entry.baseZ;
+			marker._ymIsPlacingTarget = Boolean(entry.isPlacingTarget);
 			marker._ymPinSig = entry.pinSig;
 			marker._ymOrigLat = entry.lat;
 			marker._ymOrigLng = entry.lng;
@@ -5860,20 +6049,35 @@
 					`
 					: '';
 
+				const spotUserPhotos = isExpanded ? getSpotUserPhotos(s) : [];
 				const expandedReportsHtml = isExpanded
 					? `
 						<div class="ym-spot-accordion-panel">
 							${reports.length
-								? `<div style="font-size:12px; margin-bottom:6px;">
+								? `<div style="font-size:12px; margin-bottom:8px;">
 									<strong>追記レポ（${reports.length}件）</strong>
-									${reports.slice(0, 5).map(r => `
-										<div style="margin-top:6px; padding:6px 8px; background:var(--ym-color-bg-base); border-radius:4px;">
-											<div class="ym-comment-label" style="margin-top:0;">追記レポ・${escapeHtml(r.nickname || '名無しの遠征民')}</div>
-											<p class="ym-card-body" style="margin:0;">${escapeHtml(r.comment)}</p>
-										</div>
-									`).join('')}
+									${reports.slice(0, 5).map(r => {
+										const rImg = String(r.image_url || '').trim();
+										const photoIdx = rImg ? Math.max(0, spotUserPhotos.findIndex(p => p.url === rImg)) : 0;
+										return `
+											<div class="ym-spot-report-item">
+												<div class="ym-comment-label" style="margin-top:0;">追記レポ・${escapeHtml(r.nickname || '名無しの遠征民')}</div>
+												<p class="ym-card-body" style="margin:0;">${escapeHtml(r.comment)}</p>
+												${rImg ? `
+													<div class="ym-report-thumb-row">
+														<button type="button" class="ym-report-thumb-btn" data-open-photo-viewer-spot="${s.id}" data-open-photo-viewer-idx="${photoIdx}" data-stop-card-click="1" aria-label="追記レポの写真を拡大表示">
+															<img src="${escapeHtml(rImg)}" alt="追記レポの写真" class="ym-report-thumb-img" loading="lazy">
+														</button>
+													</div>
+												` : ''}
+											</div>
+										`;
+									}).join('')}
 								   </div>`
-								: '<div style="font-size:11.5px; color:var(--ym-color-text-muted); margin-bottom:6px;">まだ追記レポはありません。</div>'}
+								: '<div style="font-size:11.5px; color:var(--ym-color-text-muted); margin-bottom:8px;">まだ追記レポはありません。</div>'}
+							<div class="ym-spot-add-report-row" data-stop-card-click="1">
+								<button type="button" class="ym-btn-secondary ym-spot-add-report-btn" data-open-report-spot="${s.id}" data-stop-card-click="1">追記レポを書く（コメント・写真）</button>
+							</div>
 							${relatedQuestionsHtml}
 						</div>
 					`
@@ -7280,6 +7484,9 @@
 			state.selectedCandidateKey = resolvedSelectedKey;
 		}
 		const placingSpot = placingItem ? resolveShioriItemSpot(placingItem) : null;
+		const placingTarget = (isEditMode && resolvedSelectedKey)
+			? resolveSelectedCandidateTarget(plan, resolvedSelectedKey)
+			: null;
 
 		const candidatesHtml = renderCandidateSectionsHtml(plan, owner, candidates, resolvedSelectedKey, { fromSheet: false });
 
@@ -7557,6 +7764,7 @@
 						</div>
 					</div>
 					${(!isOpen && memoPreview) ? `<div class="ym-cal-event-memo-preview">${escapeHtml(memoPreview)}</div>` : ''}
+					${(!isOpen && placingTarget) ? renderPlacingDistHintHtml(first.it, firstSpot, plan, placingTarget) : ''}
 					${isOpen ? renderInlineItemsHtml(g.items, g.key) : ''}
 				</div>
 			`;
@@ -9797,8 +10005,7 @@
 				document.getElementById('ym-report-spot-id').value = drawerReportBtn.dataset.openReportSpot;
 				document.getElementById('ym-report-question-id').value = drawerReportBtn.dataset.openReportQ || '0';
 				document.getElementById('ym-report-comment').value = '';
-				const rFile = document.getElementById('ym-report-image-file');
-				if (rFile) rFile.value = '';
+				resetReportModalExtras();
 				if (state.auth && state.auth.user) {
 					document.getElementById('ym-report-nickname').value = state.auth.user.display_name || state.auth.user.username;
 				}
@@ -11129,25 +11336,6 @@
 					{ k: 'dining', label: 'ご飯・居酒屋' },
 					{ k: 'sightseeing', label: '観光・暇つぶし' }
 				];
-				const timeOpts = Object.entries(TIME_SLOTS)
-					.map(([k, tv]) => `<option value="${k}" ${k === q.time_slot ? 'selected' : ''}>${escapeHtml(tv.label || tv.shortLabel || k)}</option>`)
-					.join('');
-				openMypageEditModal({
-					title: 'お助け募集を編集',
-					bodyHtml: `
-						<p class="ym-required-legend"><span class="ym-required-mark" aria-hidden="true">*</span> は必須項目です</p>
-						<div style="font-size:11.5px; color:var(--ym-color-text-muted);">会場: <strong>${escapeHtml(venueLabel)}</strong>（変更不可）</div>
-						<div>
-							<label class="ym-label">タイトル<span class="ym-required-mark" aria-hidden="true">*</span></label>
-							<input type="text" id="ym-mp-edit-q-title" class="ym-input" maxlength="60" value="${escapeHtml(q.title || '')}" required>
-						</div>
-						<div>
-							<label class="ym-label"><span class="ym-label-main">希望内容</span><span class="ym-label-sub">任意・140字以内</span></label>
-							<textarea id="ym-mp-edit-q-body" class="ym-textarea" rows="3" maxlength="140">${escapeHtml(q.body || '')}</textarea>
-						</div>
-						<div>
-							<label class="ym-label"><span class="ym-label-main">主ジャンル</span><span class="ym-label-sub">1つ選択</span></label>
-							<div class="ym-cat-radio-grid">
 								${mainCats.map(c => `<label class="ym-cat-radio-card"><input type="radio" name="ym-mp-edit-q-cat" value="${c.k}" ${mainCat === c.k ? 'checked' : ''}><span>${escapeHtml(c.label)}</span></label>`).join('')}
 							</div>
 							<label class="ym-local-food-bar">
@@ -11521,6 +11709,9 @@
 					state.shouldReopenCandidateSheetAfterPlace = false;
 				}
 				rerenderCurrentShioriHost();
+				if (state.selectedCandidateKey) {
+					focusMapOnSelectedCandidate(state.activeShiori, state.selectedCandidateKey);
+				}
 				return;
 			}
 			const tapCandBtn = e.target && e.target.closest ? e.target.closest('[data-tap-select-candidate]') : null;
@@ -11545,6 +11736,9 @@
 				state.shouldReopenCandidateSheetAfterPlace = false;
 			}
 			rerenderCurrentShioriHost();
+			if (state.selectedCandidateKey) {
+				focusMapOnSelectedCandidate(state.activeShiori, state.selectedCandidateKey);
+			}
 		}, true);
 
 		// 候補リストの店名・行本体タップで詳細設定パネルを開閉（配置モードとは分離）
@@ -11861,8 +12055,7 @@
 				document.getElementById('ym-report-spot-id').value = reportOpenBtn.dataset.openReportSpot;
 				document.getElementById('ym-report-question-id').value = reportOpenBtn.dataset.openReportQ || '0';
 				document.getElementById('ym-report-comment').value = '';
-				const rFile = document.getElementById('ym-report-image-file');
-				if (rFile) rFile.value = '';
+				resetReportModalExtras();
 				if (state.auth && state.auth.user) {
 					document.getElementById('ym-report-nickname').value = state.auth.user.display_name || state.auth.user.username;
 				}
@@ -12755,7 +12948,7 @@
 			// 配置モード（候補の「配置」ボタン選択中）時は、詳細開閉より最優先で1タップ即配置する
 			if (state.activeShiori && isShioriOwner(state.activeShiori) && state.selectedCandidateKey) {
 				const placingTarget = e.target.closest('[data-cal-hour], [data-open-slot-detail]');
-				if (placingTarget && !e.target.closest('button') && !e.target.closest('a') && !e.target.closest('select') && !e.target.closest('textarea') && !e.target.closest('input')) {
+				if (placingTarget && !e.target.closest('button') && !e.target.closest('a') && !e.target.closest('select') && !e.target.closest('textarea') && !e.target.closest('input') && !e.target.closest('.ym-placing-dist-hint')) {
 					e.preventDefault();
 					e.stopPropagation();
 					const hour = placingTarget.dataset.calHour || placingTarget.dataset.openSlotDetail || '';
@@ -12799,7 +12992,7 @@
 			}
 
 			const openSlotDetailEl = e.target.closest('[data-open-slot-detail]');
-			if (openSlotDetailEl && state.activeShiori && !e.target.closest('button') && !e.target.closest('a') && !e.target.closest('select') && !e.target.closest('textarea') && !e.target.closest('input') && !e.target.closest('.ym-cal-inline-detail')) {
+			if (openSlotDetailEl && state.activeShiori && !e.target.closest('button') && !e.target.closest('a') && !e.target.closest('select') && !e.target.closest('textarea') && !e.target.closest('input') && !e.target.closest('.ym-cal-inline-detail') && !e.target.closest('.ym-placing-dist-hint')) {
 				e.stopPropagation();
 				const slot = openSlotDetailEl.dataset.openSlotDetail;
 				const isOpening = state.selectedShioriSlot !== slot;
@@ -13119,6 +13312,70 @@
 			});
 		});
 
+		let reportPreviewObjectUrl = '';
+		function resetReportModalExtras() {
+			const countEl = document.getElementById('ym-report-comment-count');
+			const commentEl = document.getElementById('ym-report-comment');
+			if (countEl) {
+				const len = commentEl ? commentEl.value.length : 0;
+				countEl.textContent = `${len} / 140`;
+			}
+			const rFile = document.getElementById('ym-report-image-file');
+			if (rFile) rFile.value = '';
+			if (reportPreviewObjectUrl) {
+				URL.revokeObjectURL(reportPreviewObjectUrl);
+				reportPreviewObjectUrl = '';
+			}
+			const wrap = document.getElementById('ym-report-image-preview-wrap');
+			const img = document.getElementById('ym-report-image-preview-img');
+			if (img) img.removeAttribute('src');
+			if (wrap) wrap.hidden = true;
+		}
+
+		const reportCommentEl = document.getElementById('ym-report-comment');
+		if (reportCommentEl) {
+			reportCommentEl.addEventListener('input', () => {
+				const countEl = document.getElementById('ym-report-comment-count');
+				if (countEl) countEl.textContent = `${reportCommentEl.value.length} / 140`;
+			});
+		}
+
+		const reportFileEl = document.getElementById('ym-report-image-file');
+		if (reportFileEl) {
+			reportFileEl.addEventListener('change', () => {
+				if (reportPreviewObjectUrl) {
+					URL.revokeObjectURL(reportPreviewObjectUrl);
+					reportPreviewObjectUrl = '';
+				}
+				const file = reportFileEl.files && reportFileEl.files[0];
+				const wrap = document.getElementById('ym-report-image-preview-wrap');
+				const img = document.getElementById('ym-report-image-preview-img');
+				if (!file || !wrap || !img) {
+					if (wrap) wrap.hidden = true;
+					return;
+				}
+				reportPreviewObjectUrl = URL.createObjectURL(file);
+				img.src = reportPreviewObjectUrl;
+				wrap.hidden = false;
+			});
+		}
+
+		const reportClearImgBtn = document.getElementById('ym-report-image-clear-btn');
+		if (reportClearImgBtn) {
+			reportClearImgBtn.addEventListener('click', () => {
+				const rFile = document.getElementById('ym-report-image-file');
+				if (rFile) rFile.value = '';
+				if (reportPreviewObjectUrl) {
+					URL.revokeObjectURL(reportPreviewObjectUrl);
+					reportPreviewObjectUrl = '';
+				}
+				const wrap = document.getElementById('ym-report-image-preview-wrap');
+				const img = document.getElementById('ym-report-image-preview-img');
+				if (img) img.removeAttribute('src');
+				if (wrap) wrap.hidden = true;
+			});
+		}
+
 		document.getElementById('ym-report-form').addEventListener('submit', async e => {
 			e.preventDefault();
 			const spotId = Number(document.getElementById('ym-report-spot-id').value || 0);
@@ -13154,6 +13411,7 @@
 					state.reportedSpotIds.add(Number(spotId));
 					saveReportedSpotIds();
 					document.getElementById('ym-report-modal').classList.remove('open');
+					resetReportModalExtras();
 					renderActivePanel();
 					if (state.selectedPin && state.selectedPin.type === 'spot' && Number(state.selectedPin.id) === spotId) {
 						const freshSpot = getSpotById(spotId);
