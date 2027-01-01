@@ -283,12 +283,142 @@ function runPureLogicChecks() {
 		memoCoords === null,
 		'resolveShioriItemCoords: generic memo item without place returns null'
 	);
+
+	// 5. しおり連番採番（連続会場統合・再訪問別連番）
+	const mockSpot = { id: 10, place_name: '駅前カフェ', lat: 35.682, lng: 139.765, google_place_id: '' };
+	const shioriNumTools = shioriGlobal.YM_SHIORI.create({
+		state: { selectedVenueId: 1, spots: [mockSpot], venues: [mockVenue] },
+		createRafThrottle: fn => fn,
+		getVenueById: id => (Number(id) === 1 ? mockVenue : null),
+		getVenueTitle: v => (v ? v.venue_name : ''),
+		getSpotById: id => (Number(id) === 10 ? mockSpot : null),
+		buildVenueGoogleMapsQuery: v => (v ? v.venue_name : ''),
+		escapeHtml: s => String(s || '')
+	});
+	const samplePlanForNum = {
+		id: 99,
+		venue_id: 1,
+		days_count: 1,
+		items: [
+			{ day_number: 1, custom_time: '15:00', custom_title: '会場到着', spot_id: 0 },
+			{ day_number: 1, custom_time: '16:00', custom_title: '開場・ライブ', spot_id: 0 },
+			{ day_number: 1, custom_time: '19:30', custom_title: '駅前カフェ', spot_id: 10 },
+			{ day_number: 1, custom_time: '21:00', custom_title: '会場へ戻る', spot_id: 0 }
+		]
+	};
+	const numbering = shioriNumTools.buildShioriNumberedPinEntries(samplePlanForNum, { showAllDays: true, activeDay: 1 });
+	assert(
+		numbering.entries.length === 3,
+		'buildShioriNumberedPinEntries: consecutive venue stays merge into 1 pin, revisit gets new seq',
+		`entries=${numbering.entries.length}`
+	);
+
+	// 6. YM_PINS クラスタリング・Web Mercator 2点フィット
+	const pinsSrc = fs.readFileSync(path.join(ROOT_DIR, 'assets/map-pins.js'), 'utf8');
+	const pinsGlobal = {};
+	vm.runInNewContext(pinsSrc, { window: pinsGlobal, Math, Number, String, Array, Object, Set, Map, Date });
+	const pinsTools = pinsGlobal.YM_PINS.create({ state: {} });
+	const clusterGroups = pinsTools.groupDenseMapPins([
+		{ key: 'a', lat: 35.6812, lng: 139.7671 },
+		{ key: 'b', lat: 35.68125, lng: 139.76715 },
+		{ key: 'c', lat: 35.68122, lng: 139.76712 },
+		{ key: 'd', lat: 35.68128, lng: 139.76718 },
+		{ key: 'far', lat: 35.75, lng: 139.85 }
+	], 14, 52);
+	const groupSizes = clusterGroups.map(g => g.items.length).sort((a, b) => a - b);
+	assert(
+		groupSizes.length === 2 && groupSizes[0] === 1 && groupSizes[1] === 4,
+		'YM_PINS groupDenseMapPins: merges 4 dense pins and isolates 1 far pin',
+		`sizes=${groupSizes.join(',')}`
+	);
+	const petals2 = pinsTools.computePetalOffsets(2, false);
+	const petals3 = pinsTools.computePetalOffsets(3, false);
+	assert(
+		petals2.length === 2 && petals2[0].angle !== petals2[1].angle && petals3.length === 3,
+		'YM_PINS computePetalOffsets: generates distinct rotation angles for 2 and 3 pins'
+	);
+	const worldPt = pinsTools.latLngToMercatorWorld(35.6812, 139.7671);
+	const backLatLng = pinsTools.mercatorWorldToLatLng(worldPt.x, worldPt.y);
+	assert(
+		Math.abs(backLatLng.lat - 35.6812) < 0.0001 && Math.abs(backLatLng.lng - 139.7671) < 0.0001,
+		'YM_PINS Mercator round-trip precision < 0.0001 deg'
+	);
+	const offsetCenter = pinsTools.computeMercatorOffsetCenter(worldPt.x, worldPt.y, 15, { top: 44, right: 44, bottom: 200, left: 44 });
+	assert(
+		offsetCenter.lat < 35.6812,
+		'YM_PINS computeMercatorOffsetCenter shifts center south when bottom drawer padding is larger'
+	);
+
+	// 7. YM_EXPORT .ics 生成・エスケープ
+	const expSrc = fs.readFileSync(path.join(ROOT_DIR, 'assets/map-export.js'), 'utf8');
+	const expGlobal = {};
+	vm.runInNewContext(expSrc, { window: expGlobal, Math, Number, String, Array, Object, Set, Map, Date });
+	const expTools = expGlobal.YM_EXPORT.create({
+		state: {},
+		getVenueById: () => mockVenue,
+		getVenueTitle: v => (v ? v.venue_name : ''),
+		escapeHtml: s => String(s || '')
+	});
+	const escapedIcs = expTools.escapeIcsText('A,B;C\nD');
+	assert(
+		escapedIcs.includes('\\,') && escapedIcs.includes('\\;') && escapedIcs.includes('\\n'),
+		'YM_EXPORT escapeIcsText escapes comma, semicolon, and newline',
+		escapedIcs
+	);
+	const icsOut = expTools.buildIcsContent(
+		{ id: 1, share_code: 'abc', title: '東京遠征', venue_id: 1 },
+		[{
+			stableKey: 'test-1',
+			dateIso: '2027-01-15',
+			startHm: '18:00',
+			endHm: '20:30',
+			title: 'ライブ開演',
+			location: 'テストホール',
+			details: 'メモ'
+		}],
+		1
+	);
+	assert(
+		icsOut.includes('BEGIN:VCALENDAR') && icsOut.includes('BEGIN:VEVENT') && icsOut.includes('END:VCALENDAR') && icsOut.includes('\r\n'),
+		'YM_EXPORT buildIcsContent outputs valid CRLF VCALENDAR with VEVENT'
+	);
+}
+
+function runVenuesSeedCheck() {
+	const raw = fs.readFileSync(path.join(ROOT_DIR, 'data/tour-2027-venues.json'), 'utf8');
+	const parsed = JSON.parse(raw);
+	const venues = Array.isArray(parsed && parsed.venues) ? parsed.venues : [];
+	assert(venues.length === 23, 'data/tour-2027-venues.json has 23 venues', `count=${venues.length}`);
+	const invalidVenues = venues.filter(v => {
+		const lat = Number(v && v.lat);
+		const lng = Number(v && v.lng);
+		return !v || !v.title || !v.dates || !Number.isFinite(lat) || !Number.isFinite(lng) || lat < 24 || lat > 46 || lng < 122 || lng > 146;
+	});
+	assert(invalidVenues.length === 0, 'data/tour-2027-venues.json all 23 venues have valid title/dates/Japan coords', `invalid=${invalidVenues.length}`);
+}
+
+function runUiEventWiringCheck() {
+	const allJs = JS_FILES.map(f => fs.readFileSync(path.join(ROOT_DIR, f), 'utf8')).join('\n');
+	const requiredHandlers = [
+		{ name: 'welcome purpose buttons', pattern: /closest\(['"]\[data-welcome-purpose\]['"]\)/ },
+		{ name: 'welcome anchor tabs', pattern: /closest\(['"]\[data-welcome-tab\]['"]\)/ },
+		{ name: 'welcome action buttons', pattern: /closest\(['"]\[data-welcome-action\]['"]\)/ },
+		{ name: 'mini-help try guide button', pattern: /ym-mini-help-try-guide-btn/ },
+		{ name: 'mini-help open guide button', pattern: /ym-mini-help-open-guide-btn/ },
+		{ name: 'mypage open shiori row', pattern: /closest\(['"]\[data-mypage-open-shiori\]['"]\)/ },
+		{ name: 'legal modal trigger', pattern: /closest\(['"]\[data-open-legal-modal\]['"]\)/ }
+	];
+	for (const item of requiredHandlers) {
+		assert(item.pattern.test(allJs), `UI event wiring present: ${item.name}`);
+	}
 }
 
 runSyntaxChecks();
 runCssForbiddenColorCheck();
 runDepsAlignmentChecks();
 runPureLogicChecks();
+runVenuesSeedCheck();
+runUiEventWiringCheck();
 
 console.log(`\n=== JS TEST SUMMARY: PASS=${passCount}, FAIL=${failCount} ===`);
 process.exit(failCount > 0 ? 1 : 0);

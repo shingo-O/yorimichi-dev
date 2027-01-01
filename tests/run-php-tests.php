@@ -162,5 +162,24 @@ if (!empty($preset)) {
 	ym_test_assert(false, 'get_default_ng_words_preset returns non-empty array');
 }
 
+// 5. 23会場シードJSON検証
+$venuesPath = $root . '/data/tour-2027-venues.json';
+$venuesJson = file_exists($venuesPath) ? json_decode((string) file_get_contents($venuesPath), true) : null;
+$venuesList = is_array($venuesJson) && isset($venuesJson['venues']) && is_array($venuesJson['venues']) ? $venuesJson['venues'] : [];
+ym_test_assert(count($venuesList) === 23, 'data/tour-2027-venues.json decodes to 23 venues', 'count=' . count($venuesList));
+
+// 6. セキュリティ・課金ゼロの静的構造ガード
+$secSrc = (string) file_get_contents($root . '/includes/class-security.php');
+$usesHeaderOnlyAuth = strpos($secSrc, 'X-YM-Auth-Token') !== false && strpos($secSrc, 'Authorization') !== false;
+ym_test_assert($usesHeaderOnlyAuth, 'class-security.php reads auth token from HTTP headers');
+
+$placesSrc = (string) file_get_contents($root . '/includes/class-places-client.php');
+$hasQuotaLock = stripos($placesSrc, 'quota') !== false || stripos($placesSrc, 'limit') !== false;
+ym_test_assert($hasQuotaLock, 'class-places-client.php contains daily quota/limit guard');
+
+$snapSrc = (string) file_get_contents($root . '/includes/class-snapshot-cache.php');
+$handlesAnon = strpos($snapSrc, 'post_anonymous') !== false;
+ym_test_assert($handlesAnon, 'class-snapshot-cache.php handles post_anonymous stripping');
+
 echo PHP_EOL . "=== PHP TEST SUMMARY: PASS={$pass}, FAIL={$fail} ===" . PHP_EOL;
 exit($fail > 0 ? 1 : 0);
