@@ -2045,6 +2045,7 @@
 				</div>
 			</div>
 
+			<div id="ym-cluster-list-panel" class="ym-cluster-list-panel" hidden></div>
 			<div id="ym-selected-spot-drawer" class="ym-selected-spot-drawer"></div>
 			<div id="ym-active-shiori-dock-wrap"></div>
 			<div id="ym-toast-container" class="ym-toast-container" aria-live="polite"></div>
@@ -3354,11 +3355,194 @@
 		el.classList.toggle('is-petal-expanded', Boolean(isClusterExpanded));
 	}
 
+	function indexToAlphaLabel(index) {
+		let n = Number(index || 0);
+		if (!Number.isFinite(n) || n < 0) return 'A';
+		let label = '';
+		do {
+			label = String.fromCharCode(65 + (n % 26)) + label;
+			n = Math.floor(n / 26) - 1;
+		} while (n >= 0);
+		return label;
+	}
+
+	function isShioriClusterMapMode() {
+		return Boolean(state.activeTab === 'plans' && (state.activeShiori || Number(state.mapPreviewPlanId) > 0));
+	}
+
+	function getClusterMemberToneClass(marker) {
+		const variant = String((marker && marker._ymVariant) || '');
+		if (variant === 'is-venue' || variant === 'is-shiori-venue-num' || (marker && marker._ymPinType === 'venue')) {
+			return 'is-venue';
+		}
+		if (variant === 'is-shiori-num') return 'is-shiori-num';
+		if (variant === 'is-shiori-cand') return 'is-shiori-cand';
+		if (variant === 'is-spot-bookmarked') return 'is-spot-bookmarked';
+		if (variant === 'is-poi') return 'is-poi';
+		return 'is-spot';
+	}
+
+	function buildClusterMemberDisplayEntries(items, isShioriMode) {
+		const list = (Array.isArray(items) ? items : []).slice();
+		if (isShioriMode) {
+			list.sort((a, b) => {
+				const na = Number((a.marker && a.marker._ymBadgeNum) || 0);
+				const nb = Number((b.marker && b.marker._ymBadgeNum) || 0);
+				if (na > 0 && nb > 0) return na - nb;
+				if (na > 0) return -1;
+				if (nb > 0) return 1;
+				return 0;
+			});
+		} else {
+			const rank = m => {
+				const tone = getClusterMemberToneClass(m);
+				if (tone === 'is-venue') return 0;
+				if (tone === 'is-spot-bookmarked') return 1;
+				return 2;
+			};
+			list.sort((a, b) => rank(a.marker) - rank(b.marker));
+		}
+
+		// 完全同一座標のメンバーのみ 7px の微オフセットで視認性を確保する
+		const coordGroups = new Map();
+		list.forEach((it, idx) => {
+			const sig = `${Number(it.lat).toFixed(5)},${Number(it.lng).toFixed(5)}`;
+			if (!coordGroups.has(sig)) coordGroups.set(sig, []);
+			coordGroups.get(sig).push(idx);
+		});
+
+		return list.map((it, idx) => {
+			const m = it.marker;
+			const toneClass = getClusterMemberToneClass(m);
+			const seqNum = Number((m && m._ymBadgeNum) || 0);
+			const title = String((m && (m._ymTitle || m.title)) || '地点').trim();
+			const data = (m && m._ymData) || null;
+			let subLabel = '';
+			if (!isShioriMode && data && data.category) {
+				const catObj = getCategoryObj(data.category);
+				if (catObj && catObj.shortLabel) subLabel = catObj.shortLabel;
+			} else if (toneClass === 'is-venue') {
+				subLabel = '会場';
+			} else if (toneClass === 'is-shiori-cand') {
+				subLabel = '未配置候補';
+			}
+
+			const sig = `${Number(it.lat).toFixed(5)},${Number(it.lng).toFixed(5)}`;
+			const sameList = coordGroups.get(sig) || [idx];
+			let ox = 0;
+			let oy = 0;
+			if (sameList.length > 1) {
+				const pos = sameList.indexOf(idx);
+				const angle = (2 * Math.PI * pos) / sameList.length;
+				ox = Math.round(Math.cos(angle) * 7);
+				oy = Math.round(Math.sin(angle) * 7);
+			}
+
+			return {
+				key: it.key,
+				lat: it.lat,
+				lng: it.lng,
+				marker: m,
+				toneClass,
+				seqNum,
+				alphaLabel: isShioriMode ? '' : indexToAlphaLabel(idx),
+				title,
+				subLabel,
+				ox,
+				oy
+			};
+		});
+	}
+
+	function createClusterMemberDotEl(entry, isShioriMode) {
+		const el = document.createElement('div');
+		el.className = `ym-cluster-member-dot ${entry.toneClass} ${isShioriMode ? 'is-shiori-dot' : 'is-alpha-dot'}`;
+		el.style.setProperty('--ym-dot-ox', `${entry.ox || 0}px`);
+		el.style.setProperty('--ym-dot-oy', `${entry.oy || 0}px`);
+		if (!isShioriMode && entry.alphaLabel) {
+			el.textContent = entry.alphaLabel;
+		}
+		el.title = entry.title || '';
+		return el;
+	}
+
+	function renderClusterListPanel(entries, isShioriMode) {
+		const panelEl = document.getElementById('ym-cluster-list-panel');
+		if (!panelEl) return;
+		if (!Array.isArray(entries) || entries.length === 0) {
+			panelEl.hidden = true;
+			panelEl.innerHTML = '';
+			return;
+		}
+		const selectedKey = String(state.expandedClusterSelectedKey || '');
+		const rowsHtml = entries.map(entry => {
+			const isActive = Boolean(selectedKey && selectedKey === entry.key);
+			const leftHtml = !isShioriMode
+				? `<span class="ym-cluster-list-badge ${entry.toneClass}">${escapeHtml(entry.alphaLabel)}</span>`
+				: (entry.seqNum > 0
+					? `<span class="ym-cluster-list-badge is-shiori-seq ${entry.toneClass}">${entry.seqNum}</span>`
+					: `<span class="ym-cluster-list-dot ${entry.toneClass}" aria-hidden="true"></span>`);
+			return `
+				<button type="button" class="ym-cluster-list-row ${isActive ? 'is-active' : ''}" data-select-cluster-member="${escapeHtml(entry.key)}">
+					${leftHtml}
+					<span class="ym-cluster-list-name">${escapeHtml(entry.title)}</span>
+					${entry.subLabel ? `<span class="ym-cluster-list-sub">${escapeHtml(entry.subLabel)}</span>` : ''}
+				</button>
+			`;
+		}).join('');
+
+		panelEl.innerHTML = `
+			<div class="ym-cluster-list-head">
+				<span class="ym-cluster-list-title">この周辺の地点（${entries.length}件）</span>
+				<button type="button" class="ym-cluster-list-close" data-close-cluster-list="1" aria-label="閉じる">
+					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+				</button>
+			</div>
+			<div class="ym-cluster-list-body">${rowsHtml}</div>
+		`;
+		panelEl.hidden = false;
+	}
+
+	function closeExpandedCluster() {
+		state.expandedClusterId = null;
+		state.expandedClusterSelectedKey = '';
+		state.expandedClusterMembers = [];
+		renderClusterListPanel([], false);
+		applyMainMapPinClustering();
+	}
+
+	function selectExpandedClusterMember(markerKey, options = {}) {
+		const triggerDetail = options.triggerDetail !== false;
+		const key = String(markerKey || '').trim();
+		if (!key) return;
+		state.expandedClusterSelectedKey = key;
+		applyMainMapPinClustering();
+		const entry = (state.expandedClusterMembers || []).find(e => e.key === key);
+		if (!entry || !entry.marker) return;
+		state.selectedPin = {
+			type: entry.marker._ymPinType,
+			id: entry.marker._ymPinId,
+			markerKey: entry.marker._ymMarkerKey
+		};
+		syncSelectedMapPinUi();
+		if (triggerDetail && typeof entry.marker._ymOnClick === 'function') {
+			entry.marker._ymOnClick();
+		} else if (state.mainMap) {
+			state.mainMap.panTo({ lat: entry.lat, lng: entry.lng });
+		}
+	}
+
 	function clearMainClusterMarkers() {
 		state.mainClusterMarkers.forEach(m => {
 			m.map = null;
 		});
 		state.mainClusterMarkers = [];
+		if (Array.isArray(state.mainClusterDotMarkers)) {
+			state.mainClusterDotMarkers.forEach(m => {
+				m.map = null;
+			});
+		}
+		state.mainClusterDotMarkers = [];
 	}
 
 	function applyMainMapPinClustering() {
@@ -3418,6 +3602,9 @@
 			});
 		};
 
+		const isShioriMode = isShioriClusterMapMode();
+		let activeExpandedEntries = null;
+
 		groups.forEach(group => {
 			const count = group.items.length;
 			if (count < CLUSTER_MIN_COUNT) {
@@ -3429,35 +3616,60 @@
 			// 4個以上の密集時は会場ピン・通常ピンを問わず1つのまとめピンへ集約する
 			const hasVenue = group.items.some(it => it.marker._ymPinType === 'venue');
 			const isExpanded = state.expandedClusterId === group.id;
-			if (AdvMarker) {
-				const clusterMarker = new AdvMarker({
-					position: { lat: group.anchorLat, lng: group.anchorLng },
-					map: state.mainMap,
-					title: isExpanded ? '閉じる' : `${count}件のピンをまとめて表示（タップで展開）`,
-					zIndex: isExpanded ? 420 : 280,
-					collisionBehavior,
-					gmpClickable: true,
-					content: createClusterPinEl(group.items, isExpanded, hasVenue)
-				});
-				clusterMarker.addListener('gmp-click', () => {
-					state.expandedClusterId = isExpanded ? null : group.id;
-					applyMainMapPinClustering();
-				});
-				state.mainClusterMarkers.push(clusterMarker);
-			}
 
 			if (isExpanded) {
-				const offsets = computePetalOffsets(count, true);
-				group.items.forEach((item, idx) => {
-					const offset = offsets[idx] || { x: 0, y: 0, angle: 0 };
-					item.marker.position = { lat: group.anchorLat, lng: group.anchorLng };
-					item.marker.map = state.mainMap;
-					item.marker._ymClusterGroupId = group.id;
-					item.marker._ymClusterExpanded = true;
-					item.marker._ymExpandedZIndex = 450 + idx;
-					setMarkerPetalOffset(item.marker, offset.x, offset.y, offset.angle, true, true);
+				const entries = buildClusterMemberDisplayEntries(group.items, isShioriMode);
+				activeExpandedEntries = entries;
+				const selectedKey = String(state.expandedClusterSelectedKey || '');
+				entries.forEach(entry => {
+					entry.marker._ymClusterGroupId = group.id;
+					if (selectedKey && selectedKey === entry.key) {
+						// 選択中の1地点のみ元のしずく型ピンを実座標に立てて最前面表示する
+						entry.marker.position = { lat: entry.lat, lng: entry.lng };
+						entry.marker.map = state.mainMap;
+						entry.marker._ymClusterExpanded = true;
+						entry.marker._ymExpandedZIndex = 520;
+						setMarkerPetalOffset(entry.marker, 0, 0, 0, false, false);
+					} else {
+						entry.marker.map = null;
+						entry.marker._ymClusterExpanded = false;
+						entry.marker._ymExpandedZIndex = null;
+						setMarkerPetalOffset(entry.marker, 0, 0, 0, false, false);
+						if (AdvMarker) {
+							const dotMarker = new AdvMarker({
+								position: { lat: entry.lat, lng: entry.lng },
+								map: state.mainMap,
+								title: entry.title,
+								zIndex: 430,
+								collisionBehavior,
+								gmpClickable: true,
+								content: createClusterMemberDotEl(entry, isShioriMode)
+							});
+							dotMarker.addListener('gmp-click', () => {
+								selectExpandedClusterMember(entry.key, { triggerDetail: true });
+							});
+							state.mainClusterDotMarkers.push(dotMarker);
+						}
+					}
 				});
 			} else {
+				if (AdvMarker) {
+					const clusterMarker = new AdvMarker({
+						position: { lat: group.anchorLat, lng: group.anchorLng },
+						map: state.mainMap,
+						title: `${count}件のピンをまとめて表示（タップで展開）`,
+						zIndex: 280,
+						collisionBehavior,
+						gmpClickable: true,
+						content: createClusterPinEl(group.items, false, hasVenue)
+					});
+					clusterMarker.addListener('gmp-click', () => {
+						state.expandedClusterId = group.id;
+						state.expandedClusterSelectedKey = '';
+						applyMainMapPinClustering();
+					});
+					state.mainClusterMarkers.push(clusterMarker);
+				}
 				group.items.forEach(item => {
 					item.marker.map = null;
 					item.marker._ymClusterGroupId = group.id;
@@ -3467,6 +3679,16 @@
 				});
 			}
 		});
+
+		if (activeExpandedEntries) {
+			state.expandedClusterMembers = activeExpandedEntries;
+			renderClusterListPanel(activeExpandedEntries, isShioriMode);
+		} else {
+			state.expandedClusterId = null;
+			state.expandedClusterSelectedKey = '';
+			state.expandedClusterMembers = [];
+			renderClusterListPanel([], isShioriMode);
+		}
 
 		syncSelectedMapPinUi();
 	}
@@ -3484,6 +3706,7 @@
 				return;
 			}
 			state.expandedClusterId = null;
+			state.expandedClusterSelectedKey = '';
 			applyMainMapPinClustering();
 		}, CLUSTER_ZOOM_DEBOUNCE_MS);
 	}
@@ -3551,6 +3774,7 @@
 
 		if (matchedMarker && matchedMarker._ymClusterGroupId && !matchedMarker.map) {
 			state.expandedClusterId = matchedMarker._ymClusterGroupId;
+			state.expandedClusterSelectedKey = matchedMarker._ymMarkerKey || '';
 			applyMainMapPinClustering();
 		}
 
@@ -4672,7 +4896,7 @@
 		};
 	}
 
-	const PLACING_FOCUS_PADDING_PX = 48;
+	const PLACING_FOCUS_PADDING_PX = 52;
 	const MAX_PLACING_FOCUS_ZOOM = 16;
 	const MIN_SINGLE_PLACING_ZOOM = 14;
 
@@ -4724,7 +4948,7 @@
 		);
 
 		if (!otherPoints.length || typeof google === 'undefined' || !google.maps || !google.maps.LatLngBounds) {
-			state.mainMap.panTo({ lat: centerLat, lng: centerLng });
+			state.mainMap.setCenter({ lat: centerLat, lng: centerLng });
 			if (Number(state.mainMap.getZoom() || 0) < MIN_SINGLE_PLACING_ZOOM) {
 				state.mainMap.setZoom(15);
 			}
@@ -4742,15 +4966,17 @@
 		});
 
 		state.mainMap.fitBounds(bounds, PLACING_FOCUS_PADDING_PX);
-		state.mainMap.setCenter({ lat: centerLat, lng: centerLng });
 		if (google.maps.event && typeof google.maps.event.addListenerOnce === 'function') {
+			// fitBounds() の非同期完了後に必ず選択中ピンを中心へ固定する（ズーム上限キャップ有無にかかわらず適用）
 			google.maps.event.addListenerOnce(state.mainMap, 'idle', () => {
 				if (!state.mainMap) return;
 				if (Number(state.mainMap.getZoom() || 0) > MAX_PLACING_FOCUS_ZOOM) {
 					state.mainMap.setZoom(MAX_PLACING_FOCUS_ZOOM);
-					state.mainMap.setCenter({ lat: centerLat, lng: centerLng });
 				}
+				state.mainMap.setCenter({ lat: centerLat, lng: centerLng });
 			});
+		} else {
+			state.mainMap.setCenter({ lat: centerLat, lng: centerLng });
 		}
 	}
 
@@ -5000,6 +5226,9 @@
 		const collisionBehavior = getMarkerCollisionBehavior();
 
 		state.expandedClusterId = null;
+		state.expandedClusterSelectedKey = '';
+		state.expandedClusterMembers = [];
+		renderClusterListPanel([], false);
 		clearMainClusterMarkers();
 
 		if (state.lastPinMapInstance !== state.mainMap) {
@@ -5052,6 +5281,10 @@
 			marker._ymPinType = entry.type;
 			marker._ymPinId = entry.id;
 			marker._ymMarkerKey = key;
+			marker._ymVariant = entry.variant;
+			marker._ymTitle = entry.title;
+			marker._ymData = entry.data;
+			marker._ymOnClick = onClick;
 			marker._ymBadgeNum = Number(entry.badgeNum || 0);
 			marker._ymBaseZIndex = entry.baseZ;
 			marker._ymIsPlacingTarget = Boolean(entry.isPlacingTarget);
@@ -5066,7 +5299,10 @@
 		state.lastPinSignature = nextSignature;
 		state.lastPinMapInstance = state.mainMap;
 
-		if (shioriPlanForPins && !state.mapCollapsed && shioriPinPoints.length > 0 && window.google && window.google.maps) {
+		if (isShioriEditMapMode && !state.mapCollapsed && state.selectedCandidateKey && resolveSelectedCandidateTarget(shioriPlanForPins, state.selectedCandidateKey)) {
+			// 配置待機中はしおり全体 fitBounds() で上書きせず、選択中候補の中央固定＋対称ズームを最終状態として適用する
+			focusMapOnSelectedCandidate(shioriPlanForPins, state.selectedCandidateKey);
+		} else if (shioriPlanForPins && !state.mapCollapsed && shioriPinPoints.length > 0 && window.google && window.google.maps) {
 			if (shioriPinPoints.length >= 2) {
 				const bounds = new window.google.maps.LatLngBounds();
 				shioriPinPoints.forEach(pt => bounds.extend(pt));
@@ -10064,6 +10300,21 @@
 			}
 		);
 
+		document.getElementById('ym-cluster-list-panel').addEventListener('click', e => {
+			if (e.target.closest('[data-close-cluster-list]')) {
+				e.preventDefault();
+				e.stopPropagation();
+				closeExpandedCluster();
+				return;
+			}
+			const rowBtn = e.target.closest('[data-select-cluster-member]');
+			if (rowBtn) {
+				e.preventDefault();
+				e.stopPropagation();
+				selectExpandedClusterMember(rowBtn.dataset.selectClusterMember, { triggerDetail: true });
+			}
+		});
+
 		document.getElementById('ym-selected-spot-drawer').addEventListener('click', async e => {
 			if (e.target.id === 'ym-close-spot-drawer') {
 				closeMainSpotDrawer();
@@ -12735,6 +12986,7 @@
 					await ensureMyPlansLoaded(true);
 					renderActivePanel();
 					renderActiveShioriDock();
+					await refreshMainMapPins();
 				});
 				return;
 			}
@@ -12756,6 +13008,7 @@
 				} else {
 					rerenderCurrentShioriHost();
 				}
+				await refreshMainMapPins();
 				return;
 			}
 
@@ -12767,9 +13020,10 @@
 						state.shioriMode = 'view';
 						state.selectedShioriSlot = '';
 						state.selectedCandidateKey = null;
-		state.expandedCandidateKey = null;
+						state.expandedCandidateKey = null;
 						syncEditModeFab();
 						rerenderCurrentShioriHost();
+						await refreshMainMapPins();
 						showToast(toastMsg);
 					} else {
 						if (editedCode) {
@@ -12781,12 +13035,13 @@
 						state.plansSubTab = 'mine';
 						state.selectedShioriSlot = '';
 						state.selectedCandidateKey = null;
-		state.expandedCandidateKey = null;
+						state.expandedCandidateKey = null;
 						localStorage.removeItem(STORAGE_KEYS.activeShioriCode);
 						syncEditModeFab();
 						await ensureMyPlansLoaded(true);
 						renderActivePanel();
 						renderActiveShioriDock();
+						await refreshMainMapPins();
 						showToast(toastMsg);
 					}
 				};
@@ -14186,7 +14441,9 @@
 				upsertMyPlanInState(state.activeShiori);
 				state.selectedShioriSlot = '';
 				state.selectedCandidateKey = null;
-		state.expandedCandidateKey = null;
+				state.expandedCandidateKey = null;
+				// 一覧の「地図に反映」プレビュー状態を解除し、開いたしおり専用のピン描画へ確実に切り替える
+				state.mapPreviewPlanId = 0;
 				state.activeTab = 'plans';
 				localStorage.setItem(STORAGE_KEYS.activeShioriCode, targetCode);
 				syncTabButtons();
@@ -14196,6 +14453,7 @@
 					renderActivePanel();
 				}
 				renderActiveShioriDock();
+				await refreshMainMapPins();
 			}
 		} catch (err) {
 			showToast(err.message, true);

@@ -8563,6 +8563,196 @@ body.ym-candidate-sheet-open {
 	padding: 5px 10px;
 }
 
+/* 4個以上まとめピン展開時：実座標上の小さい丸ピン＆地点リストパネル */
+.ym-cluster-member-dot {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 50%;
+	box-sizing: border-box;
+	cursor: pointer;
+	transform: translate(var(--ym-dot-ox, 0px), calc(var(--ym-dot-oy, 0px) + 50%));
+	box-shadow: 0 1px 4px rgba(51, 51, 51, 0.3);
+	user-select: none;
+}
+
+.ym-cluster-member-dot.is-shiori-dot {
+	width: 14px;
+	height: 14px;
+	border: 2px solid #f7f7f7;
+}
+
+.ym-cluster-member-dot.is-alpha-dot {
+	width: 20px;
+	height: 20px;
+	font-size: 11px;
+	font-weight: 700;
+	line-height: 1;
+	border: 1.5px solid #f7f7f7;
+	color: #f7f7f7;
+}
+
+.ym-cluster-member-dot.is-venue,
+.ym-cluster-list-badge.is-venue,
+.ym-cluster-list-dot.is-venue {
+	background-color: #5CC8B2;
+	color: #333333;
+	border-color: #333333;
+}
+
+.ym-cluster-member-dot.is-shiori-num,
+.ym-cluster-list-badge.is-shiori-num,
+.ym-cluster-list-dot.is-shiori-num {
+	background-color: #3B719F;
+	color: #f7f7f7;
+}
+
+.ym-cluster-member-dot.is-shiori-cand,
+.ym-cluster-list-badge.is-shiori-cand,
+.ym-cluster-list-dot.is-shiori-cand {
+	background-color: #d97706;
+	color: #f7f7f7;
+}
+
+.ym-cluster-member-dot.is-spot-bookmarked,
+.ym-cluster-list-badge.is-spot-bookmarked,
+.ym-cluster-list-dot.is-spot-bookmarked {
+	background-color: #d97706;
+	color: #f7f7f7;
+}
+
+.ym-cluster-member-dot.is-spot,
+.ym-cluster-list-badge.is-spot,
+.ym-cluster-list-dot.is-spot {
+	background-color: #dc2626;
+	color: #f7f7f7;
+}
+
+.ym-cluster-member-dot.is-poi,
+.ym-cluster-list-badge.is-poi,
+.ym-cluster-list-dot.is-poi {
+	background-color: #2563eb;
+	color: #f7f7f7;
+}
+
+.ym-cluster-list-panel {
+	background: #fafafa;
+	border-top: 1px solid #dddddd;
+	border-bottom: 1px solid #dddddd;
+	color: #333333;
+}
+
+.ym-cluster-list-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 6px 12px;
+	border-bottom: 1px solid #e9e9e9;
+	background: #f7f7f7;
+}
+
+.ym-cluster-list-title {
+	font-size: 12px;
+	font-weight: 700;
+	color: #333333;
+}
+
+.ym-cluster-list-close {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: none;
+	background: transparent;
+	color: #666666;
+	cursor: pointer;
+}
+
+.ym-cluster-list-close:hover {
+	color: #333333;
+}
+
+.ym-cluster-list-body {
+	max-height: 200px;
+	overflow-y: auto;
+	-webkit-overflow-scrolling: touch;
+}
+
+.ym-cluster-list-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	min-height: 40px;
+	padding: 6px 12px;
+	border: none;
+	border-bottom: 1px solid #e9e9e9;
+	border-left: 3px solid transparent;
+	background: transparent;
+	color: #333333;
+	text-align: left;
+	cursor: pointer;
+	box-sizing: border-box;
+}
+
+.ym-cluster-list-row:last-child {
+	border-bottom: none;
+}
+
+.ym-cluster-list-row:hover {
+	background: #f0f0f0;
+}
+
+.ym-cluster-list-row.is-active {
+	background: #f0f0f0;
+	border-left-color: #333333;
+}
+
+.ym-cluster-list-badge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	border-radius: 50%;
+	font-size: 11px;
+	font-weight: 700;
+	line-height: 1;
+	flex-shrink: 0;
+	border: 1px solid transparent;
+}
+
+.ym-cluster-list-dot {
+	display: inline-block;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	flex-shrink: 0;
+	margin: 0 5px;
+	border: 1px solid transparent;
+}
+
+.ym-cluster-list-name {
+	flex: 1;
+	min-width: 0;
+	font-size: 12.5px;
+	font-weight: 600;
+	color: #333333;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ym-cluster-list-sub {
+	flex-shrink: 0;
+	font-size: 11px;
+	color: #666666;
+	white-space: nowrap;
+}
+
 .ym-shiori-dist-note {
 	margin: 0 0 6px;
 	font-size: 11px;
