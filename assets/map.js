@@ -3188,34 +3188,77 @@
 		map: {
 			title: '地図とスポットの見かた',
 			welcomeSection: 'map',
-			lines: [
-				'ミント色のピンが会場、赤色のピンがおすすめ店、アンバー色がしおり候補です。',
-				'各お店のハートで「いいね」、しおりマークで「しおり候補」へ保存できます。'
+			getItems: () => [
+				{
+					icon: '<span class="ym-mh-pill-badge">地図 全画面</span>',
+					text: '上部のサイズ切替ボタンで「たたむ／ふつう／全画面」の3段階を切り替えられます。'
+				},
+				{
+					icon: '<span class="ym-mh-pin-dot is-detail"></span>',
+					text: 'スポット詳細を開くとピンが強調され、対象会場との2点が収まるよう自動で拡大・縮小し、会場からの直線距離を表示します。'
+				},
+				{
+					icon: '<span class="ym-mh-pair"><span class="ym-welcome-cluster-badge">4</span><span class="ym-welcome-alpha-dot">A</span></span>',
+					text: '4個以上重なるとまとめピンになり、タップで A, B, C… 丸ピンと下部リストから選べます。'
+				},
+				{
+					icon: `<span class="ym-mh-pair">${BOOKMARK_OUTLINE_SVG}${HEART_OUTLINE_SVG}</span>`,
+					text: 'しおりマークで「候補へ保存」、ハートで「いいね」、メニューから追記レポを投稿できます。'
+				}
 			]
 		},
 		questions: {
 			title: 'お助け募集の使い方',
 			welcomeSection: 'basics',
-			lines: [
-				'「開演前に1人で入れるお店は？」など、地元勢や遠征経験者に質問できます。',
-				'回答は地図タップで15秒ほどで登録可能。参考になった募集にはサムズアップや保存も使えます。'
+			getItems: () => [
+				{
+					icon: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+					text: '「開演前に1人で入れるお店は？」など、地元勢や遠征経験者に質問・回答できます。'
+				},
+				{
+					icon: BOOKMARK_OUTLINE_SVG,
+					text: '自分の募集や保存した募集の回答スポットは、旅のしおりの候補へ自動で連携されます。'
+				},
+				{
+					icon: `<span class="ym-mh-danger-icon">${TRASH_SVG}</span>`,
+					text: '自分が投稿した募集は、詳細メニューやマイページから削除・解決済みへ変更できます。'
+				}
 			]
 		},
 		shiori: {
 			title: '旅のしおりの使い方',
 			welcomeSection: 'shiori',
-			lines: [
-				'右下の「候補一覧」からお店や募集回答の「配置」を押し、入れたい時間枠をタップして登録できます（連続で追加可能）。',
-				'選択中のお店は上部バーに表示され、営業時間データがある場合は時間枠が「営業中（薄緑）／時間外（薄赤）」で色分けされます。',
-				'予定間の距離は直線距離の目安で、「経路」からGoogleマップの徒歩・電車ルートや運行状況を確認できます。'
+			getItems: () => [
+				{
+					icon: `<span class="ym-mh-pair">${MAP_PIN_SVG}${COPY_SHIORI_SVG}${HEART_OUTLINE_SVG}</span>`,
+					text: '一覧・閲覧では「地図に反映」「コピーして自分のしおり化」「いいね」が使えます。'
+				},
+				{
+					icon: `<span class="ym-mh-pair">${EDIT_PEN_SVG}<span class="ym-mh-danger-icon">${TRASH_SVG}</span></span>`,
+					text: '自分のしおりは「編集」で時間枠へ連続配置、「削除」で不要な予定やしおりを消せます。'
+				},
+				{
+					icon: '<span class="ym-mh-pair"><span class="ym-mh-hours-chip is-open">営業</span><span class="ym-mh-hours-chip is-closed">時間外</span></span>',
+					text: '配置待機中は営業時間に合わせて時間枠が薄緑（営業中）／薄赤（時間外）で色分けされます。'
+				},
+				{
+					icon: `<span class="ym-mh-pair">${EXT_LINK_SVG}${CAL_CHECK_SVG}${PRINT_DOC_SVG}</span>`,
+					text: '「経路」で徒歩／電車ルート確認、「カレンダー保存 (.ics)」「PDF保存」で当日持ち歩けます。'
+				}
 			]
 		},
 		mypage: {
-			title: 'アカウントと匿名設定',
+			title: '公開情報とアカウント設定',
 			welcomeSection: 'privacy',
-			lines: [
-				'メールアドレス不要のため、再ログイン用にログインIDとパスワードを控えておいてください。',
-				'「匿名で投稿する」をONにすると、公開画面には「名無しの遠征民」として表示されます。'
+			getItems: () => [
+				{
+					icon: `<span class="ym-mh-pair"><span class="ym-welcome-eye-chip">${EYE_OPEN_SVG}</span><span class="ym-welcome-eye-chip is-private">${EYE_CLOSED_SVG}</span></span>`,
+					text: '開いた目＝公開中、閉じた目＝非公開です。編集画面の手動切替でのみ変更されます。'
+				},
+				{
+					icon: `<span class="ym-mh-danger-icon">${TRASH_SVG}</span>`,
+					text: 'マイページから自分の投稿やしおりを管理・削除できます。ホテル等のプライベート地点は公開時に自動で隠れます。'
+				}
 			]
 		}
 	};
@@ -3232,7 +3275,13 @@
 		const guideBtn = document.getElementById('ym-mini-help-open-guide-btn');
 		if (!item || !modal || !titleEl || !bodyEl) return;
 		titleEl.textContent = item.title;
-		bodyEl.innerHTML = item.lines.map(line => `<p>${escapeHtml(line)}</p>`).join('');
+		const rows = typeof item.getItems === 'function' ? item.getItems() : [];
+		bodyEl.innerHTML = `<ul class="ym-mini-help-list">${rows.map(row => `
+			<li class="ym-mini-help-row">
+				<span class="ym-mini-help-icon" aria-hidden="true">${row.icon}</span>
+				<span class="ym-mini-help-text">${escapeHtml(row.text)}</span>
+			</li>
+		`).join('')}</ul>`;
 		if (guideBtn) {
 			guideBtn.dataset.welcomeSection = item.welcomeSection || 'basics';
 		}
@@ -5194,6 +5243,33 @@
 		return padding;
 	}
 
+	const MERCATOR_TILE_SIZE = 256;
+	const MIN_SPOT_DETAIL_FOCUS_ZOOM = 3;
+
+	function latLngToMercatorWorld(lat, lng) {
+		const clampedLat = Math.max(-85.05112878, Math.min(85.05112878, lat));
+		const sinLat = Math.sin((clampedLat * Math.PI) / 180);
+		return {
+			x: ((lng + 180) / 360) * MERCATOR_TILE_SIZE,
+			y: (0.5 - Math.log((1 + sinLat) / (1 - sinLat)) / (4 * Math.PI)) * MERCATOR_TILE_SIZE
+		};
+	}
+
+	function mercatorWorldToLatLng(x, y) {
+		const lng = (x / MERCATOR_TILE_SIZE) * 360 - 180;
+		const n = Math.PI - (2 * Math.PI * y) / MERCATOR_TILE_SIZE;
+		const lat = (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+		return { lat, lng };
+	}
+
+	function computeMercatorOffsetCenter(worldX, worldY, zoom, padding) {
+		const scale = Math.pow(2, zoom);
+		const offsetX = ((padding.left - padding.right) / 2) / scale;
+		const offsetY = ((padding.bottom - padding.top) / 2) / scale;
+		const clampedY = Math.max(0, Math.min(MERCATOR_TILE_SIZE, worldY + offsetY));
+		return mercatorWorldToLatLng(worldX + offsetX, clampedY);
+	}
+
 	function focusMapOnSpotWithVenue(spot) {
 		if (!spot || !state.mainMap || state.mapCollapsed) return;
 		const spotLat = Number(spot.lat);
@@ -5202,6 +5278,7 @@
 			return;
 		}
 
+		const padding = computeSpotDetailFitPadding();
 		const venue = resolveSpotTargetVenue(spot);
 		const venueLat = venue ? Number(venue.lat) : NaN;
 		const venueLng = venue ? Number(venue.lng) : NaN;
@@ -5211,26 +5288,44 @@
 			? calcStraightDistanceMeters(spotLat, spotLng, venueLat, venueLng)
 			: null;
 
-		if (!hasValidVenue || distMeters === null || distMeters < SPOT_DETAIL_MIN_PAIR_DISTANCE_M
-			|| typeof google === 'undefined' || !google.maps || !google.maps.LatLngBounds) {
-			state.mainMap.panTo({ lat: spotLat, lng: spotLng });
+		const spotWorld = latLngToMercatorWorld(spotLat, spotLng);
+		if (!hasValidVenue || distMeters === null || distMeters < SPOT_DETAIL_MIN_PAIR_DISTANCE_M) {
+			const currentZoom = Number(state.mainMap.getZoom() || 15);
+			const targetZoom = Math.min(currentZoom, MAX_SPOT_DETAIL_FOCUS_ZOOM);
+			if (currentZoom > MAX_SPOT_DETAIL_FOCUS_ZOOM) {
+				state.mainMap.setZoom(targetZoom);
+			}
+			const adjustedCenter = computeMercatorOffsetCenter(spotWorld.x, spotWorld.y, targetZoom, padding);
+			state.mainMap.panTo(adjustedCenter);
 			return;
 		}
 
-		const bounds = new google.maps.LatLngBounds();
-		bounds.extend({ lat: spotLat, lng: spotLng });
-		bounds.extend({ lat: venueLat, lng: venueLng });
-		const padding = computeSpotDetailFitPadding();
+		const mapEl = document.getElementById('ym-google-map');
+		const rect = mapEl ? mapEl.getBoundingClientRect() : null;
+		const mapWidth = rect && rect.width > 0 ? rect.width : 360;
+		const mapHeight = rect && rect.height > 0 ? rect.height : 320;
+		const availW = Math.max(64, Math.round(mapWidth - padding.left - padding.right));
+		const availH = Math.max(64, Math.round(mapHeight - padding.top - padding.bottom));
 
-		state.mainMap.fitBounds(bounds, padding);
-		if (google.maps.event && typeof google.maps.event.addListenerOnce === 'function') {
-			google.maps.event.addListenerOnce(state.mainMap, 'idle', () => {
-				if (!state.mainMap) return;
-				if (Number(state.mainMap.getZoom() || 0) > MAX_SPOT_DETAIL_FOCUS_ZOOM) {
-					state.mainMap.setZoom(MAX_SPOT_DETAIL_FOCUS_ZOOM);
-				}
-			});
-		}
+		const venueWorld = latLngToMercatorWorld(venueLat, venueLng);
+		const dx = Math.abs(spotWorld.x - venueWorld.x);
+		const dy = Math.abs(spotWorld.y - venueWorld.y);
+		const zoomX = dx > 0 ? Math.log2(availW / dx) : MAX_SPOT_DETAIL_FOCUS_ZOOM;
+		const zoomY = dy > 0 ? Math.log2(availH / dy) : MAX_SPOT_DETAIL_FOCUS_ZOOM;
+		// fitBounds 後の idle 縮小による2段階ズームを防ぐため、事前算出した目標ズームへ上限キャップして1回で移動する
+		const targetZoom = Math.max(
+			MIN_SPOT_DETAIL_FOCUS_ZOOM,
+			Math.min(MAX_SPOT_DETAIL_FOCUS_ZOOM, Math.floor(Math.min(zoomX, zoomY)))
+		);
+		const adjustedCenter = computeMercatorOffsetCenter(
+			(spotWorld.x + venueWorld.x) / 2,
+			(spotWorld.y + venueWorld.y) / 2,
+			targetZoom,
+			padding
+		);
+
+		state.mainMap.setZoom(targetZoom);
+		state.mainMap.panTo(adjustedCenter);
 	}
 	const MIN_SINGLE_PLACING_ZOOM = 14;
 
@@ -9850,8 +9945,10 @@
 		const iconQuestion = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
 		const iconMapPin = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>';
 		const iconShiori = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="8" y1="7" x2="16" y2="7"/><line x1="8" y1="11" x2="14" y2="11"/></svg>';
-		const miniVenuePinSvg = '<svg width="22" height="28" viewBox="0 0 28 36" aria-hidden="true"><path d="M14 1C7.373 1 2 6.373 2 13c0 8.5 12 21.5 12 21.5S26 21.5 26 13c0-6.627-5.373-12-12-12z" fill="#5CC8B2" stroke="#f7f7f7" stroke-width="2"/><circle cx="14" cy="13" r="4.2" fill="#f7f7f7"/></svg>';
-		const miniSeqPinSvg = '<svg width="22" height="28" viewBox="0 0 28 36" aria-hidden="true"><path d="M14 1C7.373 1 2 6.373 2 13c0 8.5 12 21.5 12 21.5S26 21.5 26 13c0-6.627-5.373-12-12-12z" fill="#3B719F" stroke="#f7f7f7" stroke-width="2"/><text x="14" y="16.5" text-anchor="middle" font-size="11" font-weight="700" fill="#f7f7f7">1</text></svg>';
+		const miniVenuePinSvg = '<svg width="20" height="26" viewBox="0 0 28 36" aria-hidden="true"><path d="M14 1C7.373 1 2 6.373 2 13c0 8.5 12 21.5 12 21.5S26 21.5 26 13c0-6.627-5.373-12-12-12z" fill="#5CC8B2" stroke="#f7f7f7" stroke-width="2"/><circle cx="14" cy="13" r="4.2" fill="#f7f7f7"/></svg>';
+		const miniSeqPinSvg = '<svg width="20" height="26" viewBox="0 0 28 36" aria-hidden="true"><path d="M14 1C7.373 1 2 6.373 2 13c0 8.5 12 21.5 12 21.5S26 21.5 26 13c0-6.627-5.373-12-12-12z" fill="#3B719F" stroke="#f7f7f7" stroke-width="2"/><text x="14" y="16.5" text-anchor="middle" font-size="11" font-weight="700" fill="#f7f7f7">1</text></svg>';
+		const miniVenueSeqPinSvg = '<svg width="20" height="26" viewBox="0 0 28 36" aria-hidden="true"><path d="M14 1C7.373 1 2 6.373 2 13c0 8.5 12 21.5 12 21.5S26 21.5 26 13c0-6.627-5.373-12-12-12z" fill="#5CC8B2" stroke="#f7f7f7" stroke-width="2"/><text x="14" y="16.5" text-anchor="middle" font-size="11" font-weight="700" fill="#f7f7f7">2</text></svg>';
+		const miniDetailPinSvg = '<svg width="20" height="26" viewBox="0 0 28 36" aria-hidden="true"><path d="M14 1C7.373 1 2 6.373 2 13c0 8.5 12 21.5 12 21.5S26 21.5 26 13c0-6.627-5.373-12-12-12z" fill="#dc2626" stroke="#f7f7f7" stroke-width="2"/><circle cx="14" cy="13" r="4.2" fill="#f7f7f7"/></svg>';
 
 		const buildCtaGroup = (isBottom = false) => {
 			if (fromMap) {
@@ -9902,88 +9999,113 @@
 					<button type="button" class="ym-welcome-anchor-tab ${currentSec === 'basics' ? 'is-active' : ''}" data-welcome-tab="basics">基本</button>
 					<button type="button" class="ym-welcome-anchor-tab ${currentSec === 'map' ? 'is-active' : ''}" data-welcome-tab="map">地図・ピン</button>
 					<button type="button" class="ym-welcome-anchor-tab ${currentSec === 'shiori' ? 'is-active' : ''}" data-welcome-tab="shiori">旅のしおり</button>
-					<button type="button" class="ym-welcome-anchor-tab ${currentSec === 'privacy' ? 'is-active' : ''}" data-welcome-tab="privacy">安心設計</button>
+					<button type="button" class="ym-welcome-anchor-tab ${currentSec === 'privacy' ? 'is-active' : ''}" data-welcome-tab="privacy">公開情報</button>
 				</nav>
 
 				<section id="ym-welcome-sec-basics" class="ym-welcome-section">
-					<h2 class="ym-welcome-h2">1. まずはここから（基本と登録の境界）</h2>
+					<h2 class="ym-welcome-h2">1. 基本（まずはここから）</h2>
 					<ul class="ym-welcome-plain-list">
-						<li><strong>登録不要でできること：</strong>地図やスポットの閲覧、お店検索、お助け募集・おすすめスポットの投稿。</li>
+						<li><strong>登録不要でできること：</strong>地図・スポット・公開しおりの閲覧、検索、お助け募集・おすすめスポットの投稿。</li>
 						<li><strong>10秒登録（メアド不要・<code>yorimichi_</code> ID発行）でできること：</strong>マイしおりの作成・保存、いいね、複数端末での管理。</li>
 					</ul>
-					<div class="ym-welcome-feature-list">
-						<div class="ym-welcome-feature-item">
-							<div class="ym-welcome-feature-icon">${iconQuestion}</div>
-							<div class="ym-welcome-feature-body">
-								<h3 class="ym-welcome-h3">お助け募集・回答</h3>
-								<p>知りたいことを聞く／おすすめを教え合うタブです。自分の募集や保存した募集はしおりへ自動連携されます。</p>
-							</div>
-						</div>
-						<div class="ym-welcome-feature-item">
-							<div class="ym-welcome-feature-icon">${iconMapPin}</div>
-							<div class="ym-welcome-feature-body">
-								<h3 class="ym-welcome-h3">おすすめスポット</h3>
-								<p>会場周辺のお店を地図や一覧から探せます。「営業中のみ」絞り込みや追記レポにも対応しています。</p>
-							</div>
-						</div>
-						<div class="ym-welcome-feature-item">
-							<div class="ym-welcome-feature-icon">${iconShiori}</div>
-							<div class="ym-welcome-feature-body">
-								<h3 class="ym-welcome-h3">旅のしおり</h3>
-								<p>当日のタイムラインを作って、地図連動・PDF保存・カレンダー出力までまとめて管理できます。</p>
-							</div>
-						</div>
-					</div>
+					<ul class="ym-welcome-legend-rows">
+						<li class="ym-welcome-legend-row">
+							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${iconQuestion}</span>
+							<span class="ym-welcome-legend-desc"><strong>お助け募集・回答：</strong>知りたいことを聞く／おすすめを教え合うタブ。自分の募集や保存した募集はしおりへ自動連携されます。</span>
+						</li>
+						<li class="ym-welcome-legend-row">
+							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${iconMapPin}</span>
+							<span class="ym-welcome-legend-desc"><strong>おすすめスポット：</strong>会場周辺のお店を地図や一覧から探せます。「営業中のみ」絞り込みや追記レポに対応しています。</span>
+						</li>
+						<li class="ym-welcome-legend-row">
+							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${iconShiori}</span>
+							<span class="ym-welcome-legend-desc"><strong>旅のしおり：</strong>当日のタイムラインを作って、地図連動・PDF保存・カレンダー出力まで管理できます。</span>
+						</li>
+						<li class="ym-welcome-legend-row">
+							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${getHelpIconSvg(16)}</span>
+							<span class="ym-welcome-legend-desc"><strong>各所のヘルプボタン：</strong>画面上部や各タブの <code>?</code> から、その画面の操作ヒントをすぐ開けます。</span>
+						</li>
+					</ul>
 				</section>
 
 				<section id="ym-welcome-sec-map" class="ym-welcome-section">
-					<h2 class="ym-welcome-h2">2. 地図とピンの見方</h2>
+					<h2 class="ym-welcome-h2">2. 地図・ピン</h2>
 					<ul class="ym-welcome-legend-rows">
 						<li class="ym-welcome-legend-row">
-							<span class="ym-welcome-legend-sample">${miniVenuePinSvg}</span>
-							<span class="ym-welcome-legend-desc"><strong>会場ピン：</strong>ライブ会場の位置（タップで日程・開場時間を確認）</span>
-						</li>
-						<li class="ym-welcome-legend-row">
-							<span class="ym-welcome-legend-sample">${miniSeqPinSvg}</span>
-							<span class="ym-welcome-legend-desc"><strong>しおりの予定ピン：</strong>タイムラインに配置済みの予定（番号順に表示）</span>
+							<span class="ym-welcome-legend-sample ym-welcome-legend-pair">${miniVenuePinSvg}${miniSeqPinSvg}${miniVenueSeqPinSvg}</span>
+							<span class="ym-welcome-legend-desc"><strong>会場ピン／しおり予定ピン：</strong>ミント色がライブ会場、青の連番がしおり配置済み予定（会場が予定にある場合はミント連番）です。</span>
 						</li>
 						<li class="ym-welcome-legend-row">
 							<span class="ym-welcome-legend-sample ym-welcome-legend-pair">
 								<span class="ym-welcome-cand-dot" aria-hidden="true"></span>
 								<span class="ym-welcome-placing-dot" aria-hidden="true"></span>
+								${miniDetailPinSvg}
 							</span>
-							<span class="ym-welcome-legend-desc"><strong>候補ピン／配置待機ピン：</strong>未配置の候補は小さい丸ピン、配置待機中は赤の強調丸ピンで中央に表示</span>
+							<span class="ym-welcome-legend-desc"><strong>候補／配置待機／詳細選択ピン：</strong>未配置の候補はアンバー小丸、配置待機中は赤の強調丸ピン、スポット詳細表示中は赤しずくピンが強調され会場との2点が収まるよう自動調整されます。</span>
 						</li>
 						<li class="ym-welcome-legend-row">
 							<span class="ym-welcome-legend-sample ym-welcome-legend-pair">
-								<span class="ym-welcome-cluster-badge" aria-hidden="true">4</span>
+								<span class="ym-welcome-cluster-badge is-venue-ring" aria-hidden="true">4</span>
 								<span class="ym-welcome-alpha-dot" aria-hidden="true">A</span>
+								<span class="ym-welcome-shiori-pill-badge" aria-hidden="true">1–4</span>
 							</span>
-							<span class="ym-welcome-legend-desc"><strong>ピンが重なったとき：</strong>2〜3個は先端を中心に花びら展開、4個以上はまとめピンになります。タップで通常マップは <code>A, B, C…</code> 丸ピン＋下部リスト、旅のしおり時は無地ドット＋下部リストを表示し、選んだ1件だけしずく型ピンが立ちます。</span>
+							<span class="ym-welcome-legend-desc"><strong>ピンが重なったとき：</strong>2〜3個は先端固定の花びら展開、4個以上はまとめピン（会場含む場合はミント枠）になります。タップで通常マップは <code>A, B, C…</code> 丸ピン＋下部リスト、しおり時は横長ピル <code>1–4</code> と無地ドット＋下部リストを表示し、選んだ1件だけしずく型ピンが立ちます。</span>
+						</li>
+						<li class="ym-welcome-legend-row">
+							<span class="ym-welcome-legend-sample"><span class="ym-mh-pill-badge">地図 全画面</span></span>
+							<span class="ym-welcome-legend-desc"><strong>地図サイズ切替：</strong>地図上部のボタンで「たたむ（リスト集中）／ふつう／全画面（地図から探す）」の3段階を切り替えられます。</span>
 						</li>
 					</ul>
-					<p class="ym-welcome-note-line">地図上部のサイズ切替ボタンで<strong>「たたむ（リスト集中）／ふつう／全画面（地図から探す）」</strong>の3段階を切り替えられます。</p>
 				</section>
 
 				<section id="ym-welcome-sec-shiori" class="ym-welcome-section">
-					<h2 class="ym-welcome-h2">3. 旅のしおりの作り方</h2>
+					<h2 class="ym-welcome-h2">3. 旅のしおり</h2>
 					<ol class="ym-welcome-steps">
-						<li><strong>候補を集める：</strong>編集画面右下の「候補一覧」→「＋ 候補を追加」から、おすすめスポット・お助け募集・地図検索の3ルートで追加できます。</li>
-						<li><strong>時間枠に配置する：</strong>候補の「配置」を押すと地図中央に赤いピンが出て、タイムラインには営業時間の色分け（薄緑＝営業中／薄赤＝時間外）と既存予定からの距離を表示。入れたい時間枠をタップするだけで連続配置できます。</li>
-						<li><strong>当日に持ち歩く：</strong>「PDF保存」（淡色地図＋タップできるGoogleマップリンク付き）または「カレンダー保存」（<code>.ics</code> 一括登録／個別Googleカレンダー追加）でそのまま持ち歩けます。</li>
+						<li><strong>候補を集める：</strong>編集画面右下の「候補一覧」→「＋ 候補を追加」から、おすすめスポット・お助け募集・地図検索の3ルートで追加。</li>
+						<li><strong>時間枠へ配置する：</strong>候補の「配置」を押し、入れたい時間枠をタップするだけで連続配置できます。</li>
+						<li><strong>当日に使う：</strong>PDF保存またはカレンダー保存でそのまま持ち歩けます。</li>
 					</ol>
-					<p class="ym-welcome-note-line">タイムラインの距離は直線距離の目安で、横の「経路」リンクからGoogleマップの徒歩（1km未満）／電車（1km以上）ルートを直接確認できます。</p>
+					<ul class="ym-welcome-legend-rows">
+						<li class="ym-welcome-legend-row">
+							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${MAP_PIN_SVG}</span>
+							<span class="ym-welcome-legend-desc"><strong>地図に反映：</strong>しおりの予定を上の地図へ番号付きで表示します。</span>
+						</li>
+						<li class="ym-welcome-legend-row">
+							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${COPY_SHIORI_SVG}</span>
+							<span class="ym-welcome-legend-desc"><strong>コピー：</strong>公開しおりを自分のしおりとして複製できます。</span>
+						</li>
+						<li class="ym-welcome-legend-row">
+							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${HEART_OUTLINE_SVG}</span>
+							<span class="ym-welcome-legend-desc"><strong>いいね：</strong>参考になったしおりを保存・評価できます。</span>
+						</li>
+						<li class="ym-welcome-legend-row">
+							<span class="ym-welcome-legend-sample ym-welcome-legend-pair">${EDIT_PEN_SVG}<span class="ym-mh-danger-icon">${TRASH_SVG}</span></span>
+							<span class="ym-welcome-legend-desc"><strong>編集／削除：</strong>自分のしおりの編集や、不要な予定・しおりの削除を行います。</span>
+						</li>
+						<li class="ym-welcome-legend-row">
+							<span class="ym-welcome-legend-sample ym-welcome-legend-pair"><span class="ym-mh-hours-chip is-open">営業</span><span class="ym-mh-hours-chip is-closed">時間外</span></span>
+							<span class="ym-welcome-legend-desc"><strong>営業時間の色分け：</strong>配置待機中、営業時間に合わせて時間枠が薄緑（営業中）／薄赤（時間外）で表示されます。</span>
+						</li>
+						<li class="ym-welcome-legend-row">
+							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${EXT_LINK_SVG}</span>
+							<span class="ym-welcome-legend-desc"><strong>経路リンク：</strong>直線距離の横からGoogleマップの徒歩（1km未満）／電車・バス（1km以上）ルートを直接開けます。</span>
+						</li>
+						<li class="ym-welcome-legend-row">
+							<span class="ym-welcome-legend-sample ym-welcome-legend-pair">${CAL_CHECK_SVG}${PRINT_DOC_SVG}</span>
+							<span class="ym-welcome-legend-desc"><strong>カレンダー保存 (.ics)／PDF保存：</strong>スマホカレンダーへの一括登録や、淡色地図・リンク付きPDFを出力できます。</span>
+						</li>
+					</ul>
 				</section>
 
 				<section id="ym-welcome-sec-privacy" class="ym-welcome-section">
-					<h2 class="ym-welcome-h2">4. プライバシーと安心設計</h2>
+					<h2 class="ym-welcome-h2">4. 公開情報について</h2>
 					<ul class="ym-welcome-legend-rows">
 						<li class="ym-welcome-legend-row">
 							<span class="ym-welcome-legend-sample ym-welcome-legend-pair">
 								<span class="ym-welcome-eye-chip" aria-hidden="true">${EYE_OPEN_SVG}</span>
 								<span class="ym-welcome-eye-chip is-private" aria-hidden="true">${EYE_CLOSED_SVG}</span>
 							</span>
-							<span class="ym-welcome-legend-desc"><strong>公開／非公開のルール：</strong>開いた目＝公開中、閉じた目＝非公開です。一覧や閲覧画面を開いただけでは公開されず、編集画面の手動切替でのみ変更されます。</span>
+							<span class="ym-welcome-legend-desc"><strong>公開／非公開の状態：</strong>開いた目（<code>#666666</code>）＝公開中、閉じた目（<code>#979f9a</code>）＝非公開です。一覧や閲覧画面を開いただけでは公開されず、編集画面の手動切替でのみ変更されます。</span>
 						</li>
 					</ul>
 					<p class="ym-welcome-note-line"><strong>ホテル等の自動マスク：</strong>宿泊先などのプライベート地点は本人の画面・PDFだけ正確に表示され、公開しおりや他人が見るPDFでは正確な場所が自動で隠れます。</p>
