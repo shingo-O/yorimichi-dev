@@ -73,15 +73,83 @@ if (!function_exists('get_post_meta')) {
 		return $single ? '' : [];
 	}
 }
-if (!class_exists('YM_Places_Client')) {
-	class YM_Places_Client {
-		public static function find_nearest_blur_hub(float $lat, float $lng, float $radius_m = 2000.0): ?array {
-			return null;
+if (!function_exists('wp_date')) {
+	function wp_date(string $format, ?int $timestamp = null): string {
+		return date($format, $timestamp ?? time());
+	}
+}
+if (!function_exists('home_url')) {
+	function home_url(string $path = '/'): string {
+		return 'https://example.test' . $path;
+	}
+}
+if (!function_exists('wp_json_encode')) {
+	function wp_json_encode($data, int $options = 0, int $depth = 512) {
+		return json_encode($data, $options, $depth);
+	}
+}
+if (!class_exists('WP_Error')) {
+	class WP_Error {
+		public string $code;
+		public string $message;
+		public $data;
+		public function __construct(string $code = '', string $message = '', $data = '') {
+			$this->code = $code;
+			$this->message = $message;
+			$this->data = $data;
 		}
+		public function get_error_code(): string { return $this->code; }
+		public function get_error_message(): string { return $this->message; }
+	}
+}
+if (!function_exists('is_wp_error')) {
+	function is_wp_error($thing): bool {
+		return $thing instanceof WP_Error;
+	}
+}
+if (!class_exists('WP_REST_Request')) {
+	class WP_REST_Request {
+		private array $headers;
+		private array $params;
+		public function __construct(array $headers = [], array $params = []) {
+			$this->headers = [];
+			foreach ($headers as $k => $v) {
+				$this->headers[strtolower($k)] = $v;
+			}
+			$this->params = $params;
+		}
+		public function get_header(string $key): string {
+			$norm = strtolower(str_replace('-', '_', $key));
+			foreach ($this->headers as $hk => $hv) {
+				if (str_replace('-', '_', $hk) === $norm) {
+					return (string) $hv;
+				}
+			}
+			return '';
+		}
+		public function get_param(string $key) {
+			return $this->params[$key] ?? null;
+		}
+	}
+}
+
+$ym_test_options = [];
+$ym_test_usage_count = 0;
+$ym_test_remote_post_calls = 0;
+
+if (!function_exists('wp_remote_post')) {
+	function wp_remote_post(string $url, array $args = []) {
+		global $ym_test_remote_post_calls;
+		$ym_test_remote_post_calls++;
+		return new WP_Error('blocked_in_test', 'External HTTP is blocked in unit test');
 	}
 }
 if (!function_exists('get_option')) {
 	function get_option(string $name, $default = false) {
+		global $ym_test_options;
+		if (array_key_exists($name, $ym_test_options)) {
+			return $ym_test_options[$name];
+		}
 		if ($name === 'ym_ng_words' && class_exists('YM_API')) {
 			return implode("\n", YM_API::get_default_ng_words_preset());
 		}
@@ -89,6 +157,21 @@ if (!function_exists('get_option')) {
 	}
 }
 
+$wpdb = new class {
+	public string $prefix = 'wp_';
+	public function prepare(string $query, ...$args): string {
+		return $query;
+	}
+	public function get_var(string $query) {
+		global $ym_test_usage_count;
+		return $ym_test_usage_count;
+	}
+};
+
+require_once $root . '/includes/class-config.php';
+require_once $root . '/includes/class-security.php';
+require_once $root . '/includes/class-places-client.php';
+require_once $root . '/includes/class-snapshot-cache.php';
 require_once $root . '/includes/class-api.php';
 
 // 3. YM_API::mask_plan_private_locations_for_public() のホテル座標マスク検証
@@ -168,18 +251,115 @@ $venuesJson = file_exists($venuesPath) ? json_decode((string) file_get_contents(
 $venuesList = is_array($venuesJson) && isset($venuesJson['venues']) && is_array($venuesJson['venues']) ? $venuesJson['venues'] : [];
 ym_test_assert(count($venuesList) === 23, 'data/tour-2027-venues.json decodes to 23 venues', 'count=' . count($venuesList));
 
-// 6. セキュリティ・課金ゼロの静的構造ガード
-$secSrc = (string) file_get_contents($root . '/includes/class-security.php');
-$usesHeaderOnlyAuth = stripos($secSrc, 'authorization') !== false && stripos($secSrc, 'get_header') !== false;
-ym_test_assert($usesHeaderOnlyAuth, 'class-security.php reads auth token from HTTP headers');
+// 6. YM_Security 認証トークン抽出（ヘッダーのみ・クエリ拒否）＆距離計算
+$reqBearer = new WP_REST_Request(['Authorization' => 'Bearer tok_abc123'], ['token' => 'query_should_ignore']);
+ym_test_assert(
+	YM_Security::extract_request_token($reqBearer) === 'tok_abc123',
+	'YM_Security::extract_request_token reads Bearer header'
+);
+$reqCustom = new WP_REST_Request(['X-YM-Auth-Token' => 'custom_tok_456'], []);
+ym_test_assert(
+	YM_Security::extract_request_token($reqCustom) === 'custom_tok_456',
+	'YM_Security::extract_request_token reads X-YM-Auth-Token header'
+);
+$reqQueryOnly = new WP_REST_Request([], ['token' => 'leak_in_url_999', 'auth_token' => 'leak_in_url_999']);
+ym_test_assert(
+	YM_Security::extract_request_token($reqQueryOnly) === '',
+	'YM_Security::extract_request_token ignores URL query params'
+);
+$distKm = YM_Security::haversine_km(35.6812, 139.7671, 35.6751, 139.7633);
+ym_test_assert(
+	$distKm > 0.6 && $distKm < 0.95,
+	'YM_Security::haversine_km calculates Tokyo->Yurakucho ~0.76km',
+	'got=' . round($distKm, 3) . 'km'
+);
 
-$placesSrc = (string) file_get_contents($root . '/includes/class-places-client.php');
-$hasQuotaLock = stripos($placesSrc, 'quota') !== false || stripos($placesSrc, 'limit') !== false;
-ym_test_assert($hasQuotaLock, 'class-places-client.php contains daily quota/limit guard');
+// 7. YM_Places_Client 日次クォータ上限ロック（課金ゼロ保証）
+$ym_test_options['ym_google_maps_server_api_key'] = 'TEST_SERVER_KEY';
+$ym_test_options['ym_daily_api_limit'] = 30;
+$ym_test_usage_count = 10; // 3バケット合計 = 30（上限到達）
+$ym_test_remote_post_calls = 0;
+ym_test_assert(
+	YM_Places_Client::can_consume_quota(1) === false,
+	'YM_Places_Client::can_consume_quota returns false when daily limit reached'
+);
+$quotaRes = YM_Places_Client::autocomplete('東京駅');
+ym_test_assert(
+	is_wp_error($quotaRes) && $quotaRes->get_error_code() === 'daily_quota_exceeded' && $ym_test_remote_post_calls === 0,
+	'YM_Places_Client::autocomplete blocks request with daily_quota_exceeded without external HTTP'
+);
+$ym_test_options = [];
+$ym_test_usage_count = 0;
 
-$snapSrc = (string) file_get_contents($root . '/includes/class-snapshot-cache.php');
-$handlesAnon = strpos($snapSrc, 'post_anonymous') !== false;
-ym_test_assert($handlesAnon, 'class-snapshot-cache.php handles post_anonymous stripping');
+// 8. YM_Snapshot_Cache 匿名投稿（post_anonymous=1）の user_id 非露出＆ニックネーム秘匿
+$anonSpot = YM_Snapshot_Cache::map_spot_public([
+	'id' => 101,
+	'venue_id' => 1,
+	'user_id' => 42,
+	'post_anonymous' => 1,
+	'user_display_name' => '実名ユーザー太郎',
+	'nickname' => '実名ユーザー太郎',
+	'spot_type' => 'normal',
+	'category' => 'cafe',
+	'time_slot' => 'before',
+	'status' => 'verified',
+	'place_name' => '駅前カフェ',
+	'address' => '東京都千代田区',
+	'business_hours' => '',
+	'google_place_id' => '',
+	'image_url' => '',
+	'image_status' => 'none',
+	'lat' => 35.68,
+	'lng' => 139.76,
+	'comment' => 'おいしかった',
+	'likes_count' => 3,
+	'created_at' => '2027-01-15 12:00:00',
+]);
+ym_test_assert(
+	!array_key_exists('user_id', $anonSpot) && $anonSpot['is_anonymous'] === true && $anonSpot['nickname'] === '名無しの遠征民',
+	'YM_Snapshot_Cache::map_spot_public strips user_id and masks nickname when post_anonymous=1'
+);
+
+$anonQuestion = YM_Snapshot_Cache::map_question_public([
+	'id' => 201,
+	'venue_id' => 1,
+	'user_id' => 42,
+	'post_anonymous' => 1,
+	'user_display_name' => '実名ユーザー太郎',
+	'nickname' => '実名ユーザー太郎',
+	'category' => 'dining',
+	'time_slot' => 'after',
+	'party_size' => 'solo',
+	'transport' => 'train',
+	'is_urgent' => 0,
+	'is_closed' => 0,
+	'is_official' => 0,
+	'title' => '終演後のご飯',
+	'body' => '一人でも入りやすい店',
+	'created_at' => '2027-01-15 12:00:00',
+]);
+ym_test_assert(
+	!array_key_exists('user_id', $anonQuestion) && $anonQuestion['is_anonymous'] === true && $anonQuestion['nickname'] === '名無しの遠征民',
+	'YM_Snapshot_Cache::map_question_public strips user_id and masks nickname when post_anonymous=1'
+);
+
+$anonReport = YM_Snapshot_Cache::map_report_public([
+	'id' => 301,
+	'spot_id' => 101,
+	'question_id' => 0,
+	'user_id' => 42,
+	'post_anonymous' => 1,
+	'user_display_name' => '実名ユーザー太郎',
+	'nickname' => '実名ユーザー太郎',
+	'image_url' => '',
+	'image_status' => 'none',
+	'comment' => '追記レポ',
+	'created_at' => '2027-01-15 13:00:00',
+]);
+ym_test_assert(
+	!array_key_exists('user_id', $anonReport) && $anonReport['is_anonymous'] === true && $anonReport['nickname'] === '名無しの遠征民',
+	'YM_Snapshot_Cache::map_report_public strips user_id and masks nickname when post_anonymous=1'
+);
 
 echo PHP_EOL . "=== PHP TEST SUMMARY: PASS={$pass}, FAIL={$fail} ===" . PHP_EOL;
 exit($fail > 0 ? 1 : 0);

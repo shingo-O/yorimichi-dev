@@ -382,6 +382,113 @@ function runPureLogicChecks() {
 		icsOut.includes('BEGIN:VCALENDAR') && icsOut.includes('BEGIN:VEVENT') && icsOut.includes('END:VCALENDAR') && icsOut.includes('\r\n'),
 		'YM_EXPORT buildIcsContent outputs valid CRLF VCALENDAR with VEVENT'
 	);
+
+	// 8. YM_EXPORT OS自動判定・折りたたみガイド・PDF印刷HTML XSSエスケープ
+	const osCases = [
+		{ name: 'iPhone', nav: { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)', platform: 'iPhone', maxTouchPoints: 5 }, expected: 'ios' },
+		{ name: 'iPadOS desktop UA', nav: { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', platform: 'MacIntel', maxTouchPoints: 5 }, expected: 'ios' },
+		{ name: 'Android', nav: { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8)', platform: 'Linux armv8l', maxTouchPoints: 5 }, expected: 'android' },
+		{ name: 'Windows', nav: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', platform: 'Win32', maxTouchPoints: 0 }, expected: 'windows' },
+		{ name: 'macOS', nav: { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', platform: 'MacIntel', maxTouchPoints: 0 }, expected: 'macos' },
+		{ name: 'Unknown', nav: { userAgent: 'CustomBot/1.0', platform: 'unknown', maxTouchPoints: 0 }, expected: 'other' }
+	];
+	for (const tc of osCases) {
+		const osGlobal = {};
+		vm.runInNewContext(expSrc, { window: osGlobal, navigator: tc.nav, Math, Number, String, Array, Object, Set, Map, Date });
+		const osTools = osGlobal.YM_EXPORT.create({
+			state: {},
+			escapeHtml: s => String(s || '')
+		});
+		const got = osTools.detectClientOs();
+		assert(got === tc.expected, `YM_EXPORT detectClientOs: ${tc.name}`, `expected=${tc.expected}, got=${got}`);
+		if (tc.expected === 'ios') {
+			const guideHtml = osTools.buildOsAdaptiveGuideHtml({
+				ios: 'iOS手順',
+				android: 'Android手順',
+				windows: 'Windows手順',
+				macos: 'Mac手順'
+			});
+			assert(
+				guideHtml.includes('iOS手順') && guideHtml.includes('ym-other-os-guide'),
+				'YM_EXPORT buildOsAdaptiveGuideHtml renders detected OS primary + collapsible other OS guide'
+			);
+		}
+	}
+
+	const xssPrintTools = expGlobal.YM_EXPORT.create({
+		state: { selectedVenueId: 1, spots: [], venues: [mockVenue] },
+		getVenueById: () => mockVenue,
+		getVenueTitle: v => (v ? v.venue_name : ''),
+		resolveShioriItemSpot: () => null,
+		resolveShioriItemCoords: () => ({ lat: 35.68, lng: 139.76, name: 'テストホール', isVenueFallback: true }),
+		buildShioriNumberedPinEntries: () => ({ entries: [{ seqNum: 1, lat: 35.68, lng: 139.76, name: 'テストホール', isVenue: true, item: { custom_time: '18:00' } }], byItemIndex: new Map([[0, { seqNum: 1, isVenue: true }]]), markerKeyByItemIndex: new Map() }),
+		buildGoogleMapsDirectionsUrl: () => 'https://www.google.com/maps/dir/?api=1',
+		buildGoogleMapsSearchUrl: () => 'https://www.google.com/maps/search/?api=1',
+		buildGoogleMapsFullRouteUrl: () => ({ url: 'https://www.google.com/maps/dir/?api=1', truncated: false }),
+		calcStraightDistanceMeters: () => 500,
+		formatStraightDistanceLabel: () => '直線 500m',
+		getShioriItemKey: () => 'k1',
+		isShioriItemCandidate: () => false,
+		getShioriItemGenreLabel: () => 'ライブ',
+		isProtectedLiveScheduleItem: () => false,
+		latLngToWorldPixel: (lat, lng, z) => ({ x: 100 * z, y: 100 * z }),
+		WEEKDAY_JA: ['日', '月', '火', '水', '木', '金', '土'],
+		getTodayJstIso: () => '2027-01-15',
+		getPlanDayIso: () => '2027-01-15',
+		computeEndTime: () => '20:00',
+		escapeHtml: s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+	});
+	const printDocHtml = xssPrintTools.buildShioriPrintDocumentHtml({
+		id: 1,
+		venue_id: 1,
+		days_count: 1,
+		title: '<script>alert(1)</script>遠征しおり',
+		note: '<img src=x onerror=alert(1)>',
+		items: [{ day_number: 1, custom_time: '18:00', custom_title: '<b>開演</b>', spot_id: 0 }]
+	});
+	assert(
+		!printDocHtml.includes('<script>alert(1)</script>') && printDocHtml.includes('&lt;script&gt;alert(1)&lt;/script&gt;'),
+		'YM_EXPORT buildShioriPrintDocumentHtml escapes XSS payloads'
+	);
+	assert(
+		printDocHtml.includes('cyberjapandata.gsi.go.jp'),
+		'YM_EXPORT buildShioriPrintDocumentHtml includes GSI pale map tile URL'
+	);
+
+	// 9. YM_WELCOME_LEGAL ステップガイド定義整合性
+	const wlSrc = fs.readFileSync(path.join(ROOT_DIR, 'assets/map-welcome-legal.js'), 'utf8');
+	const wlGlobal = {};
+	vm.runInNewContext(wlSrc, { window: wlGlobal, Math, Number, String, Array, Object, Set, Map, Date });
+	const wlTools = wlGlobal.YM_WELCOME_LEGAL.create({
+		state: {},
+		ymConfig: {},
+		STORAGE_KEYS: {},
+		escapeHtml: s => String(s || ''),
+		getHelpIconSvg: () => '',
+		isShioriEditing: () => false
+	});
+	const guidePurposes = ['spots', 'plans', 'questions', 'shiori_edit'];
+	const validPlacements = new Set(['auto', 'below', 'above', 'top']);
+	let allGuideStepsValid = true;
+	let totalGuideSteps = 0;
+	for (const p of guidePurposes) {
+		const steps = wlTools.LIGHT_GUIDE_STEPS && wlTools.LIGHT_GUIDE_STEPS[p];
+		if (!Array.isArray(steps) || steps.length < 2) {
+			allGuideStepsValid = false;
+			break;
+		}
+		for (const st of steps) {
+			totalGuideSteps += 1;
+			if (!st || !st.targetSelector || !st.message || !validPlacements.has(st.placement)) {
+				allGuideStepsValid = false;
+			}
+		}
+	}
+	assert(
+		allGuideStepsValid,
+		'YM_WELCOME_LEGAL LIGHT_GUIDE_STEPS all 4 purposes have valid multi-step definitions',
+		`totalSteps=${totalGuideSteps}`
+	);
 }
 
 function runVenuesSeedCheck() {
