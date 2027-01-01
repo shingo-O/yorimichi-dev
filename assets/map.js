@@ -10022,9 +10022,10 @@
 
 				<section id="ym-welcome-sec-basics" class="ym-welcome-section">
 					<h2 class="ym-welcome-h2">1. 基本（まずはここから）</h2>
+					<p class="ym-welcome-lead">見るだけ・お店探しだけなら登録不要です。まずは地図を眺めるだけでも使えます。</p>
 					<ul class="ym-welcome-plain-list">
-						<li><strong>登録不要でできること：</strong>地図・スポット・公開しおりの閲覧、検索、お助け募集・おすすめスポットの投稿。</li>
-						<li><strong>10秒登録（メアド不要・<code>yorimichi_</code> ID発行）でできること：</strong>マイしおりの作成・保存、いいね、複数端末での管理。</li>
+						<li><strong>登録不要：</strong>閲覧・検索・お助け募集やおすすめスポットの投稿。</li>
+						<li><strong>10秒登録（メアド不要・<code>yorimichi_</code> ID発行）：</strong>マイしおり作成・保存・いいね・複数端末管理。</li>
 					</ul>
 					<ul class="ym-welcome-legend-rows">
 						<li class="ym-welcome-legend-row">
@@ -10099,10 +10100,10 @@
 
 				<section id="ym-welcome-sec-shiori" class="ym-welcome-section">
 					<h2 class="ym-welcome-h2">3. 旅のしおり</h2>
-					<p class="ym-welcome-note-line" style="margin:0 0 10px;">新しいしおりの作成は、画面右下の「＋」ボタン →「旅のしおりを作る」から始められます。</p>
+					<p class="ym-welcome-note-line" style="margin:0 0 10px;">新しいしおりの作成は、画面右下の「＋」ボタン →「旅のしおりを作る」から始められます。自分の遠征計画だけでなく、地元の方のおすすめモデルコースをしおりで作って公開することもできます。</p>
 					<ol class="ym-welcome-steps">
 						<li><strong>候補を集める：</strong>編集画面右下の「候補一覧」→「＋ 候補を追加」から、おすすめスポット・お助け募集・地図検索の3ルートで追加。</li>
-						<li><strong>時間枠へ配置する：</strong>候補の「配置」を押し、入れたい時間枠をタップするだけで連続配置できます。</li>
+						<li><strong>時間枠へ連続配置する：</strong>編集画面右下の「候補一覧」を開いて「配置」を押し、時間枠をタップするだけで残りの候補もそのまま連続で並べていけます。</li>
 						<li><strong>当日に使う：</strong>PDF保存またはカレンダー保存でそのまま持ち歩けます。</li>
 					</ol>
 					<ul class="ym-welcome-legend-rows">
@@ -10145,9 +10146,10 @@
 								<span class="ym-welcome-eye-chip" aria-hidden="true">${EYE_OPEN_SVG}</span>
 								<span class="ym-welcome-eye-chip is-private" aria-hidden="true">${EYE_CLOSED_SVG}</span>
 							</span>
-							<span class="ym-welcome-legend-desc"><strong>公開／非公開の状態：</strong>開いた目（<code>#666666</code>）＝公開中、閉じた目（<code>#979f9a</code>）＝非公開です。一覧や閲覧画面を開いただけでは公開されず、編集画面の手動切替でのみ変更されます。</span>
+							<span class="ym-welcome-legend-desc"><strong>公開／非公開の状態：</strong>開いた目（<code>#666666</code>）＝公開中、閉じた目（<code>#979f9a</code>）＝非公開です。</span>
 						</li>
 					</ul>
+					<p class="ym-welcome-note-line"><strong>初期状態は非公開：</strong>新しく作ったしおりは最初は非公開です。編集画面で手動で切り替えない限り公開されません。</p>
 					<p class="ym-welcome-note-line"><strong>ホテル等の自動マスク：</strong>宿泊先などのプライベート地点は本人の画面・PDFだけ正確に表示され、公開しおりや他人が見るPDFでは正確な場所が自動で隠れます。</p>
 					<p class="ym-welcome-unofficial-note">※ 本ツールは『ずっと真夜中でいいのに。』ファンによる非公式・個人運営の遠征共有ツールです。公式・関係各所とは一切関係ありません。</p>
 				</section>
