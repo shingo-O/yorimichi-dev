@@ -1826,6 +1826,60 @@ body.ym-map-expanded #ym-active-shiori-dock-wrap {
 	color: #333333;
 }
 
+.ym-welcome-fab-chip {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 30px;
+	height: 30px;
+	border-radius: 999px;
+	background: #333333;
+	color: #f7f7f7;
+	flex-shrink: 0;
+}
+
+.ym-welcome-fab-chip svg {
+	width: 16px !important;
+	height: 16px !important;
+	display: block;
+}
+
+.ym-welcome-fab-chip.is-compact {
+	width: 24px;
+	height: 24px;
+}
+
+.ym-welcome-fab-chip.is-compact svg {
+	width: 14px !important;
+	height: 14px !important;
+}
+
+.ym-welcome-example-box {
+	margin-top: 12px;
+	padding: 10px 12px;
+	background: #fafafa;
+	border: 1px solid #dddddd;
+	border-radius: 8px;
+}
+
+.ym-welcome-example-label {
+	font-size: 11.5px;
+	font-weight: 700;
+	color: #666666;
+	margin: 0 0 4px;
+}
+
+.ym-welcome-example-line {
+	margin: 0;
+	font-size: 12.5px;
+	line-height: 1.55;
+	color: #333333;
+}
+
+.ym-welcome-example-line + .ym-welcome-example-line {
+	margin-top: 4px;
+}
+
 .ym-welcome-legend-pair {
 	gap: 4px;
 	flex-wrap: wrap;

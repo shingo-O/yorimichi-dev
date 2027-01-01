@@ -3190,6 +3190,10 @@
 			welcomeSection: 'map',
 			getItems: () => [
 				{
+					icon: '<span class="ym-mh-pill-badge">絞込 ▾</span>',
+					text: '上部の会場選択・共通検索・カテゴリ・時間帯や、一覧の「営業中」「ライブ日営業」・並び替えで地図と一覧を絞り込めます。'
+				},
+				{
 					icon: '<span class="ym-mh-pill-badge">地図 全画面</span>',
 					text: '上部のサイズ切替ボタンで「たたむ／ふつう／全画面」の3段階を切り替えられます。'
 				},
@@ -3212,8 +3216,12 @@
 			welcomeSection: 'basics',
 			getItems: () => [
 				{
-					icon: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
-					text: '「開演前に1人で入れるお店は？」など、地元勢や遠征経験者に質問・回答できます。'
+					icon: '<span class="ym-welcome-fab-chip is-compact"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span>',
+					text: '新しい募集は右下の「＋」ボタン →「お助け質問をする」から投稿できます。'
+				},
+				{
+					icon: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+					text: '募集カードの「回答する」から、地図や検索でお店を選び一言メモを添えておすすめできます。'
 				},
 				{
 					icon: BOOKMARK_OUTLINE_SVG,
@@ -9943,6 +9951,8 @@
 		const currentSec = WELCOME_SECTION_IDS.includes(activeSection) ? activeSection : 'basics';
 
 		const iconQuestion = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+		const iconAnswerReply = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+		const iconFabPlus = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
 		const iconMapPin = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>';
 		const iconShiori = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="8" y1="7" x2="16" y2="7"/><line x1="8" y1="11" x2="14" y2="11"/></svg>';
 		const miniVenuePinSvg = '<svg width="20" height="26" viewBox="0 0 28 36" aria-hidden="true"><path d="M14 1C7.373 1 2 6.373 2 13c0 8.5 12 21.5 12 21.5S26 21.5 26 13c0-6.627-5.373-12-12-12z" fill="#5CC8B2" stroke="#f7f7f7" stroke-width="2"/><circle cx="14" cy="13" r="4.2" fill="#f7f7f7"/></svg>';
@@ -10010,22 +10020,35 @@
 					</ul>
 					<ul class="ym-welcome-legend-rows">
 						<li class="ym-welcome-legend-row">
+							<span class="ym-welcome-legend-sample"><span class="ym-welcome-fab-chip" aria-hidden="true">${iconFabPlus}</span></span>
+							<span class="ym-welcome-legend-desc"><strong>右下の「＋」ボタン：</strong>新規の募集投稿・スポット登録・しおり作成はすべて画面右下の「＋」ボタンから行います。</span>
+						</li>
+						<li class="ym-welcome-legend-row">
 							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${iconQuestion}</span>
-							<span class="ym-welcome-legend-desc"><strong>お助け募集・回答：</strong>知りたいことを聞く／おすすめを教え合うタブ。自分の募集や保存した募集はしおりへ自動連携されます。</span>
+							<span class="ym-welcome-legend-desc"><strong>お助け募集・回答：</strong>知りたいことを聞く／おすすめを教え合うタブ。新規投稿は「＋」→「お助け質問をする」から。自分の募集や保存した募集はしおりへ自動連携されます。</span>
+						</li>
+						<li class="ym-welcome-legend-row">
+							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${iconAnswerReply}</span>
+							<span class="ym-welcome-legend-desc"><strong>募集への回答の仕方：</strong>募集一覧で気になる募集の「回答する」を押し、地図や検索でおすすめのお店を選んでカテゴリや一言メモを添えて投稿します。</span>
 						</li>
 						<li class="ym-welcome-legend-row">
 							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${iconMapPin}</span>
-							<span class="ym-welcome-legend-desc"><strong>おすすめスポット：</strong>会場周辺のお店を地図や一覧から探せます。「営業中のみ」絞り込みや追記レポに対応しています。</span>
+							<span class="ym-welcome-legend-desc"><strong>おすすめスポット：</strong>会場周辺のお店を地図や一覧から探せます。新規追加は「＋」→「スポットを登録する」から。「営業中のみ」絞り込みや追記レポに対応しています。</span>
 						</li>
 						<li class="ym-welcome-legend-row">
 							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${iconShiori}</span>
-							<span class="ym-welcome-legend-desc"><strong>旅のしおり：</strong>当日のタイムラインを作って、地図連動・PDF保存・カレンダー出力まで管理できます。</span>
+							<span class="ym-welcome-legend-desc"><strong>旅のしおり：</strong>当日のタイムラインを作って地図連動・PDF保存・カレンダー出力まで管理できます。新規作成は「＋」→「旅のしおりを作る」から。</span>
 						</li>
 						<li class="ym-welcome-legend-row">
 							<span class="ym-welcome-legend-sample ym-welcome-icon-chip">${getHelpIconSvg(16)}</span>
 							<span class="ym-welcome-legend-desc"><strong>各所のヘルプボタン：</strong>画面上部や各タブの <code>?</code> から、その画面の操作ヒントをすぐ開けます。</span>
 						</li>
 					</ul>
+					<div class="ym-welcome-example-box">
+						<div class="ym-welcome-example-label">回答の例</div>
+						<p class="ym-welcome-example-line"><strong>募集：</strong>「終演後に1人で入れるご飯屋さんは？」</p>
+						<p class="ym-welcome-example-line"><strong>回答：</strong>「回答する」から地図で駅前の店舗を選び、「22時まで営業・カウンター席あり」と一言添えて投稿。</p>
+					</div>
 				</section>
 
 				<section id="ym-welcome-sec-map" class="ym-welcome-section">
@@ -10055,11 +10078,16 @@
 							<span class="ym-welcome-legend-sample"><span class="ym-mh-pill-badge">地図 全画面</span></span>
 							<span class="ym-welcome-legend-desc"><strong>地図サイズ切替：</strong>地図上部のボタンで「たたむ（リスト集中）／ふつう／全画面（地図から探す）」の3段階を切り替えられます。</span>
 						</li>
+						<li class="ym-welcome-legend-row">
+							<span class="ym-welcome-legend-sample"><span class="ym-mh-pill-badge">絞込 ▾</span></span>
+							<span class="ym-welcome-legend-desc"><strong>絞り込み・検索：</strong>上部バーの会場選択や「絞込 ▾」（共通検索・カテゴリ・時間帯）で地図と一覧をまとめて絞れます。さらに各タブで「営業中」「ライブ日営業」・並び替え（おすすめスポット）、募集状況・並び替え（お助け募集）、「マイしおり」切替・並び替え（旅のしおり）が使えます。</span>
+						</li>
 					</ul>
 				</section>
 
 				<section id="ym-welcome-sec-shiori" class="ym-welcome-section">
 					<h2 class="ym-welcome-h2">3. 旅のしおり</h2>
+					<p class="ym-welcome-note-line" style="margin:0 0 10px;">新しいしおりの作成は、画面右下の「＋」ボタン →「旅のしおりを作る」から始められます。</p>
 					<ol class="ym-welcome-steps">
 						<li><strong>候補を集める：</strong>編集画面右下の「候補一覧」→「＋ 候補を追加」から、おすすめスポット・お助け募集・地図検索の3ルートで追加。</li>
 						<li><strong>時間枠へ配置する：</strong>候補の「配置」を押し、入れたい時間枠をタップするだけで連続配置できます。</li>
