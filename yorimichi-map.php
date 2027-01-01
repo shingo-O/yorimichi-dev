@@ -2156,6 +2156,7 @@ function ym_render_map_shortcode(): string {
 	$map_welcome_legal_ver = file_exists( YM_PATH . 'assets/map-welcome-legal.js' ) ? (string) filemtime( YM_PATH . 'assets/map-welcome-legal.js' ) : YM_VERSION;
 	$map_pins_js_ver       = file_exists( YM_PATH . 'assets/map-pins.js' ) ? (string) filemtime( YM_PATH . 'assets/map-pins.js' ) : YM_VERSION;
 	$map_mypage_js_ver     = file_exists( YM_PATH . 'assets/map-mypage.js' ) ? (string) filemtime( YM_PATH . 'assets/map-mypage.js' ) : YM_VERSION;
+	$map_shiori_js_ver     = file_exists( YM_PATH . 'assets/map-shiori.js' ) ? (string) filemtime( YM_PATH . 'assets/map-shiori.js' ) : YM_VERSION;
 	$map_js_ver            = file_exists( YM_PATH . 'assets/map.js' ) ? (string) filemtime( YM_PATH . 'assets/map.js' ) : YM_VERSION;
 
 	wp_enqueue_style( 'ym-map-css', YM_URL . 'assets/map.css', array(), $map_css_ver );
@@ -2163,8 +2164,9 @@ function ym_render_map_shortcode(): string {
 	wp_enqueue_script( 'ym-map-welcome-legal', YM_URL . 'assets/map-welcome-legal.js', array(), $map_welcome_legal_ver, true );
 	wp_enqueue_script( 'ym-map-pins', YM_URL . 'assets/map-pins.js', array(), $map_pins_js_ver, true );
 	wp_enqueue_script( 'ym-map-mypage', YM_URL . 'assets/map-mypage.js', array(), $map_mypage_js_ver, true );
+	wp_enqueue_script( 'ym-map-shiori', YM_URL . 'assets/map-shiori.js', array(), $map_shiori_js_ver, true );
 	// Google Maps JavaScript API は map.js 側で地図表示・操作時に Lazy Load する
-	wp_enqueue_script( 'ym-map-js', YM_URL . 'assets/map.js', array( 'ym-map-export', 'ym-map-welcome-legal', 'ym-map-pins', 'ym-map-mypage' ), $map_js_ver, true );
+	wp_enqueue_script( 'ym-map-js', YM_URL . 'assets/map.js', array( 'ym-map-export', 'ym-map-welcome-legal', 'ym-map-pins', 'ym-map-mypage', 'ym-map-shiori' ), $map_js_ver, true );
 
 	$cache_info = ym_ensure_snapshot();
 
