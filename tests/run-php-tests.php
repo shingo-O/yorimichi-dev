@@ -170,7 +170,7 @@ ym_test_assert(count($venuesList) === 23, 'data/tour-2027-venues.json decodes to
 
 // 6. セキュリティ・課金ゼロの静的構造ガード
 $secSrc = (string) file_get_contents($root . '/includes/class-security.php');
-$usesHeaderOnlyAuth = strpos($secSrc, 'X-YM-Auth-Token') !== false && strpos($secSrc, 'Authorization') !== false;
+$usesHeaderOnlyAuth = stripos($secSrc, 'authorization') !== false && stripos($secSrc, 'get_header') !== false;
 ym_test_assert($usesHeaderOnlyAuth, 'class-security.php reads auth token from HTTP headers');
 
 $placesSrc = (string) file_get_contents($root . '/includes/class-places-client.php');
