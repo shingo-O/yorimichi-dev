@@ -1805,6 +1805,257 @@ body.ym-map-expanded #ym-active-shiori-dock-wrap {
 	gap: 10px;
 }
 
+.ym-welcome-purpose-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.ym-welcome-purpose-btn {
+	appearance: none;
+	width: 100%;
+	text-align: left;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 11px 12px;
+	background: #fafafa;
+	border: 1px solid #dddddd;
+	border-left-width: 4px;
+	border-radius: 8px;
+	cursor: pointer;
+	box-sizing: border-box;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.ym-welcome-purpose-btn:hover {
+	background: #f0f0f0;
+}
+
+.ym-welcome-purpose-btn.is-spots {
+	border-left-color: #5CC8B2;
+}
+
+.ym-welcome-purpose-btn.is-plans {
+	border-left-color: #3B719F;
+}
+
+.ym-welcome-purpose-btn.is-questions {
+	border-left-color: #d97706;
+}
+
+.ym-welcome-purpose-btn.is-free {
+	border-left-width: 1px;
+	border-color: #cccccc;
+	background: #f0f0f0;
+}
+
+.ym-welcome-purpose-title {
+	font-size: 14.5px;
+	font-weight: 700;
+	line-height: 1.3;
+	color: #333333;
+}
+
+.ym-welcome-purpose-sub {
+	font-size: 12px;
+	line-height: 1.45;
+	color: #666666;
+}
+
+.ym-light-guide-bar {
+	position: fixed;
+	left: 12px;
+	right: 12px;
+	bottom: 76px;
+	z-index: 620;
+	max-width: 520px;
+	margin: 0 auto;
+	display: none;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 10px 12px;
+	background: #333333;
+	color: #f7f7f7;
+	border-radius: 8px;
+	box-shadow: 0 4px 14px rgba(51, 51, 51, 0.25);
+	font-size: 12.5px;
+	line-height: 1.45;
+}
+
+.ym-light-guide-bar.open {
+	display: flex;
+}
+
+.ym-light-guide-text {
+	flex: 1;
+	min-width: 0;
+}
+
+.ym-light-guide-close {
+	appearance: none;
+	border: none;
+	background: transparent;
+	color: #f7f7f7;
+	font-size: 18px;
+	line-height: 1;
+	padding: 2px 6px;
+	cursor: pointer;
+	flex-shrink: 0;
+}
+
+.ym-guide-highlight {
+	outline: 2px solid #5CC8B2 !important;
+	outline-offset: 2px;
+	animation: ym-guide-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes ym-guide-pulse {
+	0%, 100% {
+		box-shadow: 0 0 0 0 rgba(92, 200, 178, 0.45);
+	}
+	50% {
+		box-shadow: 0 0 0 6px rgba(92, 200, 178, 0);
+	}
+}
+
+.ym-shiori-public-toggle-btn.is-guest-locked {
+	opacity: 0.9;
+	border-style: dashed;
+}
+
+.ym-footer-legal-links,
+.ym-welcome-legal-links {
+	margin-top: 8px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-wrap: wrap;
+	gap: 4px 6px;
+	font-size: 11.5px;
+	color: #666666;
+}
+
+.ym-welcome-legal-links {
+	margin-top: 16px;
+	padding-top: 12px;
+	border-top: 1px solid #dddddd;
+}
+
+.ym-legal-link {
+	color: #333333;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+	background: transparent;
+	border: none;
+	padding: 0;
+	font: inherit;
+	cursor: pointer;
+}
+
+.ym-legal-link:hover {
+	color: #666666;
+}
+
+.ym-legal-sep {
+	color: #979f9a;
+}
+
+.ym-legal-consent-box {
+	margin: 10px 0 8px;
+	padding: 8px 10px;
+	background: #fafafa;
+	border: 1px solid #dddddd;
+	border-radius: 6px;
+}
+
+.ym-legal-consent-check {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	font-size: 12px;
+	line-height: 1.5;
+	color: #333333;
+	cursor: pointer;
+}
+
+.ym-legal-consent-check input[type="checkbox"] {
+	margin-top: 2px;
+	flex-shrink: 0;
+}
+
+.ym-legal-consent-err {
+	margin: 6px 0 0;
+	font-size: 11.5px;
+	line-height: 1.45;
+	color: #b91c1c;
+}
+
+.ym-legal-consent-note {
+	margin: 8px 0 6px;
+	font-size: 11px;
+	line-height: 1.5;
+	color: #666666;
+	text-align: center;
+}
+
+.ym-legal-modal-box {
+	max-width: 560px !important;
+}
+
+.ym-legal-modal-body {
+	max-height: 68vh;
+	overflow-y: auto;
+	font-size: 12.5px;
+	line-height: 1.65;
+	color: #333333;
+}
+
+.ym-legal-sec + .ym-legal-sec {
+	margin-top: 12px;
+	padding-top: 12px;
+	border-top: 1px solid #dddddd;
+}
+
+.ym-legal-sec h3 {
+	margin: 0 0 4px;
+	font-size: 13.5px;
+	font-weight: 700;
+	color: #333333;
+}
+
+.ym-legal-sec p {
+	margin: 0;
+}
+
+.ym-dup-account-guard {
+	padding: 12px;
+	background: #fafafa;
+	border: 1px solid #dddddd;
+	border-radius: 8px;
+}
+
+.ym-dup-account-msg {
+	margin: 0 0 10px;
+	font-size: 12.5px;
+	line-height: 1.55;
+	color: #333333;
+}
+
+.ym-dup-recreate-wrap {
+	margin-top: 10px;
+	text-align: center;
+	font-size: 12px;
+}
+
+.ym-dup-recreate-panel {
+	margin-top: 8px;
+	padding-top: 8px;
+	border-top: 1px solid #dddddd;
+	text-align: left;
+}
+
 .ym-welcome-btn-main {
 	width: 100%;
 	min-height: 46px;

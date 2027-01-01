@@ -165,6 +165,17 @@ function ym_sanitize_url_http( $raw ): string {
 	return esc_url_raw( $url, array( 'http', 'https' ) );
 }
 
+function ym_sanitize_legal_url( $raw ): string {
+	$url = trim( (string) $raw );
+	if ( '' === $url ) {
+		return '';
+	}
+	if ( str_starts_with( $url, '/' ) && ! str_starts_with( $url, '//' ) ) {
+		return esc_url_raw( $url );
+	}
+	return esc_url_raw( $url, array( 'http', 'https' ) );
+}
+
 function ym_sanitize_daily_api_limit( $raw ): int {
 	$val = absint( $raw );
 	if ( $val < 50 ) {
@@ -515,6 +526,8 @@ function ym_register_settings(): void {
 	register_setting( 'ym_settings_group', 'ym_image_approval_mode', 'ym_sanitize_approval_mode' );
 	register_setting( 'ym_settings_group', 'ym_admin_x_id', 'sanitize_text_field' );
 	register_setting( 'ym_settings_group', 'ym_main_blog_url', 'ym_sanitize_url_http' );
+	register_setting( 'ym_settings_group', 'ym_terms_url', 'ym_sanitize_legal_url' );
+	register_setting( 'ym_settings_group', 'ym_privacy_url', 'ym_sanitize_legal_url' );
 	register_setting( 'ym_settings_group', 'ym_hashtag', 'sanitize_text_field' );
 	register_setting( 'ym_settings_group', 'ym_abuse_notify_email', 'sanitize_email' );
 	register_setting(
@@ -1311,6 +1324,20 @@ function ym_render_settings_page(): void {
 				<tr>
 					<th>本館ブログ導線URL</th>
 					<td><input type="url" name="ym_main_blog_url" value="<?php echo esc_url( (string) get_option( 'ym_main_blog_url', home_url( '/' ) ) ); ?>" class="regular-text"></td>
+				</tr>
+				<tr>
+					<th>利用規約・免責事項 固定ページURL</th>
+					<td>
+						<input type="text" name="ym_terms_url" value="<?php echo esc_attr( (string) get_option( 'ym_terms_url', '' ) ); ?>" class="regular-text" placeholder="例：https://example.com/terms/ または /terms/">
+						<p class="description">空欄時はプラグイン内蔵の簡易モーダルが表示されます。</p>
+					</td>
+				</tr>
+				<tr>
+					<th>プライバシーポリシー 固定ページURL</th>
+					<td>
+						<input type="text" name="ym_privacy_url" value="<?php echo esc_attr( (string) get_option( 'ym_privacy_url', '' ) ); ?>" class="regular-text" placeholder="例：https://example.com/privacy/ または /privacy/">
+						<p class="description">空欄時はプラグイン内蔵の簡易モーダルが表示されます。</p>
+					</td>
 				</tr>
 				<tr>
 					<th>Xシェア用ハッシュタグ</th>
@@ -2155,6 +2182,8 @@ function ym_render_map_shortcode(): string {
 			'isDebug'          => ( defined( 'WP_DEBUG' ) && WP_DEBUG ),
 			'adminXId'         => (string) get_option( 'ym_admin_x_id', '' ),
 			'mainBlogUrl'      => (string) get_option( 'ym_main_blog_url', home_url( '/' ) ),
+			'termsUrl'         => (string) get_option( 'ym_terms_url', '' ),
+			'privacyUrl'       => (string) get_option( 'ym_privacy_url', '' ),
 			'hashtag'          => (string) get_option( 'ym_hashtag', '#ずとまよ #寄り道お助けマップ' ),
 			'pageUrl'          => (string) get_permalink(),
 			'serverToday'      => wp_date( 'Y-m-d' ),

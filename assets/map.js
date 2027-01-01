@@ -117,8 +117,170 @@
 		guestVisited: 'ym_guest_visited_v1',
 		welcomeSeen: 'ym_welcome_seen',
 		gcalExported: 'ym_shiori_gcal_exported_v1',
-		gcalItemAdded: 'ym_shiori_gcal_item_added_v1'
+		gcalItemAdded: 'ym_shiori_gcal_item_added_v1',
+		legalAgreed: 'ym_legal_agreed_v1',
+		knownAccountId: 'ym_known_account_id'
 	};
+
+	function isLegalAgreed() {
+		try {
+			return localStorage.getItem(STORAGE_KEYS.legalAgreed) === '1';
+		} catch (e) {
+			return false;
+		}
+	}
+
+	function markLegalAgreed() {
+		try {
+			localStorage.setItem(STORAGE_KEYS.legalAgreed, '1');
+		} catch (e) {}
+	}
+
+	function getKnownAccountId() {
+		try {
+			return String(localStorage.getItem(STORAGE_KEYS.knownAccountId) || '').trim();
+		} catch (e) {
+			return '';
+		}
+	}
+
+	function saveKnownAccountId(username) {
+		const id = String(username || '').trim();
+		if (!id) return;
+		try {
+			localStorage.setItem(STORAGE_KEYS.knownAccountId, id);
+		} catch (e) {}
+	}
+
+	function clearKnownAccountId() {
+		try {
+			localStorage.removeItem(STORAGE_KEYS.knownAccountId);
+		} catch (e) {}
+	}
+
+	function buildLegalLinkHtml(kind, label) {
+		const rawUrl = kind === 'privacy'
+			? String((ymConfig && ymConfig.privacyUrl) || '').trim()
+			: String((ymConfig && ymConfig.termsUrl) || '').trim();
+		if (rawUrl) {
+			return `<a href="${escapeHtml(rawUrl)}" target="_blank" rel="noopener noreferrer" class="ym-legal-link">${escapeHtml(label)}</a>`;
+		}
+		return `<button type="button" class="ym-legal-link is-modal-trigger" data-open-legal-modal="${escapeHtml(kind)}">${escapeHtml(label)}</button>`;
+	}
+
+	function buildLegalLinksRowHtml() {
+		return `${buildLegalLinkHtml('terms', '利用規約・免責事項')}<span class="ym-legal-sep" aria-hidden="true">・</span>${buildLegalLinkHtml('privacy', 'プライバシーポリシー')}`;
+	}
+
+	function buildPostConsentHtml(formKey) {
+		if (isLegalAgreed()) {
+			return `<p class="ym-legal-consent-note">投稿することで${buildLegalLinkHtml('terms', '利用規約')}・${buildLegalLinkHtml('privacy', 'プライバシーポリシー')}に同意したものとみなします。</p>`;
+		}
+		return `
+			<div class="ym-legal-consent-box">
+				<label class="ym-legal-consent-check">
+					<input type="checkbox" data-post-legal-check="${escapeHtml(formKey)}">
+					<span>${buildLegalLinkHtml('terms', '利用規約・免責事項')}および${buildLegalLinkHtml('privacy', 'プライバシーポリシー')}に同意する</span>
+				</label>
+				<p class="ym-legal-consent-err" data-post-legal-err="${escapeHtml(formKey)}" hidden>投稿するには利用規約・プライバシーポリシーへの同意が必要です。</p>
+			</div>
+		`;
+	}
+
+	function syncAllPostConsentSlots() {
+		document.querySelectorAll('[data-post-consent-slot]').forEach(slot => {
+			slot.innerHTML = buildPostConsentHtml(slot.dataset.postConsentSlot || 'post');
+		});
+	}
+
+	function validatePostLegalConsent(formEl) {
+		if (isLegalAgreed()) return true;
+		if (!formEl) return true;
+		const chk = formEl.querySelector('[data-post-legal-check]');
+		const errEl = formEl.querySelector('[data-post-legal-err]');
+		if (!chk) return true;
+		if (chk.checked) {
+			if (errEl) errEl.hidden = true;
+			markLegalAgreed();
+			syncAllPostConsentSlots();
+			return true;
+		}
+		if (errEl) errEl.hidden = false;
+		chk.focus();
+		return false;
+	}
+
+	function openLegalModal(kind = 'terms') {
+		let backdrop = document.getElementById('ym-legal-modal');
+		if (!backdrop) {
+			backdrop = document.createElement('div');
+			backdrop.id = 'ym-legal-modal';
+			backdrop.className = 'ym-modal-backdrop';
+			backdrop.innerHTML = `
+				<div class="ym-modal ym-legal-modal-box" role="dialog" aria-modal="true" aria-labelledby="ym-legal-modal-title">
+					<div class="ym-modal-header">
+						<h2 id="ym-legal-modal-title" class="ym-modal-title"></h2>
+						<button type="button" class="ym-close-btn" id="ym-legal-modal-close" aria-label="閉じる">×</button>
+					</div>
+					<div id="ym-legal-modal-body" class="ym-legal-modal-body"></div>
+				</div>
+			`;
+			backdrop.addEventListener('click', e => {
+				if (e.target === backdrop || e.target.closest('#ym-legal-modal-close')) {
+					backdrop.classList.remove('open');
+				}
+			});
+			document.body.appendChild(backdrop);
+		}
+		const titleEl = document.getElementById('ym-legal-modal-title');
+		const bodyEl = document.getElementById('ym-legal-modal-body');
+		if (kind === 'privacy') {
+			titleEl.textContent = 'プライバシーポリシー';
+			bodyEl.innerHTML = `
+				<section class="ym-legal-sec">
+					<h3>取得・保存する情報</h3>
+					<p>本ツールはメールアドレス等の個人情報を取得しません。サービス提供のため、自動発行されるログインID（<code>yorimichi_</code>）・ニックネーム・投稿データ・投稿画像・ブラウザの <code>localStorage</code>・不正対策用のアクセス情報（IPアドレス等）のみを取り扱います。</p>
+				</section>
+				<section class="ym-legal-sec">
+					<h3>IPアドレスの利用範囲</h3>
+					<p>IPアドレスはスパム・不正アクセス対策のみに使用します。本人確認や紛失アカウントの復旧目的には使用しません。</p>
+				</section>
+				<section class="ym-legal-sec">
+					<h3>外部サービスの利用</h3>
+					<p>地図表示・場所検索・ボット対策・PDF用背景地図のため、Google Maps / Places API、Cloudflare Turnstile、国土地理院タイルを利用しています。</p>
+				</section>
+				<section class="ym-legal-sec">
+					<h3>削除依頼・お問い合わせ</h3>
+					<p>投稿の削除依頼やお問い合わせは、サイト内の通報機能または運営窓口よりご連絡ください。</p>
+				</section>
+			`;
+		} else {
+			titleEl.textContent = '利用規約・免責事項';
+			bodyEl.innerHTML = `
+				<section class="ym-legal-sec">
+					<h3>非公式・非営利の個人運営</h3>
+					<p>本ツールは『ずっと真夜中でいいのに。』を応援するファンによる非公式・完全非営利の個人運営ツールであり、公式および掲載店舗とは一切関係ありません。公式からの要請があった場合は速やかに従います。</p>
+				</section>
+				<section class="ym-legal-sec">
+					<h3>公式ガイドライン遵守</h3>
+					<p>公式ロゴ・イラスト・写真・MV等の無断転載および公式著作物を用いた生成AIコンテンツの投稿、ライブ会場内撮影・ステージセット写真・公演ネタバレの投稿、FC「ZUTOMAYO PREMIUM」限定情報や公式からの個別回答の転載を禁止します。不適切な投稿を見かけた場合は、コメントで言い争わず通報機能をご利用ください。</p>
+				</section>
+				<section class="ym-legal-sec">
+					<h3>投稿ルール・PR／ステマ禁止</h3>
+					<p>誹謗中傷・プライバシー侵害・グルメサイト等からの画像無断転載を禁止します。店舗・企業からのPR依頼は一切受け付けておらず、関係者による一般客なりすまし宣伝や営業目的の連投は削除対象とします。</p>
+				</section>
+				<section class="ym-legal-sec">
+					<h3>技術面の禁止事項</h3>
+					<p>スクレイピング・クローラー・Bot等による自動収集、ユーザー投稿・写真のAI学習利用、DDoS・過剰な連続リクエスト・不正アクセス・脆弱性の悪用等の実害行為を禁止します。</p>
+				</section>
+				<section class="ym-legal-sec">
+					<h3>免責・運営権限・アカウント復旧</h3>
+					<p>営業時間・位置情報・直線距離・Googleマップ経路の正確性は保証しません（自己責任にてご確認ください）。運営の判断により事前通知なく投稿の非表示・削除やサービス内容の変更・終了を行う場合があります。メールアドレス非収集のため、ID・パスワードを紛失しブラウザ履歴も消去された場合は原則復旧できません。</p>
+				</section>
+			`;
+		}
+		backdrop.classList.add('open');
+	}
 
 	const MY_LOCATION_SVG = `
 		<svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1963,6 +2125,7 @@
 	document.addEventListener('DOMContentLoaded', async () => {
 		const root = document.getElementById('ym-app') || document.getElementById('ym-app-root') || document.body;
 		renderAppShell(root);
+		syncAllPostConsentSlots();
 		bindGlobalEvents();
 		initDraggableFab();
 		updateHeaderAuthButton();
@@ -2149,7 +2312,8 @@
 					<main id="ym-panel-content" class="ym-panel"></main>
 
 					<footer class="ym-footer-note">
-						※本サイトは『ずっと真夜中でいいのに。』を応援するファンによる非公式・個人運営の共有ツールです。
+						<div>※本サイトは『ずっと真夜中でいいのに。』を応援するファンによる非公式・個人運営の共有ツールです。</div>
+						<div class="ym-footer-legal-links">${buildLegalLinksRowHtml()}</div>
 					</footer>
 				</div>
 			</div>
@@ -2253,6 +2417,7 @@
 							</div>
 						</details>
 
+						<div class="ym-post-consent-slot" data-post-consent-slot="helper"></div>
 						<button type="submit" class="ym-submit-btn">回答を投稿</button>
 					</form>
 				</div>
@@ -2323,6 +2488,7 @@
 								<input type="checkbox" id="ym-q-anonymous"> 匿名で投稿する
 							</label>
 						</div>
+						<div class="ym-post-consent-slot" data-post-consent-slot="question"></div>
 						<button type="submit" class="ym-submit-btn">募集を投稿</button>
 					</form>
 				</div>
@@ -2450,6 +2616,7 @@
 							<input type="file" id="ym-spot-image-file" accept="image/jpeg,image/png,image/webp" class="ym-input">
 						</div>
 
+						<div class="ym-post-consent-slot" data-post-consent-slot="spot"></div>
 						<button type="submit" id="ym-spot-submit-btn" class="ym-submit-btn">登録する</button>
 					</form>
 				</div>
@@ -2488,6 +2655,7 @@
 								<input type="checkbox" id="ym-report-share-x"> 投稿後に X でもシェアする
 							</label>
 						</div>
+						<div class="ym-post-consent-slot" data-post-consent-slot="report"></div>
 						<button type="submit" class="ym-submit-btn">投稿する</button>
 					</form>
 				</div>
@@ -5880,6 +6048,7 @@
 	}
 
 	function syncTabButtons() {
+		clearLightGuide();
 		document.querySelectorAll('.ym-tab-btn').forEach(btn => {
 			btn.classList.toggle('active', btn.dataset.tab === state.activeTab);
 		});
@@ -8747,7 +8916,9 @@
 					<div class="ym-shiori-workspace-title-row">
 						<h2 class="ym-shiori-workspace-title">${escapeHtml(plan.title)}</h2>
 						${isEditMode
-							? `<button type="button" id="ym-shiori-toggle-public-btn" class="ym-shiori-public-toggle-btn ${plan.is_public ? 'is-public' : 'is-private'}" aria-pressed="${plan.is_public ? 'true' : 'false'}" aria-label="${plan.is_public ? '公開中（タップで非公開に変更）' : '非公開（タップで公開に変更）'}">${plan.is_public ? EYE_OPEN_SVG : EYE_CLOSED_SVG}<span>${plan.is_public ? '公開中' : '非公開'}</span></button>`
+							? ((state.auth && state.auth.token)
+								? `<button type="button" id="ym-shiori-toggle-public-btn" class="ym-shiori-public-toggle-btn ${plan.is_public ? 'is-public' : 'is-private'}" aria-pressed="${plan.is_public ? 'true' : 'false'}" aria-label="${plan.is_public ? '公開中（タップで非公開に変更）' : '非公開（タップで公開に変更）'}">${plan.is_public ? EYE_OPEN_SVG : EYE_CLOSED_SVG}<span>${plan.is_public ? '公開中' : '非公開'}</span></button>`
+								: `<button type="button" id="ym-shiori-toggle-public-btn" class="ym-shiori-public-toggle-btn is-public is-guest-locked" aria-pressed="true" aria-label="公開中（非公開にするには10秒登録）">${EYE_OPEN_SVG}<span>公開中（非公開は10秒登録）</span></button>`)
 							: renderPublicStatusEyeIcon(plan.is_public)}
 					</div>
 					<div style="font-size:11px; color:var(--ym-color-text-muted);">
@@ -9128,7 +9299,7 @@
 						start_date: p.start_date,
 						days_count: p.days_count,
 						note: p.note || '',
-						is_public: state.auth ? (p.is_public ? 1 : 0) : 0,
+						is_public: (state.auth && state.auth.token) ? (p.is_public ? 1 : 0) : 1,
 						extra: p.extra || {},
 						items: p.items || []
 					})
@@ -9641,6 +9812,8 @@
 		titleEl.textContent = 'ログイン / 新規作成';
 		const isSignup = state.authModalTab === 'signup' || state.authModalTab === 'register';
 		const hasTurnstile = Boolean(getTurnstileSiteKey());
+		const knownAccountId = getKnownAccountId();
+		const showDupGuard = Boolean(isSignup && knownAccountId && !state.bypassDuplicateAccountGuard);
 
 		bodyEl.innerHTML = `
 			<p class="ym-auth-lead">閲覧・投稿は登録なしでも使えます。メールアドレス不要・10秒で作成できます。</p>
@@ -9650,20 +9823,42 @@
 				<button type="button" class="ym-auth-tab-btn ${isSignup ? 'active' : ''}" data-auth-tab="signup">新規作成（ニックネームだけ）</button>
 			</div>
 			${isSignup
-				? `
-					<form id="ym-register-form">
-						<p class="ym-required-legend"><span class="ym-required-mark" aria-hidden="true">*</span> は必須項目です（ログインIDとパスワードは自動発行されます）</p>
-						<div class="ym-form-group">
-							<label class="ym-label ym-label-stacked" for="ym-reg-nickname">
-								<span class="ym-label-main">ニックネーム<span class="ym-required-mark" aria-hidden="true">*</span></span>
-								<span class="ym-label-sub">あとで変更可・匿名投稿OK</span>
-							</label>
-							<input type="text" id="ym-reg-nickname" class="ym-input" maxlength="30" autocomplete="nickname" placeholder="例：アピクラ遠征民" required>
+				? (showDupGuard
+					? `
+						<div class="ym-dup-account-guard">
+							<p class="ym-dup-account-msg">この端末ではすでにアカウント（<code>${escapeHtml(knownAccountId)}</code>）が作成されています。既存のアカウントでログインしてください。</p>
+							<button type="button" class="ym-btn-primary" data-auth-tab="login" style="width:100%;">ログイン画面へ</button>
+							<div class="ym-dup-recreate-wrap">
+								<button type="button" id="ym-dup-recreate-toggle" class="ym-legal-link is-modal-trigger">パスワードを忘れて新しく作り直す場合</button>
+								<div id="ym-dup-recreate-panel" class="ym-dup-recreate-panel" hidden>
+									<p class="ym-field-hint">※ ブラウザ履歴消去・紛失時は旧アカウントのデータは復旧できません。新しいアカウントを作り直す場合のみ下を押してください。</p>
+									<button type="button" id="ym-dup-recreate-confirm" class="ym-btn-secondary" style="width:100%; margin-top:6px;">新しくアカウントを作成する</button>
+								</div>
+							</div>
 						</div>
-						${hasTurnstile ? '<div id="ym-turnstile-container" class="ym-turnstile-wrap"></div>' : ''}
-						<button type="submit" class="ym-submit-btn">アカウントを作成する</button>
-					</form>
-				`
+					`
+					: `
+						<form id="ym-register-form">
+							<p class="ym-required-legend"><span class="ym-required-mark" aria-hidden="true">*</span> は必須項目です（ログインIDとパスワードは自動発行されます）</p>
+							<div class="ym-form-group">
+								<label class="ym-label ym-label-stacked" for="ym-reg-nickname">
+									<span class="ym-label-main">ニックネーム<span class="ym-required-mark" aria-hidden="true">*</span></span>
+									<span class="ym-label-sub">あとで変更可・匿名投稿OK</span>
+								</label>
+								<input type="text" id="ym-reg-nickname" class="ym-input" maxlength="30" autocomplete="nickname" placeholder="例：アピクラ遠征民" required>
+							</div>
+							${hasTurnstile ? '<div id="ym-turnstile-container" class="ym-turnstile-wrap"></div>' : ''}
+							<div class="ym-legal-consent-box">
+								<label class="ym-legal-consent-check" for="ym-reg-legal-check">
+									<input type="checkbox" id="ym-reg-legal-check">
+									<span>${buildLegalLinkHtml('terms', '利用規約・免責事項')}および${buildLegalLinkHtml('privacy', 'プライバシーポリシー')}に同意する</span>
+								</label>
+								<p id="ym-reg-legal-err" class="ym-legal-consent-err" hidden>アカウントを作成するには利用規約・プライバシーポリシーへの同意が必要です。</p>
+								<p class="ym-field-hint" style="margin-top:4px;">※ ID・パスワード紛失かつブラウザ履歴消去時は原則復旧できません。</p>
+							</div>
+							<button type="submit" class="ym-submit-btn">アカウントを作成する</button>
+						</form>
+					`)
 				: `
 					<form id="ym-login-form">
 						<p class="ym-required-legend"><span class="ym-required-mark" aria-hidden="true">*</span> は必須項目です</p>
@@ -9921,10 +10116,78 @@
 		}
 	}
 
-	async function exitWelcomeView() {
+	const LIGHT_GUIDE_CONFIG = {
+		spots: {
+			selector: '#ym-venue-select',
+			text: 'まずは会場を選ぶと、周辺のお店や距離がすぐ見られます'
+		},
+		plans: {
+			selector: '[data-preview-plan-map], [data-clone-shiori-code], #ym-fab-toggle',
+			text: '気になるしおりを地図に表示したり、コピーして自分の予定にできます'
+		},
+		questions: {
+			selector: '#ym-shared-search-input, #ym-panel-content',
+			text: '終演後のご飯や移動の相談を見たり、気になった募集を保存できます'
+		}
+	};
+
+	let activeLightGuideTargetEl = null;
+
+	function clearLightGuide() {
+		if (activeLightGuideTargetEl) {
+			activeLightGuideTargetEl.classList.remove('ym-guide-highlight');
+			activeLightGuideTargetEl = null;
+		}
+		const bar = document.getElementById('ym-light-guide-bar');
+		if (bar) {
+			bar.classList.remove('open');
+		}
+	}
+
+	function startLightGuide(purpose) {
+		clearLightGuide();
+		const cfg = LIGHT_GUIDE_CONFIG[purpose];
+		if (!cfg) return;
+
+		let bar = document.getElementById('ym-light-guide-bar');
+		if (!bar) {
+			bar = document.createElement('div');
+			bar.id = 'ym-light-guide-bar';
+			bar.className = 'ym-light-guide-bar';
+			bar.setAttribute('role', 'status');
+			bar.setAttribute('aria-live', 'polite');
+			bar.addEventListener('click', e => {
+				if (e.target && e.target.closest('#ym-light-guide-close')) {
+					clearLightGuide();
+				}
+			});
+			document.body.appendChild(bar);
+		}
+		bar.innerHTML = `
+			<span class="ym-light-guide-text">${escapeHtml(cfg.text)}</span>
+			<button type="button" id="ym-light-guide-close" class="ym-light-guide-close" aria-label="ガイドを閉じる">×</button>
+		`;
+		bar.classList.add('open');
+
+		const targetEl = document.querySelector(cfg.selector);
+		if (targetEl) {
+			activeLightGuideTargetEl = targetEl;
+			targetEl.classList.add('ym-guide-highlight');
+			const onInteract = () => clearLightGuide();
+			targetEl.addEventListener('click', onInteract, { once: true });
+			targetEl.addEventListener('change', onInteract, { once: true });
+		}
+	}
+
+	async function exitWelcomeView(options = {}) {
 		markWelcomeSeen();
 		state.viewMode = 'map';
 		state.welcomeOpenedFromMap = false;
+		const purpose = String(options.purpose || '').trim();
+		if (purpose === 'spots' || purpose === 'plans' || purpose === 'questions') {
+			state.activeTab = purpose;
+			syncTabButtons();
+		}
 		const welcomeView = document.getElementById('ym-welcome-view');
 		const mapView = document.getElementById('ym-map-view');
 		const fabStack = document.getElementById('ym-fab-stack');
@@ -9948,6 +10211,9 @@
 				}
 				flushDeferredMainMapSync();
 			});
+		}
+		if (purpose === 'spots' || purpose === 'plans' || purpose === 'questions') {
+			requestAnimationFrame(() => startLightGuide(purpose));
 		}
 	}
 
@@ -9980,21 +10246,40 @@
 					</div>
 				`;
 			}
-			if (isLoggedIn) {
+			if (isBottom) {
 				return `
 					<div class="ym-welcome-cta-group">
-						<button type="button" class="ym-btn-primary ym-welcome-btn-main" data-welcome-action="enter-map">マップをひらく</button>
+						<button type="button" class="ym-btn-primary ym-welcome-btn-main" data-welcome-purpose="free">とりあえず地図をひらく</button>
 					</div>
 				`;
 			}
 			return `
-				<div class="ym-welcome-cta-group">
-					<button type="button" class="ym-btn-primary ym-welcome-btn-main" data-welcome-action="enter-map">マップをひらく</button>
-					<div class="ym-welcome-cta-row">
-						<button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="register">10秒で新規作成（メアド不要）</button>
-						<button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="login">ログイン</button>
-					</div>
+				<div class="ym-welcome-purpose-list" aria-label="目的から始める">
+					<button type="button" class="ym-welcome-purpose-btn is-spots" data-welcome-purpose="spots">
+						<span class="ym-welcome-purpose-title">おすすめスポットを探す</span>
+						<span class="ym-welcome-purpose-sub">会場周辺のカフェやご飯屋さんを地図から探せます</span>
+					</button>
+					<button type="button" class="ym-welcome-purpose-btn is-plans" data-welcome-purpose="plans">
+						<span class="ym-welcome-purpose-title">旅のしおりを見る・真似する</span>
+						<span class="ym-welcome-purpose-sub">みんなの遠征プランを見たり、コピーして自分の予定にできます</span>
+					</button>
+					<button type="button" class="ym-welcome-purpose-btn is-questions" data-welcome-purpose="questions">
+						<span class="ym-welcome-purpose-title">地元勢の相談・回答を見る</span>
+						<span class="ym-welcome-purpose-sub">終演後のご飯や移動の相談・おすすめ回答を見られます</span>
+					</button>
+					<button type="button" class="ym-welcome-purpose-btn is-free" data-welcome-purpose="free">
+						<span class="ym-welcome-purpose-title">とりあえず地図をひらく</span>
+						<span class="ym-welcome-purpose-sub">ガイドなしでそのまま地図画面へ</span>
+					</button>
 				</div>
+				${!isLoggedIn ? `
+					<div class="ym-welcome-cta-group" style="margin-top:10px;">
+						<div class="ym-welcome-cta-row">
+							<button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="register">10秒で新規作成（メアド不要）</button>
+							<button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="login">ログイン</button>
+						</div>
+					</div>
+				` : ''}
 			`;
 		};
 
@@ -10059,8 +10344,8 @@
 						<tbody>
 							<tr><td>地図を見る・お店を探す・絞り込む</td><td>○</td><td>○</td></tr>
 							<tr><td>お助け募集の投稿・回答、スポット登録</td><td>○</td><td>○</td></tr>
-							<tr><td>公開されている旅のしおりを見る</td><td>○</td><td>○</td></tr>
-							<tr><td>自分の旅のしおり作成・編集・非公開管理</td><td>—</td><td>○</td></tr>
+							<tr><td>公開しおりの閲覧・作成・コピー</td><td>○</td><td>○</td></tr>
+							<tr><td>旅のしおりの非公開管理</td><td>—</td><td>○</td></tr>
 							<tr><td>お店や募集の保存（候補連携）・いいね</td><td>—</td><td>○</td></tr>
 							<tr><td>複数端末での引き継ぎ・自分の投稿管理</td><td>—</td><td>○</td></tr>
 						</tbody>
@@ -10188,13 +10473,14 @@
 							<span class="ym-welcome-legend-desc"><strong>公開／非公開の状態：</strong>開いた目（<code>#666666</code>）＝公開中、閉じた目（<code>#979f9a</code>）＝非公開です。</span>
 						</li>
 					</ul>
-					<p class="ym-welcome-note-line"><strong>初期状態は非公開：</strong>新しく作ったしおりは最初は非公開です。編集画面で手動で切り替えない限り公開されません。</p>
+					<p class="ym-welcome-note-line"><strong>初期状態と公開ルール：</strong>10秒登録後に新しく作ったしおりは最初は非公開で、編集画面の手動切替でのみ公開されます。未ログイン（登録なし）で作成・コピーしたしおりは公開状態のみ利用でき、後から10秒登録するとそのまま引き継いで非公開にも切り替えられます。</p>
 					<p class="ym-welcome-note-line"><strong>ホテル等の自動マスク：</strong>宿泊先などのプライベート地点は本人の画面・PDFだけ正確に表示され、公開しおりや他人が見るPDFでは正確な場所が自動で隠れます。</p>
 					<p class="ym-welcome-unofficial-note">※ 本ツールは『ずっと真夜中でいいのに。』ファンによる非公式・個人運営の遠征共有ツールです。公式・関係各所とは一切関係ありません。</p>
 				</section>
 
 				<section class="ym-welcome-closing">
 					${buildCtaGroup(true)}
+					<div class="ym-welcome-legal-links">${buildLegalLinksRowHtml()}</div>
 				</section>
 			</div>
 		`;
@@ -10866,7 +11152,36 @@
 		}));
 
 		// 開いている「⋯」メニューを外側タップで閉じる
+		document.addEventListener('keydown', e => {
+			if (e.key === 'Escape') {
+				const legalModal = document.getElementById('ym-legal-modal');
+				if (legalModal && legalModal.classList.contains('open')) {
+					legalModal.classList.remove('open');
+				}
+			}
+		});
+
 		document.addEventListener('click', e => {
+			const legalTrigger = e.target.closest('[data-open-legal-modal]');
+			if (legalTrigger) {
+				e.preventDefault();
+				e.stopPropagation();
+				openLegalModal(legalTrigger.dataset.openLegalModal || 'terms');
+				return;
+			}
+			if (e.target && e.target.id === 'ym-dup-recreate-toggle') {
+				e.preventDefault();
+				const panel = document.getElementById('ym-dup-recreate-panel');
+				if (panel) panel.hidden = !panel.hidden;
+				return;
+			}
+			if (e.target && e.target.id === 'ym-dup-recreate-confirm') {
+				e.preventDefault();
+				state.bypassDuplicateAccountGuard = true;
+				renderAuthModalContent();
+				mountTurnstileIfNeeded();
+				return;
+			}
 			document.querySelectorAll('details.ym-more-menu[open]').forEach(d => {
 				if (!d.contains(e.target)) d.removeAttribute('open');
 			});
@@ -11178,6 +11493,11 @@
 					scrollToWelcomeSection(tabBtn.dataset.welcomeTab, 'smooth');
 					return;
 				}
+				const purposeBtn = e.target.closest('[data-welcome-purpose]');
+				if (purposeBtn) {
+					await exitWelcomeView({ purpose: purposeBtn.dataset.welcomePurpose });
+					return;
+				}
 				const actionBtn = e.target.closest('[data-welcome-action]');
 				if (!actionBtn) return;
 				const act = actionBtn.dataset.welcomeAction;
@@ -11365,9 +11685,9 @@
 				e.stopPropagation();
 				const pm = document.getElementById('ym-pdf-export-modal');
 				if (pm) pm.classList.remove('open');
-				const targetPlan = state._pdfExportPlan || state.activeShiori;
-				state._pdfExportPlan = null;
-				if (targetPlan) triggerShioriPrint(targetPlan);
+				if (state._pdfExportPlan) {
+					printShioriPlan(state._pdfExportPlan);
+				}
 				return;
 			}
 			if (e.target && e.target.id === 'ym-pdf-export-modal') {
@@ -11672,6 +11992,8 @@
 								body: JSON.stringify({})
 							});
 							saveAuth(null);
+							clearKnownAccountId();
+							state.bypassDuplicateAccountGuard = false;
 							state.mypageData = null;
 							state.pendingCredentials = null;
 							state.pendingCredentialsCopied = false;
@@ -11762,6 +12084,14 @@
 			}
 			if (e.target.id === 'ym-register-form') {
 				const nickname = document.getElementById('ym-reg-nickname').value.trim();
+				const regLegalCheck = document.getElementById('ym-reg-legal-check');
+				const regLegalErr = document.getElementById('ym-reg-legal-err');
+				if (regLegalCheck && !regLegalCheck.checked) {
+					if (regLegalErr) regLegalErr.hidden = false;
+					regLegalCheck.focus();
+					return;
+				}
+				if (regLegalErr) regLegalErr.hidden = true;
 				const hasTurnstile = Boolean(getTurnstileSiteKey());
 				if (hasTurnstile && !turnstileToken) {
 					showToast('ボット対策の確認を完了してから送信してください。', true);
@@ -11776,6 +12106,10 @@
 							body: JSON.stringify(payload)
 						});
 						if (res && res.token) {
+							markLegalAgreed();
+							syncAllPostConsentSlots();
+							saveKnownAccountId(res.generated_username || (res.user && res.user.username) || '');
+							state.bypassDuplicateAccountGuard = false;
 							saveAuth({ token: res.token, user: res.user });
 							state.pendingCredentials = {
 								username: res.generated_username,
@@ -11812,6 +12146,8 @@
 						});
 						if (res && res.token) {
 							markWelcomeSeen();
+							saveKnownAccountId((res.user && res.user.username) || username);
+							state.bypassDuplicateAccountGuard = false;
 							saveAuth({ token: res.token, user: res.user });
 							applyMypageDataToState(res);
 							await claimGuestDataAfterAuth();
@@ -14065,6 +14401,10 @@
 
 			if (e.target.closest('#ym-shiori-toggle-public-btn') && state.activeShiori && isShioriEditing()) {
 				e.stopPropagation();
+				if (!(state.auth && state.auth.token)) {
+					showToast('10秒登録すると非公開にでき、このしおりもそのまま引き継げます');
+					return;
+				}
 				state.activeShiori.is_public = state.activeShiori.is_public ? 0 : 1;
 				rerenderCurrentShioriHost();
 				queueShioriAutoSave();
@@ -14275,6 +14615,7 @@
 
 		document.getElementById('ym-helper-form').addEventListener('submit', async e => {
 			e.preventDefault();
+			if (!validatePostLegalConsent(e.target)) return;
 			const q = getQuestionById(state.helperQuestionId);
 			if (!q) return;
 
@@ -14415,6 +14756,7 @@
 
 		document.getElementById('ym-report-form').addEventListener('submit', async e => {
 			e.preventDefault();
+			if (!validatePostLegalConsent(e.target)) return;
 			const spotId = Number(document.getElementById('ym-report-spot-id').value || 0);
 			const questionId = Number(document.getElementById('ym-report-question-id').value || 0);
 			const comment = document.getElementById('ym-report-comment').value.trim();
@@ -14470,6 +14812,7 @@
 
 		document.getElementById('ym-question-form').addEventListener('submit', async e => {
 			e.preventDefault();
+			if (!validatePostLegalConsent(e.target)) return;
 			const catRadio = document.querySelector('#ym-q-cat-grid input[name="ym-q-cat"]:checked');
 			const pickedMain = catRadio ? String(catRadio.value || '') : '';
 			const isLocalOn = Boolean(document.getElementById('ym-q-local-food') && document.getElementById('ym-q-local-food').checked);
@@ -14700,7 +15043,7 @@
 							venue_id: venueId,
 							start_date: startDate,
 							days_count: daysCount,
-							is_public: 0,
+							is_public: (state.auth && state.auth.token) ? 0 : 1,
 							extra: createExtra,
 							items: initialItems
 						})
@@ -14746,6 +15089,7 @@
 
 		document.getElementById('ym-spot-form').addEventListener('submit', async e => {
 			e.preventDefault();
+			if (!validatePostLegalConsent(e.target)) return;
 			const mode = document.getElementById('ym-spot-mode').value;
 			const targetHour = document.getElementById('ym-spot-target-hour').value;
 			const venueId = Number(document.getElementById('ym-spot-venue').value || 0);

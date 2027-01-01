@@ -252,6 +252,8 @@ class YM_Config {
 			'isDebug'     => ( defined( 'WP_DEBUG' ) && WP_DEBUG ),
 			'adminXId'    => (string) get_option( 'ym_admin_x_id', '' ),
 			'mainBlogUrl' => (string) get_option( 'ym_main_blog_url', home_url( '/' ) ),
+			'termsUrl'    => (string) get_option( 'ym_terms_url', '' ),
+			'privacyUrl'  => (string) get_option( 'ym_privacy_url', '' ),
 			'hashtag'     => (string) get_option( 'ym_hashtag', '#ずとまよ #寄り道お助けマップ' ),
 			'pageUrl'     => (string) get_permalink(),
 			'serverToday' => wp_date( 'Y-m-d' ),

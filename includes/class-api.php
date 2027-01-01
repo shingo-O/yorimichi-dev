@@ -1663,7 +1663,8 @@ class YM_API {
 		$is_guest   = $actor['user'] ? 0 : 1;
 		$owner_uid  = $actor['user_id'];
 		$owner_name = $actor['user'] ? ( (string) ( $actor['user']['display_name'] ?: $actor['user']['username'] ) ) : 'ゲスト遠征民';
-		$is_public  = ( ! $is_guest && ! empty( $params['is_public'] ) ) ? 1 : 0;
+		// 未ログイン（ゲスト）作成のしおりは公開のみ許可し、非公開管理は10秒登録後に解放する
+		$is_public  = $is_guest ? 1 : ( ! empty( $params['is_public'] ) ? 1 : 0 );
 
 		$t_plans = $wpdb->prefix . 'ym_plans';
 		$t_items = $wpdb->prefix . 'ym_plan_items';
@@ -1705,7 +1706,7 @@ class YM_API {
 				$save_is_guest   = $existing_is_guest ? 1 : 0;
 				$save_owner_name = (string) $existing['owner_username'];
 				$save_official   = (int) ( $existing['is_official'] ?? 0 );
-				$save_is_public  = ( ! $existing_is_guest && ! empty( $params['is_public'] ) ) ? 1 : 0;
+				$save_is_public  = $existing_is_guest ? 1 : ( ! empty( $params['is_public'] ) ? 1 : 0 );
 			}
 
 			$plan_id = (int) $existing['id'];
@@ -1871,7 +1872,7 @@ class YM_API {
 				'title'            => $new_title,
 				'start_date'       => (string) ( $source['start_date'] ?? '' ),
 				'days_count'       => max( 1, (int) ( $source['days_count'] ?? 1 ) ),
-				'is_public'        => 0,
+				'is_public'        => $is_guest ? 1 : 0,
 				'is_official'      => $actor['is_official'],
 				'note'             => (string) ( $source['note'] ?? '' ),
 				'extra_json'       => ! empty( $source['extra'] ) ? wp_json_encode( $source['extra'], JSON_UNESCAPED_UNICODE ) : null,
