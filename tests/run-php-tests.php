@@ -48,14 +48,32 @@ foreach ($phpFiles as $rel) {
 if (!defined('ABSPATH')) {
 	define('ABSPATH', $root . DIRECTORY_SEPARATOR);
 }
-if (!function_exists('get_option')) {
-	function get_option(string $name, $default = false) {
-		return $default;
+if (!function_exists('absint')) {
+	function absint($maybeint): int {
+		return abs((int) $maybeint);
+	}
+}
+if (!function_exists('sanitize_key')) {
+	function sanitize_key(string $key): string {
+		return preg_replace('/[^a-z0-9_\-]/', '', strtolower($key)) ?? '';
+	}
+}
+if (!function_exists('sanitize_text_field')) {
+	function sanitize_text_field(string $str): string {
+		return trim(strip_tags($str));
 	}
 }
 if (!function_exists('wp_strip_all_tags')) {
 	function wp_strip_all_tags(string $text): string {
 		return strip_tags($text);
+	}
+}
+if (!function_exists('get_option')) {
+	function get_option(string $name, $default = false) {
+		if ($name === 'ym_ng_words' && class_exists('YM_API')) {
+			return implode("\n", YM_API::get_default_ng_words_preset());
+		}
+		return $default;
 	}
 }
 
@@ -64,6 +82,7 @@ require_once $root . '/includes/class-api.php';
 // 3. YM_API::mask_plan_private_locations_for_public() のホテル座標マスク検証
 $samplePlan = [
 	'id' => 1,
+	'venue_id' => 0,
 	'title' => 'テスト遠征しおり',
 	'is_public' => 1,
 	'extra' => [
@@ -73,6 +92,8 @@ $samplePlan = [
 				'name' => 'テスト駅前ホテル',
 				'lat' => 35.6812,
 				'lng' => 139.7671,
+				'blurred_lat' => 35.6800,
+				'blurred_lng' => 139.7650,
 				'hub_label' => '東京駅周辺',
 			],
 		],
@@ -83,6 +104,8 @@ $samplePlan = [
 			'custom_title' => 'ホテルチェックイン',
 			'place' => [
 				'place_name' => 'テスト駅前ホテル',
+				'address' => '東京都千代田区丸の内1-1-1',
+				'google_place_id' => 'ChIJ_secret_hotel',
 				'lat' => 35.6812,
 				'lng' => 139.7671,
 				'is_private' => 1,
@@ -92,18 +115,20 @@ $samplePlan = [
 ];
 
 $masked = YM_API::mask_plan_private_locations_for_public($samplePlan);
-$maskedPrivateSpots = $masked['extra']['private_spots'] ?? [];
-$hasRawHotelCoords = false;
-if (is_array($maskedPrivateSpots)) {
-	foreach ($maskedPrivateSpots as $ps) {
-		if (!empty($ps['lat']) || !empty($ps['lng'])) {
-			$hasRawHotelCoords = true;
-		}
-	}
-}
-$maskedItemPlace = $masked['items'][0]['place'] ?? null;
-$itemHasRawCoords = is_array($maskedItemPlace) && (!empty($maskedItemPlace['lat']) || !empty($maskedItemPlace['lng']));
-ym_test_assert(!$hasRawHotelCoords && !$itemHasRawCoords, 'mask_plan_private_locations_for_public hides raw private hotel coords');
+$maskedPrivateSpot = $masked['extra']['private_spots'][0] ?? [];
+$privateSpotMasked = !empty($maskedPrivateSpot['is_blurred'])
+	&& ($maskedPrivateSpot['name'] ?? '') === '東京駅周辺'
+	&& !isset($maskedPrivateSpot['blurred_lat'])
+	&& abs((float) ($maskedPrivateSpot['lat'] ?? 0) - 35.6800) < 0.0001;
+ym_test_assert($privateSpotMasked, 'mask_plan_private_locations_for_public blurs private_spots hotel to hub');
+
+$maskedItem = $masked['items'][0] ?? [];
+$maskedPlace = $maskedItem['place'] ?? [];
+$itemMasked = !empty($maskedPlace['is_blurred'])
+	&& ($maskedPlace['address'] ?? 'x') === ''
+	&& ($maskedPlace['google_place_id'] ?? 'x') === ''
+	&& ($maskedItem['custom_title'] ?? '') === '宿泊先（周辺エリア）';
+ym_test_assert($itemMasked, 'mask_plan_private_locations_for_public masks private lodging item address/place_id/title');
 
 // 4. NGワード正規化・誤爆防止検証
 $norm = YM_API::normalize_for_ng_check('  テ ス ト　ＡＢＣ  ');
