@@ -9970,13 +9970,13 @@
 
 		const buildCtaGroup = (isBottom = false) => {
 			if (fromMap) {
+				if (isBottom || isLoggedIn) return '';
 				return `
 					<div class="ym-welcome-cta-group">
-						<button type="button" class="ym-btn-primary ym-welcome-btn-main" data-welcome-action="enter-map">マップへ戻る</button>
-						${!isBottom ? (isLoggedIn
-							? '<button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="open-mypage">マイページを開く</button>'
-							: '<div class="ym-welcome-cta-row"><button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="register">10秒で新規作成</button><button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="login">ログイン</button></div>'
-						) : ''}
+						<div class="ym-welcome-cta-row">
+							<button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="register">10秒で新規作成</button>
+							<button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="login">ログイン</button>
+						</div>
 					</div>
 				`;
 			}
@@ -9984,7 +9984,6 @@
 				return `
 					<div class="ym-welcome-cta-group">
 						<button type="button" class="ym-btn-primary ym-welcome-btn-main" data-welcome-action="enter-map">マップをひらく</button>
-						${!isBottom ? '<button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="open-mypage">マイページを開く</button>' : ''}
 					</div>
 				`;
 			}
@@ -10013,9 +10012,27 @@
 					<div class="ym-welcome-hero-intro">
 						<p class="ym-welcome-hero-concept">『ずっと真夜中でいいのに。』Hall Tour 2027「アピクラ電機」（全23会場）に遠征する人・地元勢のための、お店探しと旅のしおり共有マップです。</p>
 						<ul class="ym-welcome-pillars">
-							<li class="ym-welcome-pillar-item"><span class="ym-welcome-pillar-icon" aria-hidden="true">${iconMapPin}</span><span><strong>お店を探す：</strong>会場や宿泊エリア周辺のカフェ・ご飯屋さんを地図から探せます。</span></li>
-							<li class="ym-welcome-pillar-item"><span class="ym-welcome-pillar-icon" aria-hidden="true">${iconShiori}</span><span><strong>旅のしおりを作る：</strong>行きたい場所を時間枠に並べて、地図・PDF・カレンダーで当日持ち歩けます。</span></li>
-							<li class="ym-welcome-pillar-item"><span class="ym-welcome-pillar-icon" aria-hidden="true">${iconQuestion}</span><span><strong>地元勢に聞く・教える：</strong>終演後のご飯や移動の相談を募集したり、おすすめ店を教え合えます。</span></li>
+							<li class="ym-welcome-pillar-item">
+								<span class="ym-welcome-pillar-icon" aria-hidden="true">${iconMapPin}</span>
+								<div class="ym-welcome-pillar-body">
+									<div class="ym-welcome-pillar-title">お店を探す</div>
+									<p class="ym-welcome-pillar-desc">会場や宿泊エリア周辺のカフェ・ご飯屋さんを地図から探せます。</p>
+								</div>
+							</li>
+							<li class="ym-welcome-pillar-item">
+								<span class="ym-welcome-pillar-icon" aria-hidden="true">${iconShiori}</span>
+								<div class="ym-welcome-pillar-body">
+									<div class="ym-welcome-pillar-title">旅のしおりを作る</div>
+									<p class="ym-welcome-pillar-desc">行きたい場所を時間枠に並べて、地図・PDF・カレンダーで当日持ち歩けます。</p>
+								</div>
+							</li>
+							<li class="ym-welcome-pillar-item">
+								<span class="ym-welcome-pillar-icon" aria-hidden="true">${iconQuestion}</span>
+								<div class="ym-welcome-pillar-body">
+									<div class="ym-welcome-pillar-title">地元勢に聞く・教える</div>
+									<p class="ym-welcome-pillar-desc">終演後のご飯や移動の相談を募集したり、おすすめ店を教え合えます。</p>
+								</div>
+							</li>
 						</ul>
 						<p class="ym-welcome-hero-easy">見るだけ・お店探し・投稿は登録不要です。まずは地図を眺めるだけでも使えます。</p>
 					</div>
@@ -10031,10 +10048,24 @@
 
 				<section id="ym-welcome-sec-basics" class="ym-welcome-section">
 					<h2 class="ym-welcome-h2">1. 基本（まずはここから）</h2>
-					<ul class="ym-welcome-plain-list">
-						<li><strong>登録不要：</strong>閲覧・検索・お助け募集やおすすめスポットの投稿。</li>
-						<li><strong>10秒登録（メアド不要・<code>yorimichi_</code> ID発行）：</strong>マイしおり作成・保存・いいね・複数端末管理。</li>
-					</ul>
+					<table class="ym-welcome-auth-table" aria-label="登録なしと10秒登録の機能比較">
+						<thead>
+							<tr>
+								<th>できること</th>
+								<th>登録なし</th>
+								<th>10秒登録</th>
+							</tr>
+						</thead>
+						<tbody>
+							<tr><td>地図を見る・お店を探す・絞り込む</td><td>○</td><td>○</td></tr>
+							<tr><td>お助け募集の投稿・回答、スポット登録</td><td>○</td><td>○</td></tr>
+							<tr><td>公開されている旅のしおりを見る</td><td>○</td><td>○</td></tr>
+							<tr><td>自分の旅のしおり作成・編集・非公開管理</td><td>—</td><td>○</td></tr>
+							<tr><td>お店や募集の保存（候補連携）・いいね</td><td>—</td><td>○</td></tr>
+							<tr><td>複数端末での引き継ぎ・自分の投稿管理</td><td>—</td><td>○</td></tr>
+						</tbody>
+					</table>
+					<p class="ym-welcome-auth-note">※ 10秒登録はメールアドレス不要・<code>yorimichi_</code> IDの発行のみで利用できます。</p>
 					<ul class="ym-welcome-legend-rows">
 						<li class="ym-welcome-legend-row">
 							<span class="ym-welcome-legend-sample"><span class="ym-welcome-fab-chip" aria-hidden="true">${iconFabPlus}</span></span>
@@ -11156,8 +11187,6 @@
 					openAuthModal('login');
 				} else if (act === 'enter-map') {
 					await exitWelcomeView();
-				} else if (act === 'open-mypage') {
-					await enterMypageView(true);
 				}
 			});
 		}
