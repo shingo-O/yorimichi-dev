@@ -31,9 +31,15 @@
 			ARROW_DOWN_SVG,
 			PRINT_DOC_SVG,
 			isVenueLocationShioriItem,
-			getShioriItemDayNumber,
-			getShioriDayDateIso,
-			getShioriDayLabel
+			getShioriItemGenreLabel,
+			isProtectedLiveScheduleItem,
+			latLngToWorldPixel,
+			buildGoogleMapsSearchUrl,
+			buildGoogleMapsFullRouteUrl,
+			WEEKDAY_JA,
+			getTodayJstIso,
+			getPlanDayIso,
+			flushActiveShioriEdits
 		} = deps;
 
 	const CLIENT_OS_ORDER = ['ios', 'android', 'windows', 'macos'];

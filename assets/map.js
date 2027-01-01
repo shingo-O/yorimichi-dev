@@ -2704,9 +2704,15 @@
 			ARROW_DOWN_SVG,
 			PRINT_DOC_SVG,
 			isVenueLocationShioriItem,
-			getShioriItemDayNumber,
-			getShioriDayDateIso,
-			getShioriDayLabel
+			getShioriItemGenreLabel,
+			isProtectedLiveScheduleItem,
+			latLngToWorldPixel,
+			buildGoogleMapsSearchUrl,
+			buildGoogleMapsFullRouteUrl,
+			WEEKDAY_JA,
+			getTodayJstIso,
+			getPlanDayIso,
+			flushActiveShioriEdits
 		});
 		return ymExportToolsCache;
 	}
