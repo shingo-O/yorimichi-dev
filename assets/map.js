@@ -2796,7 +2796,10 @@
 					</div>
 					<div id="ym-mini-help-body" class="ym-mini-help-body"></div>
 					<div class="ym-mini-help-footer">
-						<button type="button" id="ym-mini-help-open-guide-btn" class="ym-mini-help-guide-link">詳しい使い方を見る</button>
+						<div class="ym-mini-help-footer-links">
+							<button type="button" id="ym-mini-help-try-guide-btn" class="ym-btn-secondary ym-mini-help-try-btn" hidden>操作ガイドを試す</button>
+							<button type="button" id="ym-mini-help-open-guide-btn" class="ym-mini-help-guide-link">詳しい使い方を見る</button>
+						</div>
 						<button type="button" class="ym-btn-secondary" data-close-modal="ym-mini-help-modal" style="padding:7px 14px; font-size:12.5px;">閉じる</button>
 					</div>
 				</div>
@@ -3457,6 +3460,7 @@
 		const titleEl = document.getElementById('ym-mini-help-title');
 		const bodyEl = document.getElementById('ym-mini-help-body');
 		const guideBtn = document.getElementById('ym-mini-help-open-guide-btn');
+		const tryGuideBtn = document.getElementById('ym-mini-help-try-guide-btn');
 		if (!item || !modal || !titleEl || !bodyEl) return;
 		titleEl.textContent = item.title;
 		const rows = typeof item.getItems === 'function' ? item.getItems() : [];
@@ -3468,6 +3472,14 @@
 		`).join('')}</ul>`;
 		if (guideBtn) {
 			guideBtn.dataset.welcomeSection = item.welcomeSection || 'basics';
+		}
+		if (tryGuideBtn) {
+			let purpose = '';
+			if (key === 'map') purpose = 'spots';
+			else if (key === 'questions') purpose = 'questions';
+			else if (key === 'shiori') purpose = isShioriEditing() ? 'shiori_edit' : 'plans';
+			tryGuideBtn.hidden = !purpose;
+			tryGuideBtn.dataset.guidePurpose = purpose;
 		}
 		modal.classList.add('open');
 	}
@@ -10128,6 +10140,10 @@
 		questions: {
 			selector: '#ym-shared-search-input, #ym-panel-content',
 			text: '終演後のご飯や移動の相談を見たり、気になった募集を保存できます'
+		},
+		shiori_edit: {
+			selector: '#ym-shiori-edit-candidates-fab, #ym-time-calendar',
+			text: '右下の「候補一覧」からお店を選び、入れたい時間枠をタップして配置できます'
 		}
 	};
 
@@ -10234,16 +10250,43 @@
 		const miniVenueSeqPinSvg = '<svg width="20" height="26" viewBox="0 0 28 36" aria-hidden="true"><path d="M14 1C7.373 1 2 6.373 2 13c0 8.5 12 21.5 12 21.5S26 21.5 26 13c0-6.627-5.373-12-12-12z" fill="#5CC8B2" stroke="#f7f7f7" stroke-width="2"/><text x="14" y="16.5" text-anchor="middle" font-size="11" font-weight="700" fill="#f7f7f7">2</text></svg>';
 		const miniDetailPinSvg = '<svg width="20" height="26" viewBox="0 0 28 36" aria-hidden="true"><path d="M14 1C7.373 1 2 6.373 2 13c0 8.5 12 21.5 12 21.5S26 21.5 26 13c0-6.627-5.373-12-12-12z" fill="#dc2626" stroke="#f7f7f7" stroke-width="2"/><circle cx="14" cy="13" r="4.2" fill="#f7f7f7"/></svg>';
 
+		const buildPurposeButtonsHtml = (includeFreeBtn = true) => `
+			<div class="ym-welcome-purpose-list" aria-label="目的から始める">
+				<button type="button" class="ym-welcome-purpose-btn is-spots" data-welcome-purpose="spots">
+					<span class="ym-welcome-purpose-title">おすすめスポットを探す</span>
+					<span class="ym-welcome-purpose-sub">会場周辺のカフェやご飯屋さんを地図から探せます</span>
+				</button>
+				<button type="button" class="ym-welcome-purpose-btn is-plans" data-welcome-purpose="plans">
+					<span class="ym-welcome-purpose-title">旅のしおりを見る・真似する</span>
+					<span class="ym-welcome-purpose-sub">みんなの遠征プランを見たり、コピーして自分の予定にできます</span>
+				</button>
+				<button type="button" class="ym-welcome-purpose-btn is-questions" data-welcome-purpose="questions">
+					<span class="ym-welcome-purpose-title">地元勢の相談・回答を見る</span>
+					<span class="ym-welcome-purpose-sub">終演後のご飯や移動の相談・おすすめ回答を見られます</span>
+				</button>
+				${includeFreeBtn ? `
+					<button type="button" class="ym-welcome-purpose-btn is-free" data-welcome-purpose="free">
+						<span class="ym-welcome-purpose-title">とりあえず地図をひらく</span>
+						<span class="ym-welcome-purpose-sub">ガイドなしでそのまま地図画面へ</span>
+					</button>
+				` : ''}
+			</div>
+		`;
+
 		const buildCtaGroup = (isBottom = false) => {
 			if (fromMap) {
-				if (isBottom || isLoggedIn) return '';
+				if (isBottom) return '';
 				return `
-					<div class="ym-welcome-cta-group">
-						<div class="ym-welcome-cta-row">
-							<button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="register">10秒で新規作成</button>
-							<button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="login">ログイン</button>
+					<div class="ym-welcome-guide-heading">操作ガイドを試す</div>
+					${buildPurposeButtonsHtml(false)}
+					${!isLoggedIn ? `
+						<div class="ym-welcome-cta-group" style="margin-top:10px;">
+							<div class="ym-welcome-cta-row">
+								<button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="register">10秒で新規作成</button>
+								<button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="login">ログイン</button>
+							</div>
 						</div>
-					</div>
+					` : ''}
 				`;
 			}
 			if (isBottom) {
@@ -10254,24 +10297,7 @@
 				`;
 			}
 			return `
-				<div class="ym-welcome-purpose-list" aria-label="目的から始める">
-					<button type="button" class="ym-welcome-purpose-btn is-spots" data-welcome-purpose="spots">
-						<span class="ym-welcome-purpose-title">おすすめスポットを探す</span>
-						<span class="ym-welcome-purpose-sub">会場周辺のカフェやご飯屋さんを地図から探せます</span>
-					</button>
-					<button type="button" class="ym-welcome-purpose-btn is-plans" data-welcome-purpose="plans">
-						<span class="ym-welcome-purpose-title">旅のしおりを見る・真似する</span>
-						<span class="ym-welcome-purpose-sub">みんなの遠征プランを見たり、コピーして自分の予定にできます</span>
-					</button>
-					<button type="button" class="ym-welcome-purpose-btn is-questions" data-welcome-purpose="questions">
-						<span class="ym-welcome-purpose-title">地元勢の相談・回答を見る</span>
-						<span class="ym-welcome-purpose-sub">終演後のご飯や移動の相談・おすすめ回答を見られます</span>
-					</button>
-					<button type="button" class="ym-welcome-purpose-btn is-free" data-welcome-purpose="free">
-						<span class="ym-welcome-purpose-title">とりあえず地図をひらく</span>
-						<span class="ym-welcome-purpose-sub">ガイドなしでそのまま地図画面へ</span>
-					</button>
-				</div>
+				${buildPurposeButtonsHtml(true)}
 				${!isLoggedIn ? `
 					<div class="ym-welcome-cta-group" style="margin-top:10px;">
 						<div class="ym-welcome-cta-row">
@@ -11230,31 +11256,6 @@
 
 		document.getElementById('ym-cluster-list-panel').addEventListener('click', e => {
 			if (e.target.closest('[data-close-cluster-list]')) {
-				e.preventDefault();
-				e.stopPropagation();
-				closeExpandedCluster();
-				return;
-			}
-			const detailBtn = e.target.closest('[data-open-cluster-member-detail]');
-			if (detailBtn) {
-				e.preventDefault();
-				e.stopPropagation();
-				selectExpandedClusterMember(detailBtn.dataset.openClusterMemberDetail, { openDetail: true });
-				return;
-			}
-			const rowBtn = e.target.closest('[data-select-cluster-member]');
-			if (rowBtn) {
-				e.preventDefault();
-				e.stopPropagation();
-				selectExpandedClusterMember(rowBtn.dataset.selectClusterMember, { openDetail: false });
-			}
-		});
-
-		document.getElementById('ym-selected-spot-drawer').addEventListener('click', async e => {
-			if (e.target.id === 'ym-close-spot-drawer') {
-				closeMainSpotDrawer();
-				return;
-			}
 			const selectVenueBtn = e.target.closest('[data-drawer-select-venue]');
 			if (selectVenueBtn) {
 				const vid = Number(selectVenueBtn.dataset.drawerSelectVenue || 0);
@@ -11703,6 +11704,23 @@
 			}
 			if (e.target && e.target.id === 'ym-mini-help-modal') {
 				e.target.classList.remove('open');
+				return;
+			}
+			if (e.target && e.target.id === 'ym-mini-help-try-guide-btn') {
+				const purpose = String(e.target.dataset.guidePurpose || '').trim();
+				const mh = document.getElementById('ym-mini-help-modal');
+				if (mh) mh.classList.remove('open');
+				if (state.candidateSheetOpen) {
+					closeCandidateBottomSheet({ resetReopenFlag: false });
+				}
+				if ((purpose === 'spots' || purpose === 'plans' || purpose === 'questions') && state.activeTab !== purpose) {
+					state.activeTab = purpose;
+					syncTabButtons();
+					renderActivePanel();
+				}
+				if (purpose) {
+					requestAnimationFrame(() => startLightGuide(purpose));
+				}
 				return;
 			}
 			if (e.target && e.target.id === 'ym-mini-help-open-guide-btn') {

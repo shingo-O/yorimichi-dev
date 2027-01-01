@@ -1805,6 +1805,13 @@ body.ym-map-expanded #ym-active-shiori-dock-wrap {
 	gap: 10px;
 }
 
+.ym-welcome-guide-heading {
+	margin: 0 0 6px;
+	font-size: 12px;
+	font-weight: 700;
+	color: #666666;
+}
+
 .ym-welcome-purpose-list {
 	display: flex;
 	flex-direction: column;
@@ -2638,9 +2645,23 @@ body.ym-map-expanded #ym-active-shiori-dock-wrap {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: 10px;
+	flex-wrap: wrap;
+	gap: 8px 10px;
 	padding-top: 10px;
 	border-top: 1px solid #dddddd;
+}
+
+.ym-mini-help-footer-links {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.ym-mini-help-try-btn {
+	padding: 6px 10px;
+	font-size: 12px;
+	line-height: 1.25;
 }
 
 .ym-mini-help-guide-link {
