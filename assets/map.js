@@ -11336,6 +11336,25 @@
 					{ k: 'dining', label: 'ご飯・居酒屋' },
 					{ k: 'sightseeing', label: '観光・暇つぶし' }
 				];
+				const timeOpts = Object.entries(TIME_SLOTS)
+					.map(([k, tv]) => `<option value="${k}" ${k === q.time_slot ? 'selected' : ''}>${escapeHtml(tv.label)}</option>`)
+					.join('');
+				openMypageEditModal({
+					title: 'お助け募集の編集',
+					bodyHtml: `
+						<p class="ym-required-legend"><span class="ym-required-mark" aria-hidden="true">*</span> は必須項目です</p>
+						<div style="font-size:11.5px; color:var(--ym-color-text-muted);">会場: <strong>${escapeHtml(venueLabel)}</strong>（変更不可）</div>
+						<div>
+							<label class="ym-label">タイトル<span class="ym-required-mark" aria-hidden="true">*</span></label>
+							<input type="text" id="ym-mp-edit-q-title" class="ym-input" maxlength="60" value="${escapeHtml(q.title || '')}" required>
+						</div>
+						<div>
+							<label class="ym-label"><span class="ym-label-main">希望内容</span><span class="ym-label-sub">任意・140字以内</span></label>
+							<textarea id="ym-mp-edit-q-body" class="ym-textarea" rows="3" maxlength="140">${escapeHtml(q.body || '')}</textarea>
+						</div>
+						<div>
+							<label class="ym-label"><span class="ym-label-main">主ジャンル</span><span class="ym-label-sub">1つ選択</span></label>
+							<div class="ym-cat-radio-grid">
 								${mainCats.map(c => `<label class="ym-cat-radio-card"><input type="radio" name="ym-mp-edit-q-cat" value="${c.k}" ${mainCat === c.k ? 'checked' : ''}><span>${escapeHtml(c.label)}</span></label>`).join('')}
 							</div>
 							<label class="ym-local-food-bar">
