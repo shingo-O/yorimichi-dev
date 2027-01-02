@@ -6570,6 +6570,19 @@ body.ym-map-expanded #ym-active-shiori-dock-wrap {
 	padding-left: 6px;
 	padding-right: 20px;
 	font-size: 12px;
+	color: #333333;
+}
+
+.ym-q-cond-grid-3 .ym-select:invalid {
+	color: #666666;
+}
+
+.ym-q-cond-grid-3 .ym-select option {
+	color: #333333;
+}
+
+.ym-q-cond-grid-3 .ym-select option[value=""] {
+	color: #666666;
 }
 
 .ym-modal .ym-push-btn:disabled:not(.selected) {

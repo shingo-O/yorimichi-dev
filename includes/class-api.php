@@ -883,11 +883,29 @@ class YM_API {
 			return self::rate_limit_error( $day_wait, '本日の募集投稿上限に達しました。時間をおいてからお試しください。' );
 		}
 
-		$venue_id   = absint( $params['venue_id'] ?? 0 );
-		$category   = YM_Config::normalize_category( (string) ( $params['category'] ?? 'ramen' ) );
-		$time_slot  = YM_Config::normalize_time_slot( (string) ( $params['time_slot'] ?? 'before_live' ) );
-		$party_size = sanitize_key( (string) ( $params['party_size'] ?? 'solo' ) );
-		$transport  = sanitize_key( (string) ( $params['transport'] ?? 'walk' ) );
+		$venue_id       = absint( $params['venue_id'] ?? 0 );
+		$category       = YM_Config::normalize_category( (string) ( $params['category'] ?? 'ramen' ) );
+		$raw_time_slot  = sanitize_key( (string) ( $params['time_slot'] ?? '' ) );
+		$raw_party_size = sanitize_key( (string) ( $params['party_size'] ?? '' ) );
+		$raw_transport  = sanitize_key( (string) ( $params['transport'] ?? '' ) );
+
+		$missing_conds = array();
+		if ( '' === $raw_time_slot || ! array_key_exists( $raw_time_slot, YM_Config::TIME_SLOTS ) ) {
+			$missing_conds[] = '時間帯';
+		}
+		if ( ! in_array( $raw_party_size, array( 'solo', 'pair', 'group' ), true ) ) {
+			$missing_conds[] = '人数';
+		}
+		if ( ! in_array( $raw_transport, array( 'walk', 'car' ), true ) ) {
+			$missing_conds[] = '移動手段';
+		}
+		if ( ! empty( $missing_conds ) ) {
+			return new WP_Error( 'invalid_input', '条件（' . implode( '・', $missing_conds ) . '）を選択してください。', array( 'status' => 400 ) );
+		}
+
+		$time_slot  = YM_Config::normalize_time_slot( $raw_time_slot );
+		$party_size = $raw_party_size;
+		$transport  = $raw_transport;
 		$is_urgent  = ! empty( $params['is_urgent'] ) ? 1 : 0;
 		$title      = mb_substr( sanitize_text_field( (string) ( $params['title'] ?? '' ) ), 0, 60 );
 		$body       = mb_substr( sanitize_textarea_field( (string) ( $params['body'] ?? '' ) ), 0, 140 );

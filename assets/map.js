@@ -2120,15 +2120,18 @@
 							</label>
 						</div>
 						<div class="ym-form-group">
-							<label class="ym-label"><span class="ym-label-main">条件</span><span class="ym-label-sub">時間帯・人数・移動手段</span></label>
+							<label class="ym-label"><span class="ym-label-main">条件<span class="ym-required-mark" aria-hidden="true">*</span></span><span class="ym-label-sub">時間帯・人数・移動手段</span></label>
 							<div class="ym-q-cond-grid-3">
-								<select id="ym-q-time" class="ym-select" aria-label="時間帯">
-									${Object.entries(TIME_SLOTS).map(([k, v]) => `<option value="${k}" ${k === 'before_live' ? 'selected' : ''}>${v.shortLabel}</option>`).join('')}
+								<select id="ym-q-time" class="ym-select" aria-label="時間帯" required>
+									<option value="" selected disabled>時間帯</option>
+									${Object.entries(TIME_SLOTS).map(([k, v]) => `<option value="${k}">${v.shortLabel}</option>`).join('')}
 								</select>
-								<select id="ym-q-party" class="ym-select" aria-label="人数">
+								<select id="ym-q-party" class="ym-select" aria-label="人数" required>
+									<option value="" selected disabled>人数</option>
 									${Object.entries(PARTY_LABELS).map(([k, label]) => `<option value="${k}">${label}</option>`).join('')}
 								</select>
-								<select id="ym-q-transport" class="ym-select" aria-label="移動手段">
+								<select id="ym-q-transport" class="ym-select" aria-label="移動手段" required>
+									<option value="" selected disabled>移動手段</option>
 									${Object.entries(TRANSPORT_LABELS).map(([k, label]) => `<option value="${k}">${label}</option>`).join('')}
 								</select>
 							</div>
@@ -8226,12 +8229,25 @@
 
 		document.getElementById('ym-question-form').addEventListener('submit', async e => {
 			e.preventDefault();
+			const timeSel = document.getElementById('ym-q-time');
+			const partySel = document.getElementById('ym-q-party');
+			const transportSel = document.getElementById('ym-q-transport');
+			const requiredConds = [
+				{ el: timeSel, label: '時間帯' },
+				{ el: partySel, label: '人数' },
+				{ el: transportSel, label: '移動手段' }
+			];
+			const missingConds = requiredConds.filter(c => !c.el || !String(c.el.value || '').trim());
+			if (missingConds.length > 0) {
+				showToast(`${missingConds.map(c => c.label).join('・')}を選択してください`, true);
+				if (missingConds[0].el) missingConds[0].el.focus();
+				return;
+			}
 			const catRadio = document.querySelector('#ym-q-cat-grid input[name="ym-q-cat"]:checked');
 			const pickedMain = catRadio ? String(catRadio.value || '') : '';
 			const isLocalOn = Boolean(document.getElementById('ym-q-local-food') && document.getElementById('ym-q-local-food').checked);
 			const finalCategory = (pickedMain === '' && isLocalOn) ? 'local_food' : (pickedMain || 'other');
 			const alsoLocalFood = Boolean(pickedMain !== '' && isLocalOn);
-			const timeSel = document.getElementById('ym-q-time');
 			const submitBtn = e.target.querySelector('button[type="submit"]');
 			const qVenueId = Number(document.getElementById('ym-q-venue').value || 0);
 			const qTitle = document.getElementById('ym-q-title').value.trim();
@@ -8245,9 +8261,9 @@
 							venue_id: qVenueId,
 							category: finalCategory,
 							also_local_food: alsoLocalFood,
-							time_slot: timeSel ? timeSel.value : 'before_live',
-							party_size: document.getElementById('ym-q-party').value,
-							transport: document.getElementById('ym-q-transport').value,
+							time_slot: timeSel.value,
+							party_size: partySel.value,
+							transport: transportSel.value,
 							title: qTitle,
 							body: document.getElementById('ym-q-body').value.trim(),
 							is_urgent: document.getElementById('ym-q-urgent').checked ? 1 : 0,
