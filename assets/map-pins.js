@@ -425,6 +425,9 @@
 			};
 			syncSelectedMapPinUi();
 			if (openDetail && typeof entry.marker._ymOnClick === 'function') {
+				state.expandedClusterId = null;
+				state.expandedClusterSelectedKey = '';
+				state.expandedClusterMembers = [];
 				const panelEl = document.getElementById('ym-cluster-list-panel');
 				if (panelEl) panelEl.hidden = true;
 				entry.marker._ymOnClick();

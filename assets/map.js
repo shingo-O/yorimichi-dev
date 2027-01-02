@@ -3046,6 +3046,26 @@
 		syncSelectedMapPinUi();
 	}
 
+	function focusSpotDetailOnMap(spot, options = {}) {
+		if (!spot) return;
+		state.expandedClusterId = null;
+		state.expandedClusterSelectedKey = '';
+		state.expandedClusterMembers = [];
+		state.selectedPin = { type: 'spot', id: Number(spot.id) };
+		setSpotDetailFocusState(spot);
+		if (state.mainMap && !state.mapCollapsed) {
+			applyMainMapPinClustering();
+			syncSelectedMapPinUi();
+			if (options.waitForLayout) {
+				requestAnimationFrame(() => focusMapOnSpotWithVenue(spot));
+			} else {
+				focusMapOnSpotWithVenue(spot);
+			}
+		} else {
+			state.mainMapClusterDirty = true;
+		}
+	}
+
 	function showMainSpotDrawer(spot) {
 		const drawer = document.getElementById('ym-selected-spot-drawer');
 		if (!drawer || !spot) return;
@@ -3125,12 +3145,8 @@
 			</div>
 		`;
 		drawer.classList.add('open');
-		state.selectedPin = { type: 'spot', id: Number(spot.id) };
-		setSpotDetailFocusState(spot);
-		applyMainMapPinClustering();
-		syncSelectedMapPinUi();
 		// ドロワー描画後の正確な高さで下部パディングを算出して会場との2点フィットを実行する
-		requestAnimationFrame(() => focusMapOnSpotWithVenue(spot));
+		focusSpotDetailOnMap(spot, { waitForLayout: true });
 	}
 
 	async function showMainPoiDrawer(detail) {
@@ -5642,6 +5658,10 @@
 				syncTabButtons();
 				await refreshMainMapPins();
 				renderActivePanel();
+				const jumpedSpot = getSpotById(sid);
+				if (jumpedSpot) {
+					focusSpotDetailOnMap(jumpedSpot, { waitForLayout: false });
+				}
 				setTimeout(() => {
 					const cardEl = document.querySelector(`[data-open-spot-card="${sid}"]`);
 					if (cardEl) cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -7074,11 +7094,8 @@
 				closeMainSpotDrawer();
 				const s = getSpotById(sid);
 				if (s && state.expandedSpotId === sid) {
-					const mapVisible = await ensureMapVisible({ openMapIfCollapsed: false });
-					if (mapVisible && state.mainMap && s.lat && s.lng) {
-						state.mainMap.panTo({ lat: Number(s.lat), lng: Number(s.lng) });
-						state.mainMap.setZoom(16);
-					}
+					await ensureMapVisible({ openMapIfCollapsed: false });
+					focusSpotDetailOnMap(s, { waitForLayout: false });
 				}
 				renderActivePanel();
 				return;
@@ -7090,11 +7107,8 @@
 				const s = getSpotById(Number(focusCard.dataset.focusSpotCard));
 				if (s) {
 					closeMainSpotDrawer();
-					const mapVisible = await ensureMapVisible({ openMapIfCollapsed: false });
-					if (mapVisible && state.mainMap && s.lat && s.lng) {
-						state.mainMap.panTo({ lat: Number(s.lat), lng: Number(s.lng) });
-						state.mainMap.setZoom(16);
-					}
+					await ensureMapVisible({ openMapIfCollapsed: false });
+					focusSpotDetailOnMap(s, { waitForLayout: false });
 				}
 				return;
 			}
