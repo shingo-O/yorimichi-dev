@@ -2602,7 +2602,8 @@
 			CAL_CHECK_SVG,
 			PRINT_DOC_SVG,
 			EYE_OPEN_SVG,
-			EYE_CLOSED_SVG
+			EYE_CLOSED_SVG,
+			enterWelcomeView
 		});
 		return ymWelcomeLegalToolsCache;
 	}

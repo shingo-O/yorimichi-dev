@@ -19,10 +19,18 @@
 			CAL_CHECK_SVG,
 			PRINT_DOC_SVG,
 			EYE_OPEN_SVG,
-			EYE_CLOSED_SVG
+			EYE_CLOSED_SVG,
+			enterWelcomeView
 		} = deps;
 
 		const WELCOME_SECTION_IDS = ['basics', 'map', 'shiori', 'privacy'];
+
+		const LIGHT_GUIDE_COURSE_TITLES = {
+			spots: 'おすすめスポットを探す',
+			plans: '旅のしおりを見る・真似する',
+			questions: 'お助け募集・回答を使う',
+			shiori_edit: '旅のしおりを編集する'
+		};
 
 		const LIGHT_GUIDE_STEPS = {
 			spots: [
@@ -67,16 +75,29 @@
 			],
 			questions: [
 				{
-					targetSelector: '#ym-shared-search-input, #ym-panel-content',
+					targetSelector: '#ym-venue-select',
 					placement: 'below',
+					completeEvent: 'change',
+					message: 'まずは参加する会場をここで切り替えられます。選んだ会場周辺のお助け募集やおすすめスポットが表示されます。'
+				},
+				{
+					targetSelector: '#ym-filter-collapsible, #ym-toggle-filter-btn',
+					placement: 'below',
+					autoExpandFilter: true,
 					completeEvent: 'input',
-					message: '気になる条件で地元勢の相談や回答を探せます'
+					message: 'キーワードや種類・時間などの条件で、自分の状況に合う募集だけを絞り込んで探せます。'
+				},
+				{
+					targetSelector: '#ym-panel-content .ym-q-card, #ym-panel-content',
+					placement: 'auto',
+					completeEvent: 'click',
+					message: '気になる募集をタップして地元民の回答を確認できます。保存しておくと「旅のしおり」の候補にも自動で入ります。'
 				},
 				{
 					targetSelector: '#ym-fab-toggle',
 					placement: 'above',
 					completeEvent: 'click',
-					message: '右下の「＋」から新しくお助け募集を投稿できます'
+					message: '見つからないときは右下の「＋」から、時間帯・人数・移動手段を選んで地元民や遠征民へ気軽に募集を出せます。'
 				}
 			],
 			shiori_edit: [
@@ -124,11 +145,13 @@
 
 		let activeLightGuideTargetEl = null;
 		let activeLightGuideConfig = null;
+		let activeLightGuidePurpose = '';
 		let activeLightGuideSteps = [];
 		let activeLightGuideIndex = 0;
 		let activeLightGuideRafId = 0;
 		let activeLightGuideAdvanceTimer = 0;
 		let activeLightGuideDoneTimer = 0;
+		let activeLightGuideScrollTimer = 0;
 		let activeLightGuideRepositionHandler = null;
 		let activeLightGuideTargetCleanup = null;
 
@@ -482,6 +505,10 @@
 				clearTimeout(activeLightGuideDoneTimer);
 				activeLightGuideDoneTimer = 0;
 			}
+			if (activeLightGuideScrollTimer) {
+				clearTimeout(activeLightGuideScrollTimer);
+				activeLightGuideScrollTimer = 0;
+			}
 			if (activeLightGuideRepositionHandler) {
 				window.removeEventListener('scroll', activeLightGuideRepositionHandler, true);
 				window.removeEventListener('resize', activeLightGuideRepositionHandler);
@@ -489,6 +516,7 @@
 			}
 			detachActiveLightGuideTarget();
 			activeLightGuideConfig = null;
+			activeLightGuidePurpose = '';
 			activeLightGuideSteps = [];
 			activeLightGuideIndex = 0;
 			const bar = document.getElementById('ym-light-guide-bar');
@@ -511,6 +539,20 @@
 				if (!e.target) return;
 				if (e.target.closest('#ym-light-guide-close')) {
 					clearLightGuide();
+					return;
+				}
+				if (e.target.closest('#ym-light-guide-prev')) {
+					if (activeLightGuideIndex > 0) {
+						activeLightGuideIndex -= 1;
+						renderActiveLightGuideStep();
+					}
+					return;
+				}
+				if (e.target.closest('#ym-light-guide-others')) {
+					clearLightGuide();
+					if (typeof enterWelcomeView === 'function') {
+						enterWelcomeView(true);
+					}
 					return;
 				}
 				if (e.target.closest('#ym-light-guide-next')) {
@@ -549,18 +591,46 @@
 			detachActiveLightGuideTarget();
 			const step = activeLightGuideSteps[activeLightGuideIndex];
 			const total = activeLightGuideSteps.length;
+			const isFirst = activeLightGuideIndex === 0;
 			const isLast = activeLightGuideIndex === total - 1;
+			const courseTitle = LIGHT_GUIDE_COURSE_TITLES[activeLightGuidePurpose] || '操作ガイド';
 			activeLightGuideConfig = step;
+
+			// 絞り込みパネルが折りたたまれている場合は、絞り込みステップ表示時に自動展開して対象を視認可能にする
+			if (step.autoExpandFilter) {
+				const filterPanel = document.getElementById('ym-filter-collapsible');
+				const filterToggleBtn = document.getElementById('ym-toggle-filter-btn');
+				if (filterPanel && filterToggleBtn && !filterPanel.classList.contains('open')) {
+					filterToggleBtn.click();
+				}
+			}
+
+			const dotsHtml = Array.from({ length: total }, (_, idx) => {
+				const cls = idx === activeLightGuideIndex ? 'is-active' : (idx < activeLightGuideIndex ? 'is-done' : '');
+				return `<span class="ym-light-guide-dot ${cls}" aria-hidden="true"></span>`;
+			}).join('');
 
 			const bar = ensureLightGuideBarEl();
 			bar.innerHTML = `
 				<span class="ym-light-guide-arrow" aria-hidden="true">${GUIDE_ARROW_UP_SVG}</span>
-				<span class="ym-light-guide-badge">${activeLightGuideIndex + 1}/${total}</span>
-				<span class="ym-light-guide-text">${escapeHtml(step.message)}</span>
-				<span class="ym-light-guide-actions">
-					<button type="button" id="ym-light-guide-next" class="ym-light-guide-next">${isLast ? '完了' : '次へ'}</button>
-					<button type="button" id="ym-light-guide-close" class="ym-light-guide-close" aria-label="ガイドを閉じる">閉じる</button>
-				</span>
+				<div class="ym-light-guide-head">
+					<span class="ym-light-guide-course">${escapeHtml(courseTitle)}</span>
+					<span class="ym-light-guide-progress">
+						<span class="ym-light-guide-badge">${activeLightGuideIndex + 1} / ${total}</span>
+						<span class="ym-light-guide-dots">${dotsHtml}</span>
+					</span>
+				</div>
+				<div class="ym-light-guide-text">${escapeHtml(step.message)}</div>
+				<div class="ym-light-guide-footer">
+					<span class="ym-light-guide-actions-left">
+						<button type="button" id="ym-light-guide-close" class="ym-light-guide-close" aria-label="ガイドを終了">終了</button>
+						${isLast ? '<button type="button" id="ym-light-guide-others" class="ym-light-guide-others">他のチュートリアルを見る</button>' : ''}
+					</span>
+					<span class="ym-light-guide-actions">
+						${!isFirst ? '<button type="button" id="ym-light-guide-prev" class="ym-light-guide-prev">戻る</button>' : ''}
+						<button type="button" id="ym-light-guide-next" class="ym-light-guide-next">${isLast ? '完了して使う' : '次へ'}</button>
+					</span>
+				</div>
 			`;
 			bar.classList.add('open');
 
@@ -583,8 +653,13 @@
 
 				const rect = targetEl.getBoundingClientRect();
 				const vh = window.innerHeight || document.documentElement.clientHeight || 640;
-				if (rect.bottom < 0 || rect.top > vh) {
-					targetEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+				if (rect.top < 16 || rect.bottom > vh - 16) {
+					targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+					if (activeLightGuideScrollTimer) clearTimeout(activeLightGuideScrollTimer);
+					activeLightGuideScrollTimer = setTimeout(() => {
+						activeLightGuideScrollTimer = 0;
+						positionLightGuideBar(bar);
+					}, 260);
 				}
 			}
 
@@ -674,6 +749,7 @@
 			const steps = LIGHT_GUIDE_STEPS[purpose];
 			if (!Array.isArray(steps) || steps.length === 0) return;
 
+			activeLightGuidePurpose = purpose;
 			activeLightGuideSteps = steps;
 			activeLightGuideIndex = 0;
 
