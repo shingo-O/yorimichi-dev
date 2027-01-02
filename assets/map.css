@@ -1944,21 +1944,27 @@ body.ym-map-expanded #ym-active-shiori-dock-wrap {
 	display: flex;
 }
 
-.ym-light-guide-track {
-	position: absolute;
-	top: 0;
-	left: 0;
-	right: 0;
-	height: 3px;
-	background: #e9e9e9;
-	border-radius: 9px 9px 0 0;
-	overflow: hidden;
+.ym-light-guide-dots {
+	display: flex;
+	align-items: center;
+	gap: 6px;
 }
 
-.ym-light-guide-track-fill {
-	height: 100%;
+.ym-light-guide-dot {
+	width: 7px;
+	height: 7px;
+	border-radius: 999px;
+	background: #dddddd;
+	transition: width 0.2s ease, background-color 0.2s ease;
+}
+
+.ym-light-guide-dot.is-done {
 	background: #5CC8B2;
-	transition: width 0.22s ease;
+}
+
+.ym-light-guide-dot.is-active {
+	width: 16px;
+	background: #5CC8B2;
 }
 
 .ym-light-guide-head {

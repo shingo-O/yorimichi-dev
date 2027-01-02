@@ -574,7 +574,6 @@
 			bar.style.left = '';
 			bar.style.top = '';
 			bar.innerHTML = `
-				<div class="ym-light-guide-track" aria-hidden="true"><div class="ym-light-guide-track-fill" style="width:100%"></div></div>
 				<div class="ym-light-guide-head">
 					<span class="ym-light-guide-head-left">
 						<span class="ym-light-guide-course">ガイド完了</span>
@@ -610,11 +609,14 @@
 				}
 			}
 
-			const progressPct = Math.round(((activeLightGuideIndex + 1) / total) * 100);
+			const dotsHtml = Array.from({ length: total }, (_, idx) => {
+				const cls = idx === activeLightGuideIndex ? 'is-active' : (idx < activeLightGuideIndex ? 'is-done' : '');
+				return `<span class="ym-light-guide-dot ${cls}" aria-hidden="true"></span>`;
+			}).join('');
+
 			const bar = ensureLightGuideBarEl();
 			bar.innerHTML = `
 				<span class="ym-light-guide-arrow" aria-hidden="true"></span>
-				<div class="ym-light-guide-track" aria-hidden="true"><div class="ym-light-guide-track-fill" style="width:${progressPct}%"></div></div>
 				<div class="ym-light-guide-head">
 					<span class="ym-light-guide-head-left">
 						<span class="ym-light-guide-course">${escapeHtml(courseTitle)}</span>
@@ -622,6 +624,7 @@
 					</span>
 					<button type="button" id="ym-light-guide-close" class="ym-light-guide-close" aria-label="ガイドを終了">×</button>
 				</div>
+				<div class="ym-light-guide-dots" aria-hidden="true">${dotsHtml}</div>
 				<div class="ym-light-guide-text">${escapeHtml(step.message)}</div>
 				<div class="ym-light-guide-footer">
 					<span class="ym-light-guide-actions-left">
