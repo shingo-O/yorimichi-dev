@@ -574,9 +574,14 @@
 			bar.style.left = '';
 			bar.style.top = '';
 			bar.innerHTML = `
-				<span class="ym-light-guide-badge">完了</span>
-				<span class="ym-light-guide-text">ガイド完了です。そのまま操作を続けられます</span>
-				<button type="button" id="ym-light-guide-close" class="ym-light-guide-close" aria-label="ガイドを閉じる">閉じる</button>
+				<div class="ym-light-guide-track" aria-hidden="true"><div class="ym-light-guide-track-fill" style="width:100%"></div></div>
+				<div class="ym-light-guide-head">
+					<span class="ym-light-guide-head-left">
+						<span class="ym-light-guide-course">ガイド完了</span>
+					</span>
+					<button type="button" id="ym-light-guide-close" class="ym-light-guide-close" aria-label="ガイドを閉じる">×</button>
+				</div>
+				<div class="ym-light-guide-text">このまま操作を続けられます。</div>
 			`;
 			activeLightGuideDoneTimer = setTimeout(() => {
 				clearLightGuide();
@@ -605,25 +610,21 @@
 				}
 			}
 
-			const dotsHtml = Array.from({ length: total }, (_, idx) => {
-				const cls = idx === activeLightGuideIndex ? 'is-active' : (idx < activeLightGuideIndex ? 'is-done' : '');
-				return `<span class="ym-light-guide-dot ${cls}" aria-hidden="true"></span>`;
-			}).join('');
-
+			const progressPct = Math.round(((activeLightGuideIndex + 1) / total) * 100);
 			const bar = ensureLightGuideBarEl();
 			bar.innerHTML = `
-				<span class="ym-light-guide-arrow" aria-hidden="true">${GUIDE_ARROW_UP_SVG}</span>
+				<span class="ym-light-guide-arrow" aria-hidden="true"></span>
+				<div class="ym-light-guide-track" aria-hidden="true"><div class="ym-light-guide-track-fill" style="width:${progressPct}%"></div></div>
 				<div class="ym-light-guide-head">
-					<span class="ym-light-guide-course">${escapeHtml(courseTitle)}</span>
-					<span class="ym-light-guide-progress">
-						<span class="ym-light-guide-badge">${activeLightGuideIndex + 1} / ${total}</span>
-						<span class="ym-light-guide-dots">${dotsHtml}</span>
+					<span class="ym-light-guide-head-left">
+						<span class="ym-light-guide-course">${escapeHtml(courseTitle)}</span>
+						<span class="ym-light-guide-step-num">${activeLightGuideIndex + 1} / ${total}</span>
 					</span>
+					<button type="button" id="ym-light-guide-close" class="ym-light-guide-close" aria-label="ガイドを終了">×</button>
 				</div>
 				<div class="ym-light-guide-text">${escapeHtml(step.message)}</div>
 				<div class="ym-light-guide-footer">
 					<span class="ym-light-guide-actions-left">
-						<button type="button" id="ym-light-guide-close" class="ym-light-guide-close" aria-label="ガイドを終了">終了</button>
 						${isLast ? '<button type="button" id="ym-light-guide-others" class="ym-light-guide-others">他のチュートリアルを見る</button>' : ''}
 					</span>
 					<span class="ym-light-guide-actions">
@@ -716,11 +717,6 @@
 
 			bar.classList.toggle('is-above', needsAbove);
 			bar.classList.toggle('is-below', !needsAbove);
-
-			const arrowEl = bar.querySelector('.ym-light-guide-arrow');
-			if (arrowEl) {
-				arrowEl.innerHTML = needsAbove ? GUIDE_ARROW_DOWN_SVG : GUIDE_ARROW_UP_SVG;
-			}
 
 			const targetCenterX = rect.left + rect.width / 2;
 			const clampedLeft = Math.max(
