@@ -47,10 +47,20 @@ class YM_Security {
 	}
 
 	/**
+	 * WordPress管理者（初期データ種まき作業等）はレート制限を免除する。
+	 */
+	public static function is_admin_rate_limit_exempt(): bool {
+		return function_exists( 'current_user_can' ) && current_user_can( 'manage_options' );
+	}
+
+	/**
 	 * 検証前のレート制限確認のみ（カウント消費しない）。
 	 * 制限超過時は残り待機秒数（1以上の整数）、通過時は 0 を返す。
 	 */
 	public static function get_rate_limit_retry_after( string $action, int $max_hits, int $window_seconds, string $scope_key = '' ): int {
+		if ( self::is_admin_rate_limit_exempt() ) {
+			return 0;
+		}
 		global $wpdb;
 		$table      = $wpdb->prefix . 'ym_rate_limits';
 		$bucket_key = self::build_rate_limit_bucket_key( $action, $scope_key );
@@ -81,6 +91,9 @@ class YM_Security {
 	 * DB保存成功後にカウント消費する
 	 */
 	public static function consume_rate_limit( string $action, int $window_seconds, string $scope_key = '' ): void {
+		if ( self::is_admin_rate_limit_exempt() ) {
+			return;
+		}
 		global $wpdb;
 		$table      = $wpdb->prefix . 'ym_rate_limits';
 		$bucket_key = self::build_rate_limit_bucket_key( $action, $scope_key );

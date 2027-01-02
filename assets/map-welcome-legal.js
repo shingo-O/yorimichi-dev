@@ -249,7 +249,11 @@
 				bodyEl.innerHTML = `
 					<section class="ym-legal-sec">
 						<h3>取得・保存する情報</h3>
-						<p>本ツールはメールアドレス等の個人情報を取得しません。サービス提供のため、自動発行されるログインID（<code>yorimichi_</code>）・ニックネーム・投稿データ・投稿画像・ブラウザの <code>localStorage</code>・不正対策用のアクセス情報（IPアドレス等）のみを取り扱います。</p>
+						<p>本ツールはメールアドレス等の個人情報を取得しません。サービス提供のため、自動発行されるログインID（<code>yorimichi_</code>）・ニックネーム・投稿データ・投稿画像・不正対策用のアクセス情報（IPアドレス等）を取り扱います。</p>
+					</section>
+					<section class="ym-legal-sec">
+						<h3>Cookie・ローカルストレージ（localStorage）の利用</h3>
+						<p>アプリの設定・ログイン状態・利用規約への同意状態の保持には、主にブラウザの <code>localStorage</code> を使用しています。また、システムの動作や外部サービスの提供に伴い、Cookie が使用される場合があります。</p>
 					</section>
 					<section class="ym-legal-sec">
 						<h3>IPアドレスの利用範囲</h3>
