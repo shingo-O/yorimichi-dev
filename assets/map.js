@@ -2770,7 +2770,10 @@
 			requestDeleteShiori,
 			syncAllSpotActionButtonsUi,
 			handleLikeSpot,
-			openShioriByCode
+			openShioriByCode,
+			isLegalAgreed,
+			markLegalAgreed,
+			syncAllPostConsentSlots
 		});
 		return ymMypageToolsCache;
 	}
@@ -8034,6 +8037,7 @@
 
 		document.getElementById('ym-helper-form').addEventListener('submit', async e => {
 			e.preventDefault();
+			if (!validatePostLegalConsent(e.target)) return;
 			const q = getQuestionById(state.helperQuestionId);
 			if (!q) return;
 
@@ -8096,6 +8100,8 @@
 						})
 					});
 					applyPayload(res.payload);
+					markLegalAgreed();
+					syncAllPostConsentSlots();
 					document.getElementById('ym-helper-modal').classList.remove('open');
 					state.expandedQuestionId = q.id;
 					await refreshMainMapPins();
@@ -8174,6 +8180,7 @@
 
 		document.getElementById('ym-report-form').addEventListener('submit', async e => {
 			e.preventDefault();
+			if (!validatePostLegalConsent(e.target)) return;
 			const spotId = Number(document.getElementById('ym-report-spot-id').value || 0);
 			const questionId = Number(document.getElementById('ym-report-question-id').value || 0);
 			const comment = document.getElementById('ym-report-comment').value.trim();
@@ -8203,6 +8210,8 @@
 						})
 					});
 					applyPayload(res.payload);
+					markLegalAgreed();
+					syncAllPostConsentSlots();
 					if (res.mypage) state.mypageData = res.mypage;
 					state.reportedSpotIds.add(Number(spotId));
 					saveReportedSpotIds();
@@ -8229,6 +8238,7 @@
 
 		document.getElementById('ym-question-form').addEventListener('submit', async e => {
 			e.preventDefault();
+			if (!validatePostLegalConsent(e.target)) return;
 			const timeSel = document.getElementById('ym-q-time');
 			const partySel = document.getElementById('ym-q-party');
 			const transportSel = document.getElementById('ym-q-transport');
@@ -8283,6 +8293,8 @@
 						}
 					}
 					applyPayload(res.payload);
+					markLegalAgreed();
+					syncAllPostConsentSlots();
 					document.getElementById('ym-question-modal').classList.remove('open');
 					e.target.reset();
 					state.activeTab = 'questions';
@@ -8659,6 +8671,7 @@
 				showToast('地図タップまたは検索候補から実在する店舗を選択してください', true);
 				return;
 			}
+			if (!validatePostLegalConsent(e.target)) return;
 
 			const selRating = Number(state.spotSelectedPlace.rating || 0);
 			const selRatingCount = Number(state.spotSelectedPlace.user_rating_count || 0);
@@ -8703,6 +8716,8 @@
 					e.target.reset();
 					await refreshMainMapPins();
 					renderActivePanel();
+					markLegalAgreed();
+					syncAllPostConsentSlots();
 					showToast('スポットを登録しました！');
 					maybeShowGuestSignupNudge();
 				} catch (err) {

@@ -189,7 +189,7 @@
 			return `
 				<div class="ym-legal-consent-box">
 					<label class="ym-legal-consent-check">
-						<input type="checkbox" data-post-legal-check="${escapeHtml(formKey)}">
+						<input type="checkbox" data-post-legal-check="${escapeHtml(formKey)}" required>
 						<span>${buildLegalLinkHtml('terms', '利用規約・免責事項')}および${buildLegalLinkHtml('privacy', 'プライバシーポリシー')}に同意する</span>
 					</label>
 					<p class="ym-legal-consent-err" data-post-legal-err="${escapeHtml(formKey)}" hidden>投稿するには利用規約・プライバシーポリシーへの同意が必要です。</p>
@@ -211,11 +211,12 @@
 			if (!chk) return true;
 			if (chk.checked) {
 				if (errEl) errEl.hidden = true;
-				markLegalAgreed();
-				syncAllPostConsentSlots();
 				return true;
 			}
 			if (errEl) errEl.hidden = false;
+			if (typeof showToast === 'function') {
+				showToast('利用規約・プライバシーポリシーへの同意にチェックを入れてください', true);
+			}
 			chk.focus();
 			return false;
 		}

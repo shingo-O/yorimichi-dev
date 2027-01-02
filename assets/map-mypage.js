@@ -68,7 +68,10 @@
 			requestDeleteShiori,
 			syncAllSpotActionButtonsUi,
 			handleLikeSpot,
-			openShioriByCode
+			openShioriByCode,
+			isLegalAgreed,
+			markLegalAgreed,
+			syncAllPostConsentSlots
 		} = deps;
 
 		function renderAuthModalContent() {
@@ -209,14 +212,19 @@
 									<input type="text" id="ym-reg-nickname" class="ym-input" maxlength="30" autocomplete="nickname" placeholder="例：アピクラ遠征民" required>
 								</div>
 								${hasTurnstile ? '<div id="ym-turnstile-container" class="ym-turnstile-wrap"></div>' : ''}
-								<div class="ym-legal-consent-box">
-									<label class="ym-legal-consent-check" for="ym-reg-legal-check">
-										<input type="checkbox" id="ym-reg-legal-check">
-										<span>${buildLegalLinkHtml('terms', '利用規約・免責事項')}および${buildLegalLinkHtml('privacy', 'プライバシーポリシー')}に同意する</span>
-									</label>
-									<p id="ym-reg-legal-err" class="ym-legal-consent-err" hidden>アカウントを作成するには利用規約・プライバシーポリシーへの同意が必要です。</p>
-									<p class="ym-field-hint" style="margin-top:4px;">※ ID・パスワード紛失かつブラウザ履歴消去時は原則復旧できません。</p>
-								</div>
+								${isLegalAgreed()
+									? `<p class="ym-legal-consent-note">アカウント作成により${buildLegalLinkHtml('terms', '利用規約')}・${buildLegalLinkHtml('privacy', 'プライバシーポリシー')}に同意したものとみなします。</p><p class="ym-field-hint" style="margin-top:4px;">※ ID・パスワード紛失かつブラウザ履歴消去時は原則復旧できません。</p>`
+									: `
+										<div class="ym-legal-consent-box">
+											<label class="ym-legal-consent-check" for="ym-reg-legal-check">
+												<input type="checkbox" id="ym-reg-legal-check" required>
+												<span>${buildLegalLinkHtml('terms', '利用規約・免責事項')}および${buildLegalLinkHtml('privacy', 'プライバシーポリシー')}に同意する</span>
+											</label>
+											<p id="ym-reg-legal-err" class="ym-legal-consent-err" hidden>アカウントを作成するには利用規約・プライバシーポリシーへの同意が必要です。</p>
+											<p class="ym-field-hint" style="margin-top:4px;">※ ID・パスワード紛失かつブラウザ履歴消去時は原則復旧できません。</p>
+										</div>
+									`
+								}
 								<button type="submit" class="ym-submit-btn">アカウントを作成する</button>
 							</form>
 						`)
@@ -809,6 +817,8 @@
 							onConfirm: async () => {
 								const res = await apiFetch('/auth/reissue-password', { method: 'POST', body: JSON.stringify({}) });
 								if (res && res.token) {
+									markLegalAgreed();
+									syncAllPostConsentSlots();
 									saveAuth({ token: res.token, user: res.user });
 									state.pendingCredentials = {
 										username: res.username,
@@ -954,6 +964,17 @@
 						return;
 					}
 					if (e.target.id === 'ym-register-form') {
+						if (!isLegalAgreed()) {
+							const regLegalChk = document.getElementById('ym-reg-legal-check');
+							const regLegalErr = document.getElementById('ym-reg-legal-err');
+							if (regLegalChk && !regLegalChk.checked) {
+								if (regLegalErr) regLegalErr.hidden = false;
+								showToast('利用規約・プライバシーポリシーへの同意にチェックを入れてください', true);
+								regLegalChk.focus();
+								return;
+							}
+							if (regLegalErr) regLegalErr.hidden = true;
+						}
 						const nickname = document.getElementById('ym-reg-nickname').value.trim();
 						const hasTurnstile = Boolean(getTurnstileSiteKey());
 						const currentTurnstileToken = getTurnstileToken();
@@ -970,6 +991,8 @@
 									body: JSON.stringify(payload)
 								});
 								if (res && res.token) {
+									markLegalAgreed();
+									syncAllPostConsentSlots();
 									saveAuth({ token: res.token, user: res.user });
 									state.pendingCredentials = {
 										username: res.generated_username,
@@ -1007,6 +1030,8 @@
 								});
 								if (res && res.token) {
 									markWelcomeSeen();
+									markLegalAgreed();
+									syncAllPostConsentSlots();
 									saveAuth({ token: res.token, user: res.user });
 									applyMypageDataToState(res);
 									await claimGuestDataAfterAuth();
@@ -1298,6 +1323,8 @@
 							onConfirm: async () => {
 								const res = await apiFetch('/auth/reissue-password', { method: 'POST', body: JSON.stringify({}) });
 								if (res && res.token) {
+									markLegalAgreed();
+									syncAllPostConsentSlots();
 									saveAuth({ token: res.token, user: res.user });
 									state.pendingCredentials = {
 										username: res.username,
