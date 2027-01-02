@@ -673,39 +673,74 @@
 				entry: e,
 				px: wp.x - originX,
 				py: wp.y - originY,
-				dx: 0,
-				dy: 0
+				dx: wp.x - originX,
+				dy: wp.y - originY,
+				pinMode: 'single',
+				petalAngle: 0
 			};
 		});
 
-		// 近接・同座標のピン番号が印刷時に重ならないようSVG内で放射状にずらす
+		// 近接グループを連結成分（BFS）で分類: 1個=通常、2〜3個=先端固定回転花びら、4個以上=小丸連番ピン
 		const OVERLAP_PX = 26;
+		const PRINT_PETAL_PAIR_DEG = 36;
+		const PRINT_SMALL_DOT_RADIUS = 8.5;
+		const PRINT_SAME_COORD_OFFSET_PX = 11;
 		const visited = new Array(projected.length).fill(false);
 		for (let i = 0; i < projected.length; i += 1) {
 			if (visited[i]) continue;
 			visited[i] = true;
-			const cluster = [projected[i]];
-			for (let j = i + 1; j < projected.length; j += 1) {
-				if (visited[j]) continue;
-				if (Math.hypot(projected[i].px - projected[j].px, projected[i].py - projected[j].py) <= OVERLAP_PX) {
-					visited[j] = true;
-					cluster.push(projected[j]);
+			const queue = [i];
+			const cluster = [];
+			while (queue.length > 0) {
+				const currIdx = queue.shift();
+				cluster.push(projected[currIdx]);
+				for (let j = 0; j < projected.length; j += 1) {
+					if (visited[j]) continue;
+					if (Math.hypot(projected[currIdx].px - projected[j].px, projected[currIdx].py - projected[j].py) <= OVERLAP_PX) {
+						visited[j] = true;
+						queue.push(j);
+					}
 				}
 			}
 			if (cluster.length === 1) {
+				cluster[0].pinMode = 'single';
 				cluster[0].dx = cluster[0].px;
 				cluster[0].dy = cluster[0].py;
-			} else if (cluster.length === 2) {
-				cluster[0].dx = cluster[0].px - 16;
-				cluster[0].dy = cluster[0].py;
-				cluster[1].dx = cluster[1].px + 16;
-				cluster[1].dy = cluster[1].py;
-			} else {
-				const r = 20;
+				cluster[0].petalAngle = 0;
+			} else if (cluster.length === 2 || cluster.length === 3) {
+				const anchorX = cluster.reduce((sum, pt) => sum + pt.px, 0) / cluster.length;
+				const anchorY = cluster.reduce((sum, pt) => sum + pt.py, 0) / cluster.length;
+				const angles = cluster.length === 2
+					? [-PRINT_PETAL_PAIR_DEG, PRINT_PETAL_PAIR_DEG]
+					: [0, 120, 240];
 				cluster.forEach((pt, idx) => {
-					const angle = -Math.PI / 2 + (idx * 2 * Math.PI) / cluster.length;
-					pt.dx = pt.px + Math.cos(angle) * r;
-					pt.dy = pt.py + Math.sin(angle) * r;
+					pt.pinMode = 'petal';
+					pt.dx = anchorX;
+					pt.dy = anchorY;
+					pt.petalAngle = angles[idx] || 0;
+				});
+			} else {
+				// 4個以上: 大きなピンで潰さず実座標上の小丸連番ピンとし、完全同座標のみ最小限オフセットする
+				const sameGroups = new Map();
+				cluster.forEach(pt => {
+					const sig = `${Math.round(pt.px)},${Math.round(pt.py)}`;
+					if (!sameGroups.has(sig)) sameGroups.set(sig, []);
+					sameGroups.get(sig).push(pt);
+				});
+				cluster.forEach(pt => {
+					pt.pinMode = 'dot';
+					pt.petalAngle = 0;
+					const sig = `${Math.round(pt.px)},${Math.round(pt.py)}`;
+					const sameList = sameGroups.get(sig) || [pt];
+					if (sameList.length > 1) {
+						const pos = sameList.indexOf(pt);
+						const rad = -Math.PI / 2 + (pos * 2 * Math.PI) / sameList.length;
+						pt.dx = pt.px + Math.cos(rad) * PRINT_SAME_COORD_OFFSET_PX;
+						pt.dy = pt.py + Math.sin(rad) * PRINT_SAME_COORD_OFFSET_PX;
+					} else {
+						pt.dx = pt.px;
+						pt.dy = pt.py;
+					}
 				});
 			}
 		}
@@ -721,19 +756,29 @@
 
 		const routePointsAttr = projected.map(p => `${p.px.toFixed(1)},${p.py.toFixed(1)}`).join(' ');
 		const guideLinesSvg = projected
-			.filter(p => Math.hypot(p.dx - p.px, p.dy - p.py) > 2)
-			.map(p => `<line x1="${p.px.toFixed(1)}" y1="${p.py.toFixed(1)}" x2="${p.dx.toFixed(1)}" y2="${p.dy.toFixed(1)}" stroke="#666666" stroke-width="1.2" stroke-dasharray="2 2"/>`)
+			.filter(p => p.pinMode === 'dot' && Math.hypot(p.dx - p.px, p.dy - p.py) > 2)
+			.map(p => `<line x1="${p.px.toFixed(1)}" y1="${p.py.toFixed(1)}" x2="${p.dx.toFixed(1)}" y2="${p.dy.toFixed(1)}" stroke="#666666" stroke-width="1" stroke-dasharray="2 2"/>`)
 			.join('');
 
 		const pinsSvg = projected.map(p => {
 			const e = p.entry;
 			const fill = e.isVenue ? '#5cc8b2' : '#3b719f';
-			const stroke = e.isVenue ? '#333333' : '#f7f7f7';
-			const textFill = e.isVenue ? '#333333' : '#f7f7f7';
+			const stroke = e.isVenue ? '#333333' : '#fafafa';
+			const textFill = e.isVenue ? '#333333' : '#fafafa';
 			const numStr = String(e.seqNum);
+
+			if (p.pinMode === 'dot') {
+				const dotFontSize = numStr.length >= 2 ? '8.5' : '9.5';
+				return `<g transform="translate(${p.dx.toFixed(1)},${p.dy.toFixed(1)})"><circle cx="0" cy="0" r="${PRINT_SMALL_DOT_RADIUS}" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/><text x="0" y="0.5" text-anchor="middle" dominant-baseline="central" fill="${textFill}" font-size="${dotFontSize}" font-weight="700" font-family="sans-serif">${escapeHtml(numStr)}</text></g>`;
+			}
+
 			const fontSize = numStr.length >= 2 ? '9.5' : '11';
 			const tx = (p.dx - 12).toFixed(1);
 			const ty = (p.dy - 30).toFixed(1);
+			if (p.pinMode === 'petal' && p.petalAngle !== 0) {
+				const ang = p.petalAngle;
+				return `<g transform="rotate(${ang} ${p.dx.toFixed(1)} ${p.dy.toFixed(1)}) translate(${tx},${ty})"><path d="M12 1C6.2 1 1.5 5.7 1.5 11.5C1.5 19.2 12 29.5 12 29.5C12 29.5 22.5 19.2 22.5 11.5C22.5 5.7 17.8 1 12 1Z" fill="${fill}" stroke="${stroke}" stroke-width="1.6" stroke-linejoin="round"/><text x="12" y="12" transform="rotate(${-ang} 12 12)" text-anchor="middle" dominant-baseline="central" fill="${textFill}" font-size="${fontSize}" font-weight="700" font-family="sans-serif">${escapeHtml(numStr)}</text></g>`;
+			}
 			return `<g transform="translate(${tx},${ty})"><path d="M12 1C6.2 1 1.5 5.7 1.5 11.5C1.5 19.2 12 29.5 12 29.5C12 29.5 22.5 19.2 22.5 11.5C22.5 5.7 17.8 1 12 1Z" fill="${fill}" stroke="${stroke}" stroke-width="1.6" stroke-linejoin="round"/><text x="12" y="12" text-anchor="middle" dominant-baseline="central" fill="${textFill}" font-size="${fontSize}" font-weight="700" font-family="sans-serif">${escapeHtml(numStr)}</text></g>`;
 		}).join('');
 

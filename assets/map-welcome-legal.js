@@ -669,23 +669,23 @@
 
 		function buildPurposeButtonsHtml(includeFreeBtn = true) {
 			return `
-				<div class="ym-welcome-purpose-list" aria-label="目的から始める">
+				<div class="ym-welcome-purpose-list" aria-label="チュートリアルから始める">
 					<button type="button" class="ym-welcome-purpose-btn is-spots" data-welcome-purpose="spots">
-						<span class="ym-welcome-purpose-title">おすすめスポットを探す</span>
-						<span class="ym-welcome-purpose-sub">会場周辺のカフェやご飯屋さんを地図から探せます</span>
+						<span class="ym-welcome-purpose-title">おすすめスポットを探す（チュートリアル）</span>
+						<span class="ym-welcome-purpose-sub">会場の選び方からお店探しまで画面上で案内します</span>
 					</button>
 					<button type="button" class="ym-welcome-purpose-btn is-plans" data-welcome-purpose="plans">
-						<span class="ym-welcome-purpose-title">旅のしおりを見る・真似する</span>
-						<span class="ym-welcome-purpose-sub">みんなの遠征プランを見たり、コピーして自分の予定にできます</span>
+						<span class="ym-welcome-purpose-title">旅のしおりを見る・真似する（チュートリアル）</span>
+						<span class="ym-welcome-purpose-sub">みんなの遠征プランの地図表示・コピー手順を案内します</span>
 					</button>
 					<button type="button" class="ym-welcome-purpose-btn is-questions" data-welcome-purpose="questions">
-						<span class="ym-welcome-purpose-title">地元勢の相談・回答を見る</span>
-						<span class="ym-welcome-purpose-sub">終演後のご飯や移動の相談・おすすめ回答を見られます</span>
+						<span class="ym-welcome-purpose-title">地元勢の相談・回答を見る（チュートリアル）</span>
+						<span class="ym-welcome-purpose-sub">条件検索やお助け募集の使い方を画面上で案内します</span>
 					</button>
 					${includeFreeBtn ? `
 						<button type="button" class="ym-welcome-purpose-btn is-free" data-welcome-purpose="free">
-							<span class="ym-welcome-purpose-title">とりあえず地図をひらく</span>
-							<span class="ym-welcome-purpose-sub">ガイドなしでそのまま地図画面へ</span>
+							<span class="ym-welcome-purpose-title">チュートリアルなしで地図をひらく</span>
+							<span class="ym-welcome-purpose-sub">操作ガイドを使わず、そのまま地図画面へ進みます</span>
 						</button>
 					` : ''}
 				</div>
@@ -713,37 +713,51 @@
 				if (fromMap) {
 					if (isBottom) return '';
 					return `
-						<div class="ym-welcome-guide-heading">操作ガイドを試す</div>
-						${buildPurposeButtonsHtml(false)}
-						${!isLoggedIn ? `
-							<div class="ym-welcome-cta-group" style="margin-top:10px;">
-								<div class="ym-welcome-cta-row">
-									<button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="register">10秒で新規作成</button>
-									<button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="login">ログイン</button>
-								</div>
-							</div>
-						` : ''}
+						<div class="ym-welcome-start-block">
+							<h2 class="ym-welcome-start-h2">チュートリアルをもう一度試す</h2>
+							<h3 class="ym-welcome-tutorial-h3">やりたいことを選ぶと画面上で操作手順を案内します</h3>
+							${buildPurposeButtonsHtml(false)}
+						</div>
 					`;
 				}
 				if (isBottom) {
 					return `
 						<div class="ym-welcome-cta-group">
-							<button type="button" class="ym-btn-primary ym-welcome-btn-main" data-welcome-purpose="free">とりあえず地図をひらく</button>
+							<button type="button" class="ym-btn-primary ym-welcome-btn-main" data-welcome-purpose="free">チュートリアルなしで地図をひらく</button>
 						</div>
 					`;
 				}
 				return `
-					${buildPurposeButtonsHtml(true)}
-					${!isLoggedIn ? `
-						<div class="ym-welcome-cta-group" style="margin-top:10px;">
-							<div class="ym-welcome-cta-row">
-								<button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="register">10秒で新規作成（メアド不要）</button>
-								<button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="login">ログイン</button>
-							</div>
-						</div>
-					` : ''}
+					<div class="ym-welcome-start-block">
+						<h2 class="ym-welcome-start-h2">登録なしですぐに始められます</h2>
+						<h3 class="ym-welcome-tutorial-h3">チュートリアルから試す</h3>
+						<p class="ym-welcome-tutorial-lead">やりたいことを選ぶと、地図画面上で操作手順をステップ案内します。</p>
+						${buildPurposeButtonsHtml(true)}
+					</div>
 				`;
 			};
+
+			const buildBasicsAuthAreaHtml = () => `
+				<div class="ym-welcome-auth-guide">
+					<ul class="ym-welcome-auth-guide-list">
+						<li>登録時に入力するのは <strong>ニックネームのみ</strong> です（メールアドレス不要）。</li>
+						<li><strong>ログインID（<code>yorimichi_</code>）とパスワードは自動で生成</strong> されます。</li>
+						<li>次回ログインや機種変更に備え、ブラウザや端末の <strong>パスワードマネージャーに保存しておくことを推奨</strong> します。</li>
+					</ul>
+					${!isLoggedIn
+						? `
+							<div class="ym-welcome-cta-row">
+								<button type="button" class="ym-btn-primary ym-welcome-btn-sub" data-welcome-action="register">10秒で新規作成</button>
+								<button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="login">ログイン</button>
+							</div>
+						`
+						: `
+							<div class="ym-welcome-cta-row">
+								<button type="button" class="ym-btn-secondary ym-welcome-btn-sub" data-welcome-action="open-mypage">マイページをひらく</button>
+							</div>
+						`}
+				</div>
+			`;
 
 			container.innerHTML = `
 				<div class="ym-welcome-inner">
@@ -812,7 +826,7 @@
 								<tr><td>複数端末での引き継ぎ・自分の投稿管理</td><td>—</td><td>○</td></tr>
 							</tbody>
 						</table>
-						<p class="ym-welcome-auth-note">※ 10秒登録はメールアドレス不要・<code>yorimichi_</code> IDの発行のみで利用できます。</p>
+						${buildBasicsAuthAreaHtml()}
 						<ul class="ym-welcome-legend-rows">
 							<li class="ym-welcome-legend-row">
 								<span class="ym-welcome-legend-sample"><span class="ym-welcome-fab-chip" aria-hidden="true">${iconFabPlus}</span></span>

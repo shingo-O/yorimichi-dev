@@ -2051,6 +2051,17 @@
 				`
 				: '';
 
+			const editSubTab = state.shioriEditSubTab === 'route' ? 'route' : 'timeline';
+			const editRouteCount = editDistRows.length;
+			const editSubTabsHtml = `
+				<div class="ym-shiori-edit-subtabs" role="tablist" aria-label="編集表示切替">
+					<button type="button" class="ym-shiori-edit-subtab-btn ${editSubTab === 'timeline' ? 'is-active' : ''}" data-shiori-edit-subtab="timeline" role="tab" aria-selected="${editSubTab === 'timeline' ? 'true' : 'false'}">タイムライン</button>
+					<button type="button" class="ym-shiori-edit-subtab-btn ${editSubTab === 'route' ? 'is-active' : ''}" data-shiori-edit-subtab="route" role="tab" aria-selected="${editSubTab === 'route' ? 'true' : 'false'}">経路・距離${editRouteCount > 0 ? `<span class="ym-shiori-edit-subtab-count">${editRouteCount}</span>` : ''}</button>
+				</div>
+			`;
+			const editRoutePanelHtml = editDistStripHtml
+				|| '<p class="ym-shiori-empty-guide">2件以上の予定を配置すると、区間ごとの直線距離とGoogleマップ経路リンクが表示されます。</p>';
+
 			const mainScheduleHtml = state.shioriViewMode === 'matrix'
 				? (isEditMode
 					? renderShioriMatrixHtml(plan, daysCount, true)
@@ -2064,23 +2075,32 @@
 					}))
 				: (isEditMode
 					? `
-						<div class="ym-shiori-zoom-bar">
-							<span class="ym-count-with-help" style="font-size:11.5px; color:var(--ym-color-text-muted);">時間軸表示: ${buildMiniHelpBtn('shiori')}</span>
-							<div class="ym-shiori-zoom-group">
-								<button type="button" class="ym-shiori-zoom-btn ${state.shioriZoom === 60 ? 'active' : ''}" data-shiori-zoom="60">1時間</button>
-								<button type="button" class="ym-shiori-zoom-btn ${state.shioriZoom === 30 ? 'active' : ''}" data-shiori-zoom="30">30分</button>
-								<button type="button" class="ym-shiori-zoom-btn ${state.shioriZoom === 15 ? 'active' : ''}" data-shiori-zoom="15">15分</button>
-							</div>
-						</div>
-						${positionedEvents.length === 0 ? '<p class="ym-shiori-empty-guide">まずは右下の「候補一覧」から場所を選んで配置できます。</p>' : ''}
-						<div class="ym-time-calendar ym-time-calendar-grid ${state.shioriZoom < 60 ? 'is-compact-zoom' : ''} ${isPlacingMode ? 'is-placing-candidate' : ''}" id="ym-time-calendar">
-							${calendarRowsHtml}
-						</div>
-						${editDistStripHtml}
-						<div class="ym-shiori-bottom-save-bar">
-							<button type="button" class="ym-btn-primary ym-shiori-save-btn" data-finish-shiori-edit="1">編集を終える</button>
-						</div>
-						${slotDetailHtml}
+						${editSubTabsHtml}
+						${editSubTab === 'route'
+							? `
+								${editRoutePanelHtml}
+								<div class="ym-shiori-bottom-save-bar">
+									<button type="button" class="ym-btn-primary ym-shiori-save-btn" data-finish-shiori-edit="1">編集を終える</button>
+								</div>
+							`
+							: `
+								<div class="ym-shiori-zoom-bar">
+									<span class="ym-count-with-help" style="font-size:11.5px; color:var(--ym-color-text-muted);">時間軸表示: ${buildMiniHelpBtn('shiori')}</span>
+									<div class="ym-shiori-zoom-group">
+										<button type="button" class="ym-shiori-zoom-btn ${state.shioriZoom === 60 ? 'active' : ''}" data-shiori-zoom="60">1時間</button>
+										<button type="button" class="ym-shiori-zoom-btn ${state.shioriZoom === 30 ? 'active' : ''}" data-shiori-zoom="30">30分</button>
+										<button type="button" class="ym-shiori-zoom-btn ${state.shioriZoom === 15 ? 'active' : ''}" data-shiori-zoom="15">15分</button>
+									</div>
+								</div>
+								${positionedEvents.length === 0 ? '<p class="ym-shiori-empty-guide">まずは右下の「候補一覧」から場所を選んで配置できます。</p>' : ''}
+								<div class="ym-time-calendar ym-time-calendar-grid ${state.shioriZoom < 60 ? 'is-compact-zoom' : ''} ${isPlacingMode ? 'is-placing-candidate' : ''}" id="ym-time-calendar">
+									${calendarRowsHtml}
+								</div>
+								<div class="ym-shiori-bottom-save-bar">
+									<button type="button" class="ym-btn-primary ym-shiori-save-btn" data-finish-shiori-edit="1">編集を終える</button>
+								</div>
+								${slotDetailHtml}
+							`}
 					`
 					: viewModeDayHtml);
 

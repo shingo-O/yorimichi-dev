@@ -3129,7 +3129,8 @@
 		setSpotDetailFocusState(spot);
 		applyMainMapPinClustering();
 		syncSelectedMapPinUi();
-		focusMapOnSpotWithVenue(spot);
+		// ドロワー描画後の正確な高さで下部パディングを算出して会場との2点フィットを実行する
+		requestAnimationFrame(() => focusMapOnSpotWithVenue(spot));
 	}
 
 	async function showMainPoiDrawer(detail) {
@@ -5164,41 +5165,38 @@
 
 	async function saveCredentialsAsImage(creds, nick) {
 		const blob = await generateCredentialsCardBlob(creds, nick);
-		const fileName = 'yorimichi-account.png';
-		const file = typeof File === 'function' ? new File([blob], fileName, { type: 'image/png' }) : null;
+		const fileName = 'yorimichi-login-info.png';
 
-		if (file && navigator.canShare && typeof navigator.share === 'function') {
-			let canShareFile = false;
+		try {
+			const url = URL.createObjectURL(blob);
+			const a = document.createElement('a');
+			a.href = url;
+			a.download = fileName;
+			document.body.appendChild(a);
+			a.click();
+			document.body.removeChild(a);
+			setTimeout(() => URL.revokeObjectURL(url), 1000);
+			markPendingCredentialsSaved();
+			showToast('ログイン情報の画像を保存しました（保存されない場合は画面をスクリーンショットしてください）');
+			return;
+		} catch (downloadErr) {
+			// ダウンロード起動失敗時は data URL を新規タブで開くフォールバックを試みる
 			try {
-				canShareFile = Boolean(navigator.canShare({ files: [file] }));
-			} catch (err) {
-				canShareFile = false;
-			}
-			if (canShareFile) {
-				try {
-					await navigator.share({ files: [file], title: 'アカウント控え' });
+				const dataUrl = await new Promise((resolve, reject) => {
+					const reader = new FileReader();
+					reader.onload = () => resolve(String(reader.result || ''));
+					reader.onerror = () => reject(new Error('read_failed'));
+					reader.readAsDataURL(blob);
+				});
+				if (dataUrl) {
+					window.open(dataUrl, '_blank', 'noopener,noreferrer');
 					markPendingCredentialsSaved();
-					showToast('アカウント控え画像を保存・共有しました');
+					showToast('画像を別タブで開きました（保存されない場合は画面をスクリーンショットしてください）');
 					return;
-				} catch (err) {
-					if (err && err.name === 'AbortError') {
-						return;
-					}
-					// Web Share失敗時はダウンロードへフォールバック
 				}
-			}
+			} catch (fallbackErr) {}
+			showToast('画像の保存に失敗しました。画面をスクリーンショットして保管してください。', true);
 		}
-
-		const url = URL.createObjectURL(blob);
-		const a = document.createElement('a');
-		a.href = url;
-		a.download = fileName;
-		document.body.appendChild(a);
-		a.click();
-		document.body.removeChild(a);
-		setTimeout(() => URL.revokeObjectURL(url), 1000);
-		markPendingCredentialsSaved();
-		showToast('アカウント控え画像を保存しました');
 	}
 
 	function isSpotBookmarkedOrInShiori(spotId) {
@@ -5367,7 +5365,9 @@
 			renderWelcomeView(targetSection || 'basics');
 		}
 		if (targetSection) {
-			requestAnimationFrame(() => scrollToWelcomeSection(targetSection, 'auto'));
+			requestAnimationFrame(() => {
+				requestAnimationFrame(() => scrollToWelcomeSection(targetSection, 'smooth'));
+			});
 		} else {
 			window.scrollTo({ top: 0, behavior: 'auto' });
 		}
@@ -6089,9 +6089,10 @@
 					closeExpandedCluster();
 					return;
 				}
+				const targetSection = String(e.target.dataset.welcomeSection || '').trim();
 				const mh = document.getElementById('ym-mini-help-modal');
 				if (mh) mh.classList.remove('open');
-				enterWelcomeView(true);
+				enterWelcomeView(true, targetSection ? { section: targetSection } : {});
 				return;
 			}
 			const closeBtn = e.target.closest('[data-close-modal]');
@@ -7252,6 +7253,17 @@
 				return;
 			}
 
+			const editSubTabBtn = e.target.closest('[data-shiori-edit-subtab]');
+			if (editSubTabBtn) {
+				e.stopPropagation();
+				const nextSubTab = editSubTabBtn.dataset.shioriEditSubtab === 'route' ? 'route' : 'timeline';
+				if (state.shioriEditSubTab !== nextSubTab) {
+					state.shioriEditSubTab = nextSubTab;
+					rerenderCurrentShioriHost();
+				}
+				return;
+			}
+
 			const zoomBtn = e.target.closest('[data-shiori-zoom]');
 			if (zoomBtn) {
 				e.stopPropagation();
@@ -7790,9 +7802,14 @@
 
 			if (e.target.closest('#ym-shiori-toggle-public-btn') && state.activeShiori && isShioriEditing()) {
 				e.stopPropagation();
+				if (!(state.auth && state.auth.token)) {
+					showToast('非公開にするには10秒登録が必要です', true);
+					openAuthModal('signup');
+					return;
+				}
 				state.activeShiori.is_public = state.activeShiori.is_public ? 0 : 1;
 				rerenderCurrentShioriHost();
-				queueShioriAutoSave();
+				schedulePersistActiveShiori();
 				showToast(state.activeShiori.is_public ? 'しおり一覧へ公開しました' : '非公開に変更しました');
 				return;
 			}
